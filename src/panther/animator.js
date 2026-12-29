@@ -5,6 +5,7 @@ import { BONES, BONE_INDEX, TIPS } from './skeleton.js';
 import { V3, Q4, sat, cl, mix, sstep, ease, frac, wrap1, qYPR, qX, makeLeg, solveHind, solveFore, restPos } from './anim-ik.js';
 import { createTail } from './anim-tail.js';
 import { gaitAt, OFFSETS, CENTER, TRACK } from './anim-gait.js';
+import { createRockGrip } from './anim-climb.js';
 
 // body pose channels. ax,ay,az = mid-spine offset; pitch + = nose down; flex + = back rounded (gathered); bend + = chest toward the left;
 // up = neck elevation above horizontal; hp = head pitch (+ down)
@@ -42,7 +43,7 @@ export function createAnimator(ctx, { bones, group }) {
   function lockGround(l, x, z, yHint) { ground(x, z, yHint); l.N.copy(hit.n); l.W.set(x, hit.y, z).addScaledVector(l.N, l.g.padY); l.gyW = hit.y; return hit.s; }
   function flatQ(out, N, yaw) { q1.setFromUnitVectors(Y0, N); return out.copy(Gqi).multiply(q1).multiply(qYPR(q2, yaw, 0, 0)); }
   function beginSwing(l, rate) { l.stance = false; l.s = 0; l.rate = rate; l.pLift = l.p; l.a.copy(l.L); l.aq.copy(l.Lq); l.gy0 = l.gyW ?? gp.y; l.age = 0; v1.copy(l.L).applyMatrix4(group.matrixWorld); l.h0 = cl(v1.y - l.gy0 - l.g.padY * l.N.y, 0, 0.6); }
-  function touch(l, soft) { l.stance = true; l.s = 1; l.rate = 0; l.age = 0; if (l.p > 0.5) l.p = 0; if (!first && !soft) { const e = l.ev, sp = Math.hypot(vel.x, vel.z); footPos[l.i].copy(l.W); e.strength = cl(0.18 + sp * 0.085 + (l.fore ? 0.04 : 0), 0.1, 1); e.surface = mode === 'climb' ? 'bark' : hit.s ? (hit.s.tag === 'rock' ? 'rock' : hit.s.tag === 'tree' ? 'bark' : hit.s.tag || 'rock') : ctx.layout?.surface ? ctx.layout.surface(l.W.x, l.W.z) : 'grass'; ctx.events?.emit('footstep', e); } }
+  function touch(l, soft) { l.stance = true; l.s = 1; l.rate = 0; l.age = 0; if (l.p > 0.5) l.p = 0; if (!first && !soft) { const e = l.ev, sp = Math.hypot(vel.x, vel.z); footPos[l.i].copy(l.W); e.strength = cl(0.18 + sp * 0.085 + (l.fore ? 0.04 : 0), 0.1, 1); e.surface = mode === 'climb' ? (onRock ? 'rock' : 'bark') : hit.s ? (hit.s.tag === 'rock' ? 'rock' : hit.s.tag === 'tree' ? 'bark' : hit.s.tag || 'rock') : ctx.layout?.surface ? ctx.layout.surface(l.W.x, l.W.z) : 'grass'; ctx.events?.emit('footstep', e); } }
   const hermite = (s, a, b, ta, tb) => { const s2 = s * s, s3 = s2 * s; return (2 * s3 - 3 * s2 + 1) * a + (s3 - 2 * s2 + s) * ta + (3 * s2 - 2 * s3) * b + (s3 - s2) * tb; };
   const arc = (s) => 3.05 * Math.pow(s, 0.85) * Math.pow(1 - s, 1.35);
 
@@ -87,8 +88,10 @@ export function createAnimator(ctx, { bones, group }) {
   const toeOut = (l) => l.side * (l.fore ? 0.06 : 0.1) * (1 + 1.6 * iw.sit + iw.lie), wrapA = (a) => { a = (a + Math.PI) % PI2; return (a < 0 ? a + PI2 : a) - Math.PI; }, yawErr = (l) => { const e = wrapA(gyaw + toeOut(l) - l.yaw); return Math.abs(e) > 0.3 ? e : 0; };
   function startWalk() { moving = true; const D = gait.duty, off = wG > 0.5 ? OFFSETS.gallop : wT > 0.5 ? OFFSETS.trot : OFFSETS.walk; const h = legs[2].L.z <= legs[3].L.z ? 2 : 3; phi = frac(off[h] + D * 0.97); for (const l of legs) if (l.stance) { l.p = frac(phi - off[l.i]); if (l.p > D) l.p = 0.02; } }
 
-  // ---------- legs on bark ----------
+  // ---------- legs on bark (rock: anim-climb.js) ----------
+  let onRock = false; const CH = { AX, AY, AZ, PITCH, YAW, ROLL, FLEX, BEND, TWIST, UP, HP, HY, HR, JAW, EARS, BROW, LIP, TLIFT, TSIDE }, rockGrip = createRockGrip({ legs, group, Gi, vel, beginSwing, touch, arc });
   function legsClimb(dt, st) {
+    onRock = !!st.rock && !!st.surf; if (onRock) return rockGrip.legs(dt, st);
     const R = Math.max(0.12, st.trunkR || 0.4), fast = Math.hypot(vel.x, vel.z) > 3.6 || Math.hypot(vel.x - (st.climbSide || 0), vel.z - (st.climbV || 0)) > 1.2, cv = cl(fast ? vel.z : st.climbV || 0, -4, 4), cs = cl(fast ? vel.x : st.climbSide || 0, -2, 2), sp = Math.hypot(cv, cs), /* fast: the controller is gliding between poses, believe the real motion */ f = Math.max(0.75, sp * 1.15), D = 0.66, half = D / (2 * f), go = sp > 0.04; if (go) climbPh = frac(climbPh + f * dt * (cv < -0.02 ? 1 : 1)); const off = CLOFF;
     for (const l of legs) {
       const nx = l.side * (l.fore ? Math.min(0.27, R * 1.2) : Math.min(0.2, R * 0.85)), nz = l.fore ? 0.47 : -0.44; l.nx = nx; l.nz = nz; l.age += dt;
@@ -151,7 +154,7 @@ export function createAnimator(ctx, { bones, group }) {
     sit: mk({ [AX]: 0, [AY]: -0.2, [AZ]: -0.03, [PITCH]: -0.74, [ROLL]: 0, [FLEX]: 0.66, [BEND]: 0, [TWIST]: 0, [UP]: 1.02, [HP]: 0.02, [EARS]: 0, [TLIFT]: 0, [TSIDE]: 0.7, [TCURL]: 1 }),
     lie: mk({ [AX]: 0, [AY]: -0.445, [AZ]: 0, [PITCH]: -0.04, [ROLL]: 0.03, [FLEX]: 0.06, [BEND]: 0.12, [TWIST]: 0, [UP]: 0.92, [HP]: 0.03, [TLIFT]: 0.1, [TSIDE]: 0.45, [TCURL]: 1 }) };
   function poseAir(o, st) { const vy = lastVy, /* held after touchdown so the pose melts instead of snapping */ up = sstep(1.2, 4.2, vy), down = sstep(0.3, -3.2, vy), tk = 1 - Math.max(up, down); o.fill(0); o[AY] = -0.02 * up + 0.05 * tk - 0.03 * down; o[PITCH] = -0.36 * up + 0.02 * tk + 0.3 * down; o[FLEX] = -0.36 * up + 0.42 * tk - 0.08 * down; o[AZ] = 0.05 * up; o[UP] = 0.12 * up + 0.3 * tk + 0.46 * down; o[HP] = 0.02 + 0.02 * down; o[EARS] = 0.4; o[BEND] = cl(om * 0.12, -0.3, 0.3); o[TLIFT] = 1 + 0.5 * down - 0.3 * up; }
-  function poseClimb(o, st) { o.fill(0); const cv = st.climbV || 0, go = sat(Math.abs(cv) / 0.5), R = Math.max(0.12, st.trunkR || 0.4), pull = legs[0].L.z - legs[1].L.z, ph = Math.cos(PI2 * 2 * (climbPh - 0.12)); o[AY] = -0.345 - 0.03 * sat((0.5 - R) * 2) ; o[AZ] = 0.02 * ph * go; o[FLEX] = 0.12 + 0.1 * ph * go; o[PITCH] = -0.09; o[BEND] = cl((st.climbSide || 0) * 0.3 + pull * 0.16, -0.35, 0.35); o[ROLL] = 0; o[AX] = -pull * 0.05; o[TWIST] = pull * 0.12; o[YAW] = -pull * 0.06; const back = cv < -0.05 ? 1 : 0; dscn += (back - dscn) * 0.08; o[UP] = 0.3 + 0.15 * dscn; o[HP] = -0.2 + 0.1 * dscn; o[HY] = 0.95 * dscn; o[HR] = 0.25 * dscn; o[EARS] = 0.25; o[JAW] = 0.03 * go; o[TLIFT] = 0.35; }
+  function poseClimb(o, st) { if (onRock) return rockGrip.pose(o, st, CH); o.fill(0); const cv = st.climbV || 0, go = sat(Math.abs(cv) / 0.5), R = Math.max(0.12, st.trunkR || 0.4), pull = legs[0].L.z - legs[1].L.z, ph = Math.cos(PI2 * 2 * (climbPh - 0.12)); o[AY] = -0.345 - 0.03 * sat((0.5 - R) * 2) ; o[AZ] = 0.02 * ph * go; o[FLEX] = 0.12 + 0.1 * ph * go; o[PITCH] = -0.09; o[BEND] = cl((st.climbSide || 0) * 0.3 + pull * 0.16, -0.35, 0.35); o[ROLL] = 0; o[AX] = -pull * 0.05; o[TWIST] = pull * 0.12; o[YAW] = -pull * 0.06; const back = cv < -0.05 ? 1 : 0; dscn += (back - dscn) * 0.08; o[UP] = 0.3 + 0.15 * dscn; o[HP] = -0.2 + 0.1 * dscn; o[HY] = 0.95 * dscn; o[HR] = 0.25 * dscn; o[EARS] = 0.25; o[JAW] = 0.03 * go; o[TLIFT] = 0.35; }
   let dscn = 0;
   let wlS = 0.6;
   function poseSwim(o, st) { o.fill(0); const wl = ctx.physics.waterAt ? ctx.physics.waterAt(gp.x, gp.z) : ctx.layout?.waterLevel?.(gp.x, gp.z), wt = Number.isFinite(wl) ? cl(wl - gp.y, 0.25, 0.95) : 0.6; wlS += (wt - wlS) * 0.2; const s = Math.sin(PI2 * phi), sp = Math.hypot(vel.x, vel.z); o[AY] = wlS - 0.665 - 0.12 + 0.008 * Math.sin(PI2 * 2 * phi); o[PITCH] = -0.17; o[FLEX] = -0.06; o[ROLL] = 0.05 * s; o[YAW] = 0.03 * s; o[BEND] = cl(om * 0.26, -0.6, 0.6) - 0.05 * s; o[UP] = 0.62; o[HP] = -0.08; o[EARS] = 0.35; o[HY] = cl(om * 0.15, -0.4, 0.4); o[TLIFT] = 1.15; o[TSIDE] = -0.25 * s; o[JAW] = 0.05 + 0.03 * sat(sp); }

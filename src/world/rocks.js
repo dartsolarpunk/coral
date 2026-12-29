@@ -1,7 +1,8 @@
-// Boulders to climb (mesh hugs the ellipsoid collider within ~12 cm), scattered stones, beach finds and sea stacks on the horizon.
+// Boulders to climb (mesh hugs the ellipsoid collider within ~12 cm), scattered stones and beach finds. Sea stacks and the arch: searocks.js.
 import * as THREE from 'three';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { height, normal, BOULDERS, PLACES, SPAWN, pathDistance, shoreR } from './layout.js';
+import { height, normal, BOULDERS, SEA_ROCKS, PLACES, SPAWN, pathDistance, shoreR } from './layout.js';
+import { createSeaRocks } from './searocks.js';
 import { patch } from '../core/shaderlib.js';
 import { rng, noise3, fbm3, smoothstep, clamp, lerp } from '../core/util.js';
 import { groundTextures, TILE } from './groundtex.js';
@@ -25,11 +26,6 @@ function boulderGeometry(b, n, groundY, moss) {
 }
 /** Small stone for instancing (unit size). */
 function stoneGeometry(seed, n) { const g = sphere(n).clone(), p = g.attributes.position, r = rng(seed), F = facets(r, 15), a = new Float32Array(p.count * 3), sx = 0.8 + 0.4 * r(), sy = 0.55 + 0.3 * r(); for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1; for (const f of F) { const d = x * f[0] + y * f[1] + z * f[2], lim = 0.62 + 0.24 * (1 - f[3]); if (d > lim) k = Math.min(k, lim / d); } k *= 1 + 0.12 * noise3(x * 1.7 + seed, y * 1.7, z * 1.7, 2); p.setXYZ(i, x * k * sx, y * k * sy, z * k); a[i * 3] = 0.45 + 0.55 * smoothstep(-0.45, 0.25, y); a[i * 3 + 1] = 0.42; a[i * 3 + 2] = 6; } g.setAttribute('aRock', new THREE.BufferAttribute(a, 3)); g.computeVertexNormals(); return g; }
-
-/** Weathered rock pillar or arch leg: strata ledges, flutes, wave-cut notch. */
-function erode(g, seed, amp) { const p = g.attributes.position, nn = g.attributes.normal, a = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); const yy = y * 0.42 + 0.9 * noise3(x * 0.07, y * 0.05, z * 0.07 + seed, 9), k = Math.floor(yy), f = yy - k, led = lerp(noise3(k * 3.1, seed, 0.5, 4), noise3((k + 1) * 3.1, seed, 0.5, 4), smoothstep(0.7, 1, f)); const flute = 1 - Math.abs(noise3(x * 0.22, y * 0.035, z * 0.22 + seed, 6)) * 2; const d = amp * (0.55 * led + 0.5 * flute + 0.8 * fbm3(x * 0.13 + seed, y * 0.13, z * 0.13, 4, 7)) - amp * 1.1 * Math.exp(-((y - 0.6) ** 2) / 2.2); p.setXYZ(i, x + nn.getX(i) * d, y + nn.getY(i) * d * 0.35, z + nn.getZ(i) * d); a[i * 3] = 0.72 + 0.28 * smoothstep(-0.6, 0.4, d / amp); a[i * 3 + 1] = 1.25 * smoothstep(5, 11, y); a[i * 3 + 2] = 4; } g.setAttribute('aRock', new THREE.BufferAttribute(a, 3)); g.computeVertexNormals(); return g; }
-function stackGeometry(x, z, r, h, seed) { const n = sphere(12).clone(), p = n.attributes.position; for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i), l = Math.hypot(X, Z) + 1e-5, sq = Math.pow(l, 0.35), top = smoothstep(-1, 1, Y); p.setXYZ(i, (X / l) * sq * r * lerp(1.25, 0.72, top), Y * (h + 8) * 0.5 + (h - 8) * 0.5, (Z / l) * sq * r * lerp(1.2, 0.8, top)); } n.computeVertexNormals(); erode(n, seed, r * 0.26); n.translate(x, 0, z); return n; }
-function archGeometry(x, z, yaw, seed) { const pts = []; for (let i = 0; i <= 10; i++) { const a = Math.PI * (i / 10); pts.push(V(-Math.cos(a) * 15, Math.sin(a) * 17 - 7 + (i === 0 || i === 10 ? -4 : 0), 1.5 * Math.sin(i * 1.3))); } const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 36, 5.2, 16); g.deleteAttribute('uv'); const m = mergeVertices(g, 1e-3); m.computeVertexNormals(); erode(m, seed, 1.7); m.rotateY(yaw); m.translate(x, 0, z); return m; }
 
 /** Triplanar rock material: granite or cliff layer by vertex, moss on top, lichen-scale macro colour, dark wet base at sea level. */
 async function rockMaterial(ctx) {
@@ -68,8 +64,8 @@ class Scatter {
 
 export async function createRocks(ctx) {
   const t0 = performance.now(), { scene, physics, camera } = ctx, mat = await rockMaterial(ctx), gy = ctx.terrainMaps?.heightAt ?? height, boulders = [], cs = (v) => Math.max(0.05, v);
-  for (const b of BOULDERS) {
-    const c = V(b.x, height(b.x, b.z) + b.ry * (1 - b.sink * 2), b.z), q = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), b.yaw), R = (b.rx + b.ry + b.rz) / 3, moss = b.id === 'rock16' || b.id === 'rock17' ? 0 : 1; const B = { ...b, cy: c.y };
+  for (const b of [...BOULDERS, ...SEA_ROCKS]) {
+    const c = V(b.x, height(b.x, b.z) + b.ry * (1 - b.sink * 2), b.z), q = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), b.yaw), R = (b.rx + b.ry + b.rz) / 3, moss = b.id === 'rock16' || b.id === 'rock17' || b.id.startsWith('sea') ? 0 : 1; const B = { ...b, cy: c.y };
     const n = Math.round(clamp(R * 5.5, 9, 24)); const lods = [n, Math.max(5, n >> 1), 4].map((k) => boulderGeometry(B, k, gy, moss)); const m = new THREE.Mesh(lods[0], mat); m.position.copy(c); m.quaternion.copy(q); m.castShadow = m.receiveShadow = true; m.name = b.id; scene.add(m); boulders.push({ m, lods, R, l: 0 });
     physics.addStatic({ type: 'ellipsoid', c, radii: V(b.rx, b.ry, b.rz), q }, { climbable: true, tag: 'rock', ref: b }); if (boulders.length % 4 === 0) await rest();
   }
@@ -77,13 +73,13 @@ export async function createRocks(ctx) {
   // --- scattered stones
   const r = rng(909), list = [], o = new THREE.Object3D(), clear = (x, z, m) => pathDistance(x, z) > m && Math.hypot(x - SPAWN.x, z - SPAWN.z) > 5 && Math.hypot(x - PLACES.yard.x, z - PLACES.yard.z) > 12;
   const put = (arr, k, x, z, s, sink = 0.3, up = 0.35) => { const y = height(x, z), n = normal(x, z, 0.5); o.position.set(x, y + s * (0.30 - sink * 0.9), z); o.up.set(0, 1, 0); o.quaternion.setFromUnitVectors(V(0, 1, 0), V(n[0], n[1], n[2]).lerp(V(0, 1, 0), 1 - up).normalize()); o.rotateY(r() * 6.28); o.rotateX((r() - 0.5) * 0.6); o.scale.setScalar(s); o.updateMatrix(); const e = { k, x, y, z, s, m: o.matrix.elements.slice() }; arr.push(e); return e; };
-  const solid = (e) => { if (e.s < 0.42) return; physics.addStatic({ type: 'sphere', c: V(e.x, e.y - e.s * 0.05, e.z), r: e.s * 0.62 }, { tag: 'rock', climbable: false }); };
+  const solid = (e) => { if (e.s < 0.42) return; physics.addStatic({ type: 'sphere', c: V(e.x, e.y - e.s * 0.05, e.z), r: e.s * 0.62 }, { tag: 'rock', climbable: e.s > 0.75, ref: { id: 'stone' + list.length } }); }; // the big ones are too high to hop, so she can climb them
   for (const b of BOULDERS) { const n = 5 + Math.round(b.rx * 2.6); for (let i = 0; i < n; i++) { const a = r() * 6.28, k = 0.92 + r() * r() * 0.8, c = Math.cos(b.yaw), s = Math.sin(b.yaw), ex = Math.cos(a) * b.rx * k * 0.95, ez = Math.sin(a) * b.rz * k * 0.95, x = b.x + c * ex + s * ez, z = b.z - s * ex + c * ez; if (clear(x, z, 1.5)) solid(put(list, i % 3, x, z, 0.12 + 0.62 * r() ** 1.7 * Math.min(1.7, b.rx / 2.2), 0.24)); } }
   for (let i = 0; i < 900; i++) { const a = r() * 6.28, d = 6 + r() * 16, x = PLACES.lookout.x + Math.cos(a) * d, z = PLACES.lookout.z + Math.sin(a) * d, ny = normal(x, z, 1)[1]; if (ny > 0.92 || ny < 0.76 || r() > 0.32 || !clear(x, z, 2.6)) continue; solid(put(list, i % 3, x, z, 0.1 + 0.75 * r() ** 2.6, 0.34)); }
   for (let i = 0; i < 26; i++) { const a = r() * 6.28, R0 = shoreR(a), c0 = 3 + r() * 5; for (let j = 0; j < 11; j++) { const s = R0 + (r() - 0.62) * c0 * 1.6, a2 = a + (r() - 0.5) * c0 / R0 * 1.5, x = Math.cos(a2) * s, z = Math.sin(a2) * s; if (clear(x, z, 2)) put(list, j % 3, x, z, 0.05 + 0.24 * r() ** 2.4, 0.3, 1); } }
   for (let i = 0; i < 90; i++) { const a = r() * 6.28, d = 12.2 + r() * 3.2, x = PLACES.pond.x + Math.cos(a) * d, z = PLACES.pond.z + Math.sin(a) * d; if (clear(x, z, 1.6)) solid(put(list, i % 3, x, z, 0.07 + 0.42 * r() ** 2.4, 0.32)); }
   for (let i = 0; i < 130; i++) { const a = r() * 6.28, d = r() * 90, x = Math.cos(a) * d, z = Math.sin(a) * d; if (clear(x, z, 1.4) && height(x, z) > 2.2) put(list, i % 3, x, z, 0.06 + 0.3 * r() ** 3, 0.36); }
-  for (let i = 0; i < 9; i++) { const a = [0.35, 0.42, 2.2, 2.28, 3.6, 3.67, 4.4, 5.3, 5.36][i], s = shoreR(a) + 4 + r() * 7, x = Math.cos(a) * s, z = Math.sin(a) * s; solid(put(list, i % 3, x, z, 1.1 + r() * 0.9, 0.05, 0)); }
+  for (let i = 0; i < 36; i++) r(); // the rocks in the shallows used to be made here; they are climbable now (layout.SEA_ROCKS). Keeps the shells and driftwood below where they were
   const stones = new Scatter(ctx, [11, 12, 13].map((s) => [stoneGeometry(s, 3), stoneGeometry(s, 1)]), mat, list, { far: 80, near: 14 }); await rest();
 
   // --- shells, starfish, driftwood on the sand
@@ -98,10 +94,8 @@ export async function createRocks(ctx) {
   const woodMat = ctx.weatherize(patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 }), 'drift', {}, (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vTu; varying vec3 vLp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTu=uv; vLp=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vTu; varying vec3 vLp;').replace('#include <map_fragment>', 'float gr=vnoise(vec2(vTu.x*14.,vTu.y*46.))*.6+vnoise(vec2(vTu.x*60.,vTu.y*110.))*.4; float ckk=smoothstep(.34,.22,vnoise(vec2(vTu.x*6.,vTu.y*30.)+9.)); diffuseColor.rgb*=mix(vec3(.30,.245,.19),vec3(.60,.55,.48),gr)*(1.-.6*ckk);'); }));
   const wood = new Scatter(ctx, [[drift(3)], [drift(8)]], woodMat, logs, { far: 110 }); await rest();
 
-  // --- sea stacks far offshore
-  const S = [[[-26, 214, 9, 25, 3], [-44, 205, 5.5, 13, 4], [-34, 232, 6.5, 17, 5]], [[176, 118, 10, 31, 6], [193, 101, 6, 16, 7], [120, 196, 4.5, 9, 11]], [[-196, -58, 11, 27, 8], [-187, -84, 6, 14, 9]], [[60, -214, 9, 22, 10]], null]; let stackTris = 0;
-  for (const g of S) { const geo = g ? mergeGeometries(g.map((q) => stackGeometry(...q))) : archGeometry(74, 206, 0.35, 21); const m = new THREE.Mesh(geo, mat); m.name = 'sea stack'; scene.add(m); stackTris += geo.index.count / 3; await rest(); }
+  const sea = await createSeaRocks(ctx, mat); // tall islets offshore
 
-  return { boulders, stones, timing: { total: performance.now() - t0 }, stats: () => ({ stones: list.length, stackTris }),
-    update() { const c = camera.position, f = ctx.quality.far; for (const b of boulders) { const d = c.distanceTo(b.m.position) - b.R, l = d < 13 * f ? 0 : d < 42 * f ? 1 : 2; if (l !== b.l) { b.l = l; b.m.geometry = b.lods[l]; } } stones.update(); shells.update(); wood.update(); } };
+  return { boulders, stones, sea, timing: { total: performance.now() - t0 }, stats: () => ({ stones: list.length }),
+    update() { const c = camera.position, f = ctx.quality.far; for (const b of boulders) { const d = c.distanceTo(b.m.position) - b.R, l = d < 13 * f ? 0 : d < 42 * f ? 1 : 2; if (l !== b.l) { b.l = l; b.m.geometry = b.lods[l]; } } stones.update(); shells.update(); wood.update(); sea.update(); } };
 }
