@@ -1,6 +1,6 @@
 // The player: a two metre panther as a kinematic body with weight. Modes: ground, air, climb (trunks and boulders), swim.
 // It never reads the DOM. HUD, keyboard, gamepad and the walkthrough bot all fill the same input object:
-//   {mx, my (stick, right/up, -1..1, length may pass 1), sprint, jump (held), roar}
+//   {mx, my (stick, right/up, -1..1, length may pass 1), sprint, jump (held), jumpTaps (counts presses, optional), roar}
 import * as THREE from 'three';
 import { GROUP } from '../core/physics.js';
 import { clamp, lerp, damp, smoothstep, wrapAngle, dampAngle } from '../core/util.js';
@@ -8,6 +8,7 @@ import { clamp, lerp, damp, smoothstep, wrapAngle, dampAngle } from '../core/uti
 /** Everything you may want to tune for feel. */
 export const FEEL = {
   walk: 1.4, trot: 3, run: 7.5, sprint: 10, mass: 60, swim: 2.3, swimFast: 3.4,
+  leap: 12, leapUp: 7.9, leap2: 13.5, leap2Up: 8.2, tapGap: 0.36, holdFor: 2, // double tap = long jump; hold 2 s = double long jump
   gUp: 19, gDown: 27, gCut: 46, jump: 7.8, coyote: 0.12, buffer: 0.15, airAccel: 6,
   latch: 0.12, climbUp: 2.0, climbFast: 3.1, climbDown: 2.4, climbSide: 1.5, slope: 0.695 /* cos 46deg */, vaultMax: 0.95,
   turn: [[0, 8], [1.4, 6.4], [3, 4.8], [7.5, 3.5], [10, 2.7]], // speed -> max rad/s
@@ -47,7 +48,13 @@ export async function createController(ctx, animator = null) {
   const bodyVelAt = (body, x, y, z, out) => { cv1.set(x - body.position.x, y - body.position.y, z - body.position.z); body.angularVelocity.cross(cv1, cv2); return out.set(body.velocity.x + cv2.x, body.velocity.y + cv2.y, body.velocity.z + cv2.z); };
   const kick = (s, x, y, z, ix, iy, iz) => { if (!s?.dyn) return; const B = s.dyn; B.wakeUp(); cv1.set(ix, iy, iz); cv2.set(x - B.position.x, y - B.position.y, z - B.position.z); B.applyImpulse(cv1, cv2); };
 
-  const setMode = (m) => { if (mode === m) return; const was = mode; mode = m; if (was === 'climb') { climb = null; ev.emit('climbEnd'); } if (m !== 'ground') support = null; };
+  const setMode = (m) => { if (mode === m) return; const was = mode; mode = m; if (was === 'climb') { climb = null; ev.emit('climbEnd'); } if (m !== 'ground') support = null; if (m !== 'air') leap = 0; };
+  // Jump gestures. A press always jumps at once. A second press right after it stretches that same jump into a long one; holding for 2 s charges a double long jump.
+  let leap = 0, taps = 0, sincePress = 9, held = 0;
+  function longJump(n) {
+    if (mode === 'ground') doJump(); if (mode !== 'air') return; const go = mag > 0.2 ? wantDir : fwd.set(Math.sin(yaw), 0, Math.cos(yaw)), sp = Math.max(F.leap, vel.x * go.x + vel.z * go.z + 1.5); const gx = go.x, gz = go.z;
+    yaw = Math.atan2(gx, gz); vel.x = gx * sp; vel.z = gz * sp; vel.y = Math.max(vel.y, F.leapUp); jumping = true; buffer = 0; coyote = 0; leap = n; ev.emit('leap', { pos: shown, stage: 1, of: n });
+  }
 
   // =============================================================== ground
   const wall = { s: null, n: V(), depth: 0, dyn: false };
@@ -149,7 +156,8 @@ export async function createController(ctx, animator = null) {
   // =============================================================== air
   function airStep(h, input) {
     airT += h; coyote -= h; if (coyote > 0 && buffer > 0) { fwd.set(Math.sin(yaw), 0, Math.cos(yaw)); return doJump(); }
-    if (jumping && !jumpHeld && vel.y > 0) vel.y -= (F.gCut - F.gUp) * h; vel.y -= (vel.y > 0 ? F.gUp : F.gDown) * h; vel.y = Math.max(vel.y, -32);
+    if (leap === 2 && vel.y < 0.8) { leap = 1; const l = Math.hypot(vel.x, vel.z) || 1, k = Math.max(F.leap2, l) / l; vel.x *= k; vel.z *= k; vel.y = F.leap2Up; ev.emit('leap', { pos: shown, stage: 2, of: 2 }); ev.emit('jump', { pos: shown }); }
+    if (jumping && !jumpHeld && !leap && vel.y > 0) vel.y -= (F.gCut - F.gUp) * h; vel.y -= (vel.y > 0 ? F.gUp : F.gDown) * h; vel.y = Math.max(vel.y, -32);
     const sp = Math.hypot(vel.x, vel.z); if (mag > 0.1) { const cap = Math.max(sp, 3.5); vel.x += wantDir.x * F.airAccel * mag * h; vel.z += wantDir.z * F.airAccel * mag * h; const s2 = Math.hypot(vel.x, vel.z); if (s2 > cap) { vel.x *= cap / s2; vel.z *= cap / s2; } yawRate = damp(yawRate, clamp(wrapAngle(Math.atan2(wantDir.x, wantDir.z) - yaw) * 4, -2.2, 2.2), 8, h); } else yawRate = damp(yawRate, 0, 6, h);
     yaw = wrapAngle(yaw + yawRate * h); fwd.set(Math.sin(yaw), 0, Math.cos(yaw)); pos.addScaledVector(vel, h); collide(h);
     pitch = dampAngle(pitch, clamp(Math.atan2(vel.y, Math.max(sp, 4)) * 0.62, -0.75, 0.6), 8, h); roll = dampAngle(roll, 0, 8, h); state.sliding = damp(state.sliding, 0, 8, h);
@@ -255,7 +263,10 @@ export async function createController(ctx, animator = null) {
       dt = Math.min(dt, 0.066); if (dt <= 0) return; if (!api.enabled) input = NOIN;
       camYaw = input.camYaw ?? ctx.cam?.yaw ?? camFromView(); const sx = input.mx || 0, sy = input.my || 0; mag = Math.min(1, Math.hypot(sx, sy)); const cs = Math.sin(camYaw), cc = Math.cos(camYaw);
       if (mag > 0.05) wantDir.set(cs * sy - cc * sx, 0, cc * sy + cs * sx).normalize(); else { mag = 0; wantDir.set(0, 0, 0); } want.copy(wantDir).multiplyScalar(input.sprint ? 4.2 : lerp(0.6, 3.4, mag)); // shove speed
-      if (input.jump && !jumpHeld && !wasIn) buffer = F.buffer; wasIn = !!input.jump; jumpHeld = !!input.jump; if (input.roar && !api._r) api.roar(); api._r = !!input.roar;
+      const press = (input.jump && !jumpHeld && !wasIn) || (input.jumpTaps !== undefined && input.jumpTaps !== taps); taps = input.jumpTaps ?? taps; sincePress += dt;
+      if (press) { if (sincePress < F.tapGap && !leap && (mode === 'ground' || (mode === 'air' && jumping))) { longJump(1); sincePress = 9; } else { buffer = F.buffer; sincePress = 0; } }
+      if (!input.jump) held = 0; else if (held >= 0 && (mode === 'ground' || mode === 'air')) { held += dt; if (held >= F.holdFor && (mode === 'ground' || jumping)) { held = -1; longJump(2); } } else if (held > 0) held = 0;
+      api.charge = held > 0.45 ? clamp((held - 0.45) / (F.holdFor - 0.45)) : 0; wasIn = !!input.jump; jumpHeld = !!input.jump; if (input.roar && !api._r) api.roar(); api._r = !!input.roar;
       if (noLatch && mag < 0.15 && noLatchT > 1) noLatchT = 0.2; if ((noLatchT -= dt) <= 0) noLatch = null;
       clearLoads(); const n = dt > 0.034 || Math.hypot(vel.x, vel.z) * dt > 0.2 ? 2 : 1, h = dt / n;
       for (let i = 0; i < n; i++) {
@@ -271,8 +282,8 @@ export async function createController(ctx, animator = null) {
       const g = P.group || own; g.position.copy(shown); g.quaternion.copy(shownQ); syncKinematic(dt);
       // shared state
       const sp = mode === 'climb' ? 0 : vel.x * Math.sin(yaw) + vel.z * Math.cos(yaw), i = 1 / dt; P.vel.set((shown.x - lastShown.x) * i, (shown.y - lastShown.y) * i, (shown.z - lastShown.z) * i); if (P.vel.lengthSq() > 1600) P.vel.set(0, 0, 0); lastShown.copy(shown); P.yaw = yaw; P.mode = mode; P.speed = sp;
-      landing = Math.max(0, landing - dt * 3.2); crouch = damp(crouch, latchT > 0 && mode === 'ground' ? 0.6 : lockT > 0 && landing > 0.4 ? 0.8 : 0, 12, dt);
-      const s = state; s.mode = mode; s.speed = sp; s.turn = mode === 'climb' ? 0 : yawRate; s.slopePitch = mode === 'climb' ? 0 : pitch; s.slopeRoll = mode === 'climb' ? 0 : roll; s.lean = lean; s.vy = mode === 'ground' ? 0 : vel.y; s.crouch = crouch; s.landing = clamp(landing); s.climbV = climb ? climb.v : 0; s.climbSide = climb ? climb.side : 0; s.yaw = yaw; s.climbing = climb; s.airTime = mode === 'air' ? airT : 0; if (mode === 'climb') s.waterDepth = 0;
+      landing = Math.max(0, landing - dt * 3.2); crouch = damp(crouch, latchT > 0 && mode === 'ground' ? 0.6 : lockT > 0 && landing > 0.4 ? 0.8 : mode === 'ground' && Math.abs(sp) < 4 ? api.charge * 0.95 : 0, 12, dt);
+      const s = state; s.mode = mode; s.speed = sp; s.turn = mode === 'climb' ? 0 : yawRate; s.slopePitch = mode === 'climb' ? 0 : pitch; s.slopeRoll = mode === 'climb' ? 0 : roll; s.lean = lean; s.vy = mode === 'ground' ? 0 : vel.y; s.crouch = crouch; s.landing = clamp(landing); s.climbV = climb ? climb.v : 0; s.climbSide = climb ? climb.side : 0; s.yaw = yaw; s.climbing = climb; s.airTime = mode === 'air' ? airT : 0; s.leap = leap; if (mode === 'climb') s.waterDepth = 0;
       const ly = wrapAngle(camYaw - yaw), far = smoothstep(2.6, 1.7, Math.abs(ly)); s.lookYaw = damp(s.lookYaw, mode === 'climb' ? 0 : clamp(ly, -1.2, 1.2) * far, 5, dt); s.lookPitch = damp(s.lookPitch, (ctx.cam?.pitch ?? 0) * -0.6 * far, 5, dt);
       s.idleTime = mag === 0 && Math.abs(sp) < 0.15 && (mode === 'ground' || mode === 'climb') ? s.idleTime + dt : 0;
       if ((hintT -= dt) < 0) { hintT = 0.12; api.hint = findHint(); }

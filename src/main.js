@@ -11,6 +11,7 @@ import { createShards } from './life/shards.js';
 import { createWildlife } from './life/wildlife.js';
 import { createAudio } from './life/audio.js';
 import { createPantherModel } from './panther/model.js';
+import { createFur } from './panther/fur.js';
 import { createAnimator } from './panther/animator.js';
 import { createController } from './game/controller.js';
 import { createCamera } from './game/camera.js';
@@ -32,7 +33,7 @@ async function boot() {
     const r = await fetch(new URL('../assets/' + n, import.meta.url)); if (!r.ok) throw new Error(n + ' did not load'); return r.arrayBuffer(); };
   window.ctx = ctx;
   const counts = (window.counts = {}); for (const k of ['jump', 'land', 'climbStart', 'climbEnd', 'splash', 'treeShake', 'impact', 'gate', 'perch', 'skid', 'roar']) ctx.events.on(k, () => (counts[k] = (counts[k] || 0) + 1));
-  const hud = await createHud(ctx), times = (window.bootTimes = {}); let done = 0; const total = 13;
+  const hud = await createHud(ctx), times = (window.bootTimes = {}); let done = 0; const total = 14;
   const part = async (key, words, make) => { hud.progress(done / total, words); await breathe(); const t = performance.now(), m = await make(); times[key] = Math.round(performance.now() - t); done++; return m; };
 
   const weather = (ctx.weather = await part('weather', 'Painting the sky', () => createWeather(ctx)));
@@ -45,11 +46,14 @@ async function boot() {
   const model = await part('panther', 'Waking the panther', () => createPantherModel(ctx));
   ctx.scene.add(model.group); ctx.player.group = model.group;
   const animator = await part('motion', 'Stretching', () => createAnimator(ctx, { bones: model.bones, group: model.group }));
+  const fur = await part('fur', 'Brushing the coat', () => (q.has('fur') ? createFur(ctx, { ...model, map: model.material.map }) : null));
   const props = await part('props', 'Stacking crates', () => createProps(ctx));
   const controller = await part('controller', 'Finding footing', () => createController(ctx, animator));
   const camera = await part('camera', 'Framing the view', () => createCamera(ctx, controller));
   const audio = await part('audio', 'Tuning the surf', () => createAudio(ctx));
-  Object.assign(ctx, { controller, cam: camera, props, hud, animator, model });
+  Object.assign(ctx, { controller, cam: camera, props, hud, animator, model, fur });
+
+  ctx.events.on('leap', (e) => { const p = weather.particles, P = ctx.player, K = p.KIND; for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, c = Math.cos(a), s = Math.sin(a); if (e.stage === 2) p.spawn(K.SPARK, P.pos.x + c * 0.3, P.pos.y + 0.3, P.pos.z + s * 0.3, c * 2.4, -1.2, s * 2.4, 0.5, 0.05, 0.01, 0.3, 1.6, 2.4, 1); else if (i < 9) p.spawn(K.PUFF, P.pos.x + c * 0.25, P.pos.y + 0.08, P.pos.z + s * 0.25, c * 1.6, 0.5, s * 1.6, 0.6, 0.12, 0.5, 0.7, 0.62, 0.5, 0.35); } });
 
   // the panther shakes the water off shortly after it comes ashore
   let wetFor = 0, dryAt = -1;
@@ -60,7 +64,7 @@ async function boot() {
     if (dryAt > 0 && (dryAt -= dt) <= 0 && P.speed < 4) animator.shake();
     animator.update(dt, controller.state); P.mouthPos = animator.info.mouthPos;
     props.update(dt); camera.update(dt, input);
-    model.setLOD(camera.dist > 9 ? 1 : 0); model.update(dt);
+    model.setLOD(camera.dist > 9 ? 1 : 0); model.update(dt); fur?.update(dt);
     weather.update(dt); terrain.update(dt); rocks.update(dt); ocean.update(dt); shards.update(dt); life.update(dt); audio.update(dt);
     ctx.physics.update(dt);
   };
