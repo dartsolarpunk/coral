@@ -44,6 +44,16 @@ export const BOULDERS = (() => {
   return b;
 })();
 
+/** Rocks standing in the shallows, a few strokes off the beach. Same kind of ellipsoid as BOULDERS, so they climb the same way. */
+export const SEA_ROCKS = (() => {
+  const r = rng(77);
+  return [0.35, 0.44, 2.2, 2.31, 3.6, 3.7, 4.4, 5.3, 5.41].map((a, i) => { const s = shoreR(a) + 6 + r() * 5, x = Math.cos(a) * s, z = Math.sin(a) * s, big = i % 2 ? 0.72 : 1, rx = (2.1 + r() * 0.8) * big, rz = (1.8 + r() * 0.8) * big; return { id: 'sea' + i, x, z, rx, ry: (1.65 + r() * 0.6) * (big + 0.12), rz, yaw: r() * 6.28, sink: 0.35, seed: 101 + i }; });
+})();
+/** Tall rock islets offshore: [x, z, radius, height above the sea, seed]. Solid down to the sea floor (src/world/searocks.js). */
+export const SEA_STACKS = [[-26, 214, 9, 25, 3], [-44, 205, 5.5, 13, 4], [-34, 232, 6.5, 17, 5], [176, 118, 10, 31, 6], [193, 101, 6, 16, 7], [120, 196, 4.5, 9, 11], [-196, -58, 11, 27, 8], [-187, -84, 6, 14, 9], [60, -214, 9, 22, 10]];
+/** The natural arch. Its span runs along yaw; the middle is open water. */
+export const SEA_ARCH = { x: 74, z: 206, yaw: 0.35, seed: 21, half: 15, rise: 17, drop: 7, tube: 5.2 };
+
 /** Twelve glass sun-shards to find. where: ground | tree:<index in CLIMB_TREES> | rock:<index in BOULDERS> | gate */
 export const SHARDS = [
   { x: 14, z: 70, where: 'ground' }, { x: 30, z: 27, where: 'ground' }, { x: 6, z: -30, where: 'ground' }, { x: -28, z: -44, where: 'ground' },
@@ -116,4 +126,4 @@ export function waterLevel(x, z) { const q = PLACES.pond; if (Math.hypot(x - q.x
 export function normal(x, z, e = 0.35, out = [0, 1, 0]) { const a = height(x - e, z) - height(x + e, z), b = height(x, z - e) - height(x, z + e), l = Math.hypot(a, 2 * e, b); out[0] = a / l; out[1] = 2 * e / l; out[2] = b / l; return out; }
 /** Ground kind for footsteps, planting and texturing. */
 export function surface(x, z) { const h = height(x, z), n = normal(x, z, 0.8); if (waterLevel(x, z) > h + 0.05) return 'water'; if (n[1] < 0.72) return 'rock'; const d = shoreR(Math.atan2(z, x)) - Math.hypot(x, z); if (h < 1.5 && d < 24) return 'sand'; if (pathDistance(x, z) < 1.1) return 'dirt'; return 'grass'; }
-export const SWIM_LIMIT = 170; // radius where a current pushes the panther home
+export const SWIM_LIMIT = 250; // radius where a current pushes the panther home: just past the farthest sea stack
