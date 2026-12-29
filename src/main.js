@@ -16,6 +16,9 @@ import { createAnimator } from './panther/animator.js';
 import { createController } from './game/controller.js';
 import { createCamera } from './game/camera.js';
 import { createProps } from './game/props.js';
+import { createPose } from './game/pose.js';
+import { createCarry } from './game/carry.js';
+import { createFight } from './game/fight.js';
 
 const q = new URLSearchParams(location.search), manual = q.has('manual');   // manual: tests step the game by hand
 const breathe = () => new Promise((r) => setTimeout(r));                      // let the loading screen paint
@@ -50,6 +53,7 @@ async function boot() {
   const props = await part('props', 'Stacking crates', () => createProps(ctx));
   const controller = await part('controller', 'Finding footing', () => createController(ctx, animator));
   const camera = await part('camera', 'Framing the view', () => createCamera(ctx, controller));
+  const pose = createPose(ctx, { bones: model.bones, group: model.group }), carry = await createCarry(ctx), fight = await createFight(ctx);
   const audio = await part('audio', 'Tuning the surf', () => createAudio(ctx));
   Object.assign(ctx, { controller, cam: camera, props, hud, animator, model, fur });
 
@@ -62,7 +66,7 @@ async function boot() {
     plants.update(dt); hud.update(dt); controller.update(dt, input);
     if (P.mode === 'swim') { wetFor += dt; dryAt = -1; } else if (wetFor > 1) { wetFor = 0; dryAt = 0.5; }
     if (dryAt > 0 && (dryAt -= dt) <= 0 && P.speed < 4) animator.shake();
-    animator.update(dt, controller.state); P.mouthPos = animator.info.mouthPos;
+    animator.update(dt, controller.state); pose.update(dt); fight.update(dt, input); carry.update(dt, input); P.mouthPos = animator.info.mouthPos;
     props.update(dt); camera.update(dt, input);
     model.setLOD(camera.dist > 9 ? 1 : 0); model.update(dt); fur?.update(dt);
     weather.update(dt); terrain.update(dt); rocks.update(dt); ocean.update(dt); shards.update(dt); life.update(dt); audio.update(dt);

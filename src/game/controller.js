@@ -23,7 +23,7 @@ export async function createController(ctx, animator = null) {
   const own = new THREE.Object3D();
   const pos = V().set(L.SPAWN.x, L.height(L.SPAWN.x, L.SPAWN.z), L.SPAWN.z), vel = V(), quat = new THREE.Quaternion(), qT = new THREE.Quaternion();
   let mode = 'ground', yaw = L.SPAWN.yaw, yawRate = 0, pitch = 0, roll = 0, lean = 0, coyote = 0, buffer = 0, jumping = false, jumpHeld = false, latchT = 0, stallT = 0, skidT = 0, lockT = 0, airT = 0, landing = 0, crouch = 0, topT = 0, wasIn = false, needRelease = false;
-  let noLatch = null, noLatchT = 0, support = null; const supportPos = V();
+  let noLatch = null, noLatchT = 0, support = null; const supportPos = V(); let ride = null, faceT = 0, faceYaw = 0;
   /** What the animator sees (PLAN.md), plus a few extras: skid, push, sliding, lean. slopePitch > 0 = nose up. */
   const state = { mode, speed: 0, turn: 0, slopePitch: 0, slopeRoll: 0, vy: 0, crouch: 0, landing: 0, climbV: 0, climbSide: 0, trunkR: 0.4, lookYaw: 0, lookPitch: 0, waterDepth: 0, idleTime: 0, pos: P.pos, yaw, skid: 0, push: 0, sliding: 0, lean: 0, surfaceNormal: V().set(0, 1, 0), climbing: null };
   // scratch
@@ -252,10 +252,18 @@ export async function createController(ctx, animator = null) {
 
   // =============================================================== frame
   const E = new THREE.Euler(0, 0, 0, 'YXZ'); let hintT = 0; const lastShown = V().copy(shown);
+  const me = { pos, vel, q: qT, yaw, mag: 0, want: wantDir, jump: false };
   const api = {
     state, FEEL, hint: null, enabled: true,
     get mode() { return mode; }, get yaw() { return yaw; }, get vel() { return vel; }, get climbing() { return climb; }, get support() { return support; }, simPos: pos,
-    teleport(x, z, y2 = null, yw = yaw) { pos.set(x, 0, z); pos.y = ph.groundAt(x, z, y2 ?? 1e3, y2 == null ? 0 : 0.5, gC).y; if (y2 != null && y2 > pos.y + 0.6) pos.y = y2; vel.set(0, 0, 0); yaw = yw; yawRate = pitch = roll = 0; climb = null; mode = 'air'; setMode('air'); jumping = false; blend.t = 1; blend.dur = 0; noLatch = null; lockT = 0; landing = 0; support = null; shown.copy(pos); lastShown.copy(pos); quat.setFromEuler(E.set(0, yaw, 0)); shownQ.copy(quat); syncKinematic(10); },
+    teleport(x, z, y2 = null, yw = yaw) { pos.set(x, 0, z); pos.y = ph.groundAt(x, z, y2 ?? 1e3, y2 == null ? 0 : 0.5, gC).y; if (y2 != null && y2 > pos.y + 0.6) pos.y = y2; vel.set(0, 0, 0); yaw = yw; yawRate = pitch = roll = 0; climb = null; mode = 'air'; setMode('air'); jumping = false; blend.t = 1; blend.dur = 0; ride?.cancel?.(); ride = null; noLatch = null; lockT = 0; landing = 0; support = null; shown.copy(pos); lastShown.copy(pos); quat.setFromEuler(E.set(0, yaw, 0)); shownQ.copy(quat); syncKinematic(10); },
+    /** Something else moves the cat for a while (a tree she bends down). ride.step(h, input, me) writes me.pos, me.q and me.yaw; ride.pose(state) may fill the animator state. */
+    mount(r, { mode: m = 'climb', dur = 0.24, arc = 0.1 } = {}) { setMode(m); climb = null; ride = r; jumping = false; latchT = 0; vel.set(0, 0, 0); startBlend(dur, arc); },
+    /** Change the pose family during a ride, gliding over. */
+    remount(m, dur = 0.3, arc = 0.15) { if (!ride) return; setMode(m); climb = null; startBlend(dur, arc); },
+    dismount({ mode: m = 'ground', yaw: y = yaw, vel: v = null, dur = 0.2, arc = 0.04 } = {}) { if (!ride) return; ride = null; yaw = y; pitch = roll = lean = 0; yawRate = 0; setMode(m); vel.set(v?.x || 0, v?.y || 0, v?.z || 0); airT = 0; coyote = 0; buffer = 0; startBlend(dur, arc); }, get riding() { return ride; },
+    /** Turn toward a heading within sec seconds, stick or no stick. */
+    turnTo(y, sec = 0.12) { faceYaw = y; faceT = sec; },
     /** Which shards are still out there, so climbs lead to their branch. */
     setFound(has) { goals.clear(); L.SHARDS.forEach((q, i) => { if (q.where.startsWith('tree:') && !has(i)) goals.add(i); }); },
     roar() { animator?.roar?.(); ev.emit('roar', { pos: shown }); },
@@ -270,7 +278,9 @@ export async function createController(ctx, animator = null) {
       if (noLatch && mag < 0.15 && noLatchT > 1) noLatchT = 0.2; if ((noLatchT -= dt) <= 0) noLatch = null;
       clearLoads(); const n = dt > 0.034 || Math.hypot(vel.x, vel.z) * dt > 0.2 ? 2 : 1, h = dt / n;
       for (let i = 0; i < n; i++) {
-        lockT = Math.max(0, lockT - h); buffer = Math.max(0, buffer - h); if (mode === 'ground') groundStep(h, input); else if (mode === 'air') airStep(h, input); else if (mode === 'swim') swimStep(h, input); else climbStep(h, input);
+        lockT = Math.max(0, lockT - h); buffer = Math.max(0, buffer - h); if (faceT > 0 && !ride) { yaw = wrapAngle(yaw + wrapAngle(faceYaw - yaw) * Math.min(1, h / faceT)); faceT -= h; }
+        if (ride) { me.jump = buffer > 0; me.mag = mag; me.want = wantDir; me.yaw = yaw; ride.step(h, input, me); yaw = me.yaw; if (ride) { quat.copy(qT); continue; } }
+        if (mode === 'ground') groundStep(h, input); else if (mode === 'air') airStep(h, input); else if (mode === 'swim') swimStep(h, input); else climbStep(h, input);
         if (mode === 'climb') { climbPose(); lean = damp(lean, 0, 10, h); }
         else { const sp = vel.x * fwd.x + vel.z * fwd.z; lean = damp(lean, mode === 'ground' ? clamp(yawRate * sp * 0.011, -0.24, 0.24) : 0, 7, h); qT.setFromEuler(E.set(-pitch, yaw, roll - lean)); }
         quat.copy(qT);
@@ -285,6 +295,7 @@ export async function createController(ctx, animator = null) {
       landing = Math.max(0, landing - dt * 3.2); crouch = damp(crouch, latchT > 0 && mode === 'ground' ? 0.6 : lockT > 0 && landing > 0.4 ? 0.8 : mode === 'ground' && Math.abs(sp) < 4 ? api.charge * 0.95 : 0, 12, dt);
       const s = state; s.mode = mode; s.speed = sp; s.turn = mode === 'climb' ? 0 : yawRate; s.slopePitch = mode === 'climb' ? 0 : pitch; s.slopeRoll = mode === 'climb' ? 0 : roll; s.lean = lean; s.vy = mode === 'ground' ? 0 : vel.y; s.crouch = crouch; s.landing = clamp(landing); s.climbV = climb ? climb.v : 0; s.climbSide = climb ? climb.side : 0; s.yaw = yaw; s.climbing = climb; s.airTime = mode === 'air' ? airT : 0; s.leap = leap; if (mode === 'climb') s.waterDepth = 0;
       const ly = wrapAngle(camYaw - yaw), far = smoothstep(2.6, 1.7, Math.abs(ly)); s.lookYaw = damp(s.lookYaw, mode === 'climb' ? 0 : clamp(ly, -1.2, 1.2) * far, 5, dt); s.lookPitch = damp(s.lookPitch, (ctx.cam?.pitch ?? 0) * -0.6 * far, 5, dt);
+      ride?.pose?.(s);
       s.idleTime = mag === 0 && Math.abs(sp) < 0.15 && (mode === 'ground' || mode === 'climb') ? s.idleTime + dt : 0;
       if ((hintT -= dt) < 0) { hintT = 0.12; api.hint = findHint(); }
     },
