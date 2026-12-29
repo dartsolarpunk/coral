@@ -53,7 +53,8 @@ export function makeMaterial(ctx, name) {
         else { wDet=det(vRest,normalize(vRestN)); if(wMat==0.||wMat==6.) cc*=${feathers ? '.80+.30*wDet' : name === 'dragon' ? '.42+.80*wDet' : '.62+.62*wDet'}; else if(wMat==1.) cc*=.85+.2*wDet; }
         if(wMat!=3.) { cc*=uTint; cc=mix(cc,vec3(.085,.060,.040)*(.6+.7*wDet),uMud*smoothstep(.62,.30,vRest.y)*.85); } cc*=mix(.55,1.,wAO); diffuseColor.rgb=cc;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor=wMat==3.?.06:wMat==2.?.34:wMat==1.?.5:clamp(roughness*(1.18-.36*wDet)-uMud*.25*smoothstep(.6,.3,vRest.y),.2,1.);`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      .replace('#include <normal_fragment_maps>', `if(wMat==4.) normal*=faceDirection;
+#include <normal_fragment_maps>
         if(wMat==0.||wMat==6.||wMat==1.){ float far=smoothstep(16.,5.,length(vViewPosition)); if(far>0.) normal=bumpN(-vViewPosition,normal,wDet*${K.bump.toFixed(5)}*far*(wMat==1.?.35:1.)); }`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         { reflectedLight.indirectDiffuse*=wAO; reflectedLight.directDiffuse*=mix(1.,wAO,.3); reflectedLight.indirectSpecular*=wAO*wAO*${K.spec.toFixed(2)}; if(wMat!=3.&&wMat!=2.) reflectedLight.directSpecular*=${K.spec.toFixed(2)};
