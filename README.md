@@ -28,6 +28,7 @@ Any static web server works from this folder, for example `python3 -m http.serve
 - `docs/ASSETS.md` lists every asset.
 - `node tools/blueprint.mjs` checks the gray level: reach, trails, sight lines, ocean all round.
 - `node tools/walkthrough.mjs --page=/index.html` sends a bot to play the real game: trails, climbs, gate, swimming, physics.
+- `src/wild/` holds the boars, dragon lizards, eagles and falcons: bodies, movement, minds and behaviour. `node tools/wild-check.mjs` tests them, `python3 tools/bake-wild.py` rebuilds their bodies.
 - `python3 tools/bake-panther.py all` rebuilds the panther from the graphic.
 - `vendor/` holds Three.js r180 and cannon-es, both under the MIT license.
 

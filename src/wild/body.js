@@ -37,12 +37,12 @@ attribute vec4 aPiv; void furl(inout vec3 p,inout vec3 n){ float a=aPiv.w*4.*uFo
 `;
 const BEGIN = 'vec3 rp=position*uScale; vec3 rn=normal;\n#ifdef FEATHERS\nfurl(rp,rn);\n#endif\n';
 export function makeMaterial(ctx, name) {
-  const K = COAT[name], X = textures(ctx), U = ctx.uniforms, u = { uScale: { value: 1 }, uFold: { value: 0 }, uGone: { value: 0 }, uTint: { value: new THREE.Color(1, 1, 1) }, uMud: { value: 0 }, tDet: { value: X[K.tile] }, tHair: { value: X.strand }, uSunDirW: U.uSunDir, uSunColW: U.uSunColor, uNightW: U.uNight }, feathers = K.body === 1;
+  const K = COAT[name], X = textures(ctx), U = ctx.uniforms, u = { uScale: { value: 1 }, uFold: { value: 0 }, uGone: { value: 0 }, uTint: { value: new THREE.Color(1, 1, 1) }, uMud: { value: 0 }, uYoung: { value: 0 }, tDet: { value: X[K.tile] }, tHair: { value: X.strand }, uSunDirW: U.uSunDir, uSunColW: U.uSunColor, uNightW: U.uNight }, feathers = K.body === 1;
   const mat = new THREE.MeshStandardMaterial({ roughness: K.rough, side: THREE.DoubleSide, envMapIntensity: 0.9 }); mat.defines = { ...(mat.defines || {}), ...(feathers ? { FEATHERS: 1 } : {}) };
   patch(mat, 'wild' + name, u, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT).replace('#include <beginnormal_vertex>', BEGIN + 'vec3 objectNormal=rn; vRest=position*uScale; vRestN=normal; vCol=aCol; vAux=vec3(floor(aAux.x*255.+.5),aAux.yz);').replace('#include <begin_vertex>', 'vec3 transformed=rp;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec4 vCol; varying vec3 vRest,vRestN,vAux; uniform sampler2D tDet,tHair; uniform vec3 uTint,uSunDirW,uSunColW; uniform float uGone,uNightW,uMud; float wMat,wDet,wAO; 
+      varying vec4 vCol; varying vec3 vRest,vRestN,vAux; uniform sampler2D tDet,tHair; uniform vec3 uTint,uSunDirW,uSunColW; uniform float uGone,uNightW,uMud,uYoung; float wMat,wDet,wAO; 
       float det(vec3 p,vec3 n){ vec3 w=pow(abs(n),vec3(4.)); w/=w.x+w.y+w.z; float leg=${K.legY > -5 ? `smoothstep(${(K.legY + 0.08).toFixed(2)},${(K.legY - 0.04).toFixed(2)},p.y)` : '0.'}; p*=${K.rep.toFixed(2)}; float side=${K.legY > -5 ? 'mix(texture2D(tDet,vec2(p.z,p.y+p.z*.3)).x,texture2D(tDet,vec2(p.y,p.z)).x,leg)' : feathers ? 'texture2D(tDet,vec2(p.y,-p.z)).x' : 'texture2D(tDet,p.zy).x'}; return side*w.x+texture2D(tDet,${feathers ? 'vec2(p.x,-p.z)' : 'p.zx'}).x*w.y+texture2D(tDet,p.xy).x*w.z; }
       vec3 bumpN(vec3 vp,vec3 n,float h){ vec3 sx=dFdx(vp),sy=dFdy(vp),r1=cross(sy,n),r2=cross(n,sx); float d=dot(sx,r1); vec3 g=sign(d)*(dFdx(h)*r1+dFdy(h)*r2); return normalize(abs(d)*n-g); }`)
       .replace('#include <map_fragment>', `
@@ -51,6 +51,7 @@ export function makeMaterial(ctx, name) {
         else if(wMat==5.){ float q=abs(vAux.y-.5)*2.; float barb=.5+.5*sin((vAux.z*1.+q*.16)*230.); float fw=clamp(1.-fwidth(vAux.z)*90.,0.,1.); wDet=.6+.4*mix(.5,barb,fw); cc*=mix(1.,.80+.32*wDet,1.)*(1.-.28*smoothstep(.75,1.,q)); cc*=mix(.62,1.,smoothstep(.0,.07,q)); ${name === 'falcon' ? 'cc*=1.-.42*smoothstep(.35,.75,.5+.5*sin(vAux.z*46.))*smoothstep(.1,.3,vAux.z);' : ''} }
         else if(wMat==3.) wDet=1.;
         else { wDet=det(vRest,normalize(vRestN)); if(wMat==0.||wMat==6.) cc*=${feathers ? '.80+.30*wDet' : name === 'dragon' ? '.42+.80*wDet' : '.62+.62*wDet'}; else if(wMat==1.) cc*=.85+.2*wDet; }
+        ${name === 'boar' ? "if(uYoung>.5){ if(wMat==2.&&vRest.y>.45) discard; if(wMat==0.||wMat==4.){ float st=smoothstep(-.1,.45,sin(vRest.y*44.+sin(vRest.z*5.)*.9))*smoothstep(.46,.52,vRest.y)*smoothstep(.45,.33,vRest.z); cc=mix(cc*.8,vec3(.52,.36,.19)*(.6+.5*wDet),st*.8); } } // piglets: pale stripes, no tusks" : name === 'eagle' ? 'if(uYoung>.5) cc=mix(cc,vec3(.12,.085,.06),smoothstep(.35,.6,min(cc.r,cc.b))); // the white head comes with age' : ''}
         if(wMat!=3.) { cc*=uTint; cc=mix(cc,vec3(.085,.060,.040)*(.6+.7*wDet),uMud*smoothstep(.62,.30,vRest.y)*.85); } cc*=mix(.55,1.,wAO); diffuseColor.rgb=cc;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor=wMat==3.?.06:wMat==2.?.34:wMat==1.?.5:clamp(roughness*(1.18-.36*wDet)-uMud*.25*smoothstep(.6,.3,vRest.y),.2,1.);`)
       .replace('#include <normal_fragment_maps>', `if(wMat==4.) normal*=faceDirection;

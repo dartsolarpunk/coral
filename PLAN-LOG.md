@@ -61,3 +61,12 @@
 - [Rock] Checked without a browser or GPU: the real physics, controller, camera and animator stepped in node. 109 of 109 swims to a sea rock ended on top and back in the water, 144 of 144 boulder approaches (8 sides, two speeds), 24 of 24 sides of the lookout hill, 21 of 21 trees, 13 minutes of random input: no fall through, no standstill, camera never inside rock. Not done: how it looks and runs on a real GPU.
 - [Rock] Fixed on the way: a boulder's bulging foot (n.y < 0) used to swallow the climb; `latchT` decayed faster than it grew when contact flickered; stones over 0.75 are climbable now.
 - [Rock] Gaps: no slipping on wet rock; the arch's roof cannot be climbed from below (she goes round, or drops into the water when climbing down).
+## W: wild animals (src/wild/*)
+- `createWild(ctx)` before createAudio (its voices join the sound BANK). Four troops: 5 boars (Fern Hollow), 3 dragon lizards (meadow by the Boulder Field), 3 eagles (nest in the broad tree at 24,-48), 3 falcons (boulder at -40,-58). Table `TROOPS` in wild.js: homes, sizes, courage.
+- `mind.js` is free of three.js and reusable (sea animals too): `Mind` = needs, places that fade (danger, food, water, prey), fear per enemy; `Troop` = calls within earshot, `share` when two meet, `mood`. Knowledge is personal; newcomers know nothing until told. Groups post a lookout when wary and move to another home when theirs feels unsafe.
+- Hitting them: registered with `ctx.fight.add` and `ctx.carry.add` as soon as those exist (paw, bite, piglets and dead small ones carryable); a pounce from above works without them. For other animals: `animal.hurt({by, from, damage, dir})`.
+- Hitting Coral: `ctx.wild.hurtCoral(animal, 0..1, dx, dz, push, lift)` -> `controller.shove` (new) + `ctx.player.hurt` (0..1, slows her up to 38%, heals in about 15 s). At 1 she is winded and left alone for 14 s. No death, no loss. Never on the Landing Beach (17 m round SPAWN), one attacker at a time.
+- Events: `wildCall {kind,name,pos}`, `wildDown {kind,by,pos,animal}`, `coralHurt {by,from,damage,pos}`.
+- Cost: 0.2 ms a frame of script, about 9 draw calls and 56k triangles with the whole sounder in view. Tunables: BEAST, RAPTOR (speeds, hp, needs), TROOPS, COAT (body.js).
+- Test: `node tools/wild-check.mjs soak|fight|back`. Benches dev/wild-shelf.js (bodies), dev/wild-rig.js (poses).
+- Gaps: not run on a real phone; voices checked by nobody's ears yet; boars do not swim; birds fly through tree crowns; walkers do not climb boulders.

@@ -16,4 +16,8 @@ Everything is made in code or baked from the panther graphic. No outside models,
 | Glass Garden and sun-shards | 1 + 12 | 1 | ray-traced glass in the shader | crystals | `src/life/shards.js` |
 | Tumble Yard: seesaw, gate, plate, swing, logs, crates, coconuts | about 25 | 1 | wood, rope, stone, coconut | rigid bodies | `src/game/props.js` |
 | Birds, butterflies, insects, crabs, fish, dolphins, whale | about 230 | skipped when far | in shader | avoid the panther | `src/life/wildlife.js` |
-| Sounds | about 55 | | | | `src/life/audio.js` |
+| Wild boars, dragon lizards, eagles, falcons | 5 + 3 + 3 + 3 | 3 each (24k, 16k, 14k, 14k triangles up close) | bristle, scale and feather tiles drawn in code | yes: hit, pushed, some carried | `src/wild`, `assets/wild-*.bin` |
+| Eagle nest, fish | 1 + 1 | 1 | | | `src/wild/wild.js` |
+| Sounds | about 70 | | | | `src/life/audio.js`, `src/wild/voices.js` |
+
+The wild animals are original sculpts written as code in `tools/bake-wild.py` (muscles as distance fields, then meshed, weighted, coloured and given hair and feathers). Their movement, minds and voices are code too. Nothing was taken from a model or sound library.
