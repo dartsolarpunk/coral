@@ -12,8 +12,8 @@ const N = 16, MAX = 1400;
 export class QuadLod {
   /** half: world half size, root: root node size, cell: finest quad size, r0: distance covered by level 0,
    *  bounds(x,z,size,out) -> false to skip the node, else writes out.min/out.max height */
-  constructor({ half, root, cell, r0, bounds }) {
-    this.half = half; this.root = root; this.levels = Math.round(Math.log2(root / (cell * N))); this.bounds = bounds; this.r0 = r0; this.uLod = { value: new THREE.Vector4() };
+  constructor({ half, root, cell, r0, bounds, follow = false }) { // follow: the grid's centre moves with a camera that leaves the island (whole root nodes at a time)
+    this.follow = follow; this.ox = this.oz = 0; this.half = half; this.root = root; this.levels = Math.round(Math.log2(root / (cell * N))); this.bounds = bounds; this.r0 = r0; this.uLod = { value: new THREE.Vector4() };
     const g = (this.geometry = new THREE.InstancedBufferGeometry()), pos = new Float32Array((N + 1) ** 2 * 3), idx = [];
     for (let j = 0, k = 0; j <= N; j++) for (let i = 0; i <= N; i++) { pos[k++] = i; pos[k++] = 0; pos[k++] = j; }
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i; idx.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); }
@@ -22,7 +22,8 @@ export class QuadLod {
   }
   update(camera, above) {
     camera.updateMatrixWorld(); const c = camera.position; this.uLod.value.set(c.x, above, c.z, this.r0); this._f.setFromProjectionMatrix(this._m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); this.count = 0;
-    for (let z = -this.half; z < this.half; z += this.root) for (let x = -this.half; x < this.half; x += this.root) this._visit(x, z, this.root, this.levels);
+    if (this.follow) { this.ox = Math.abs(c.x) < 400 ? 0 : Math.round(c.x / this.root) * this.root; this.oz = Math.abs(c.z) < 400 ? 0 : Math.round(c.z / this.root) * this.root; }
+    for (let z = -this.half; z < this.half; z += this.root) for (let x = -this.half; x < this.half; x += this.root) this._visit(x + this.ox, z + this.oz, this.root, this.levels);
     this.geometry.instanceCount = this.count; this.node.clearUpdateRanges(); this.node.addUpdateRange(0, this.count * 4); this.node.needsUpdate = true;
   }
   _visit(x, z, s, l) {

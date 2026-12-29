@@ -55,3 +55,11 @@ Four helpers work at once, each in its own git worktree and branch. Fixed decisi
 - **Free climbing** lives in src/game/rockclimb.js (feel numbers in `GRIP`); the controller only switches modes. Rock = terrain + every static tagged `rock`. Under 46 degrees she walks, up to about 62 she scrambles low and fast, steeper is a strong slow climb. She sizes a wall up first (`scout`, head look), backs down over a lip when strolling (`edge`), and picks her way round roofs by herself (`goRound`).
 - Animator state for it: `rock` (bool), `steep` 0..1, `grip` 1 -> 0 after taking hold, `surf` (probe for the paws). Poses and paws: src/panther/anim-climb.js.
 - To make something climbable the same way: give its static `tag:'rock', climbable:true, ref:{id}`. SWIM_LIMIT is 250, past the farthest stack.
+
+## Story: the plane, the crew and the last flight (src/story/)
+- `ctx.story.addJourney({id, name, done: () => boolean})`, or `ctx.events.emit('journey', {...})` once `storyReady` has fired. Every journey must have been done once before "Leave the island" appears; whoever has already left keeps it. The list is shown in settings, undiscovered ones without their name. Built in: shards, plane, bird, rat, loft, treasures, reef, fuel, flight.
+- `ctx.friends = [bird, rat]`: `{pos, r, friend: true, state}`. They are crew: animals that hunt must leave them alone, and they are never added to `ctx.fight` or `ctx.carry`.
+- Aboard the plane or in the closing scene (`P.mode === 'ride'`) main.js skips controller, catapult, fight and carry; story.js poses Coral and moves the camera. Events: `takeoff`, `landing {sink, water}`, `planeCrash`, `dry`, `friend {id}`, `journeyDone {id}`, `film {on}`.
+- Saved under `coral-story` only. Shards and settings keep their own keys and are never written from here.
+- `ctx.mapMarks.push({x, z, yaw, on, color})` draws a small plane on the map.
+- **Chapter two starts in isle.js.** The closing scene and the island it shows are loaded by `import('./ending.js')` when the last flight starts and are taken down afterwards. `height(x, z)`, `shorePoint(angle, metres)`, `BEACH` and `JETTY` are what a playable second island should keep. The ocean grid follows the camera (`follow` in lod.js), so there is sea wherever she flies.
