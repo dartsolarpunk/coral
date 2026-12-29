@@ -357,6 +357,7 @@ export async function createController(ctx, animator = null) {
   };
   const camFromView = () => { ctx.camera.getWorldDirection(d); return Math.atan2(d.x, d.z); };
   function findHint() {
+    if (ride) return ride.hint || null;
     if (mode === 'climb') return 'leap'; if (mode === 'swim') return state.current > 0.1 ? 'current' : under ? (state.depth > 1.2 ? 'rise' : null) : room > 0.25 ? 'dive' : null; if (mode !== 'ground') return null; if (rock.hit) return 'climb';
     a.set(pos.x + Math.sin(yaw) * 0.9, pos.y + 0.8, pos.z + Math.cos(yaw) * 0.9); for (const s of ph.near(a.x, a.z)) if (s.climbable && s.enabled && s.ref !== noLatch && s.bb.max.y - pos.y > 1 && s !== support && ph.sdf(s, a) < 1.5) { ph.sdfNormal(s, a, n0); if (-(n0.x * Math.sin(yaw) + n0.z * Math.cos(yaw)) > 0.45) return 'climb'; } return state.push > 0.5 ? 'push' : null;
   }

@@ -48,8 +48,9 @@ export function fortClear(x, y, z, m = 0) {
     const a = Math.atan2(u, v - D.z1 + 1), d = Math.hypot(u, v); if (h > -1.2 - m && h < 2.6 + m && d < 13 && Math.abs(a) < (k === 'home' ? 0.42 : 0.3) && v > 0) return true;      // the view out to the south and east
   }
   for (const b of FORT.bridges) { const A = fortWorld(...b.a), B = fortWorld(...b.b), ux = B[0] - A[0], uz = B[1] - A[1], t = clamp(((x - A[0]) * ux + (z - A[1]) * uz) / (ux * ux + uz * uz)); if (Math.hypot(x - A[0] - ux * t, z - A[1] - uz * t) < 1.0 + m) { const w = lerp(FORT.decks[b.a[0]].y, FORT.decks[b.b[0]].y, t); if (y > w - 0.9 - m && y < w + 2.7 + m) return true; } }
-  const N = fortWorld('nest', -0.5, -2), H = fortWorld('home', 1.4, 3.7), ux = H[0] - N[0], uz = H[1] - N[1], t = clamp(((x - N[0]) * ux + (z - N[1]) * uz) / (ux * ux + uz * uz)); // the leap (or vine swing) from the nest back to the front porch
-  return Math.hypot(x - N[0] - ux * t, z - N[1] - uz * t) < 1.8 + m && y > 15.5 - m && y < 24.5 + m;
+  // the leaps (and vine swings) from the nest back to the front porch, and from the porch deck out toward the Elder Tree
+  for (const [N, H] of [[fortWorld('nest', -0.5, -2), fortWorld('home', 1.4, 3.7)], [fortWorld('porch', -2.6, 0.6), fortWorld('porch', -11, 0.6)]]) { const ux = H[0] - N[0], uz = H[1] - N[1], t = clamp(((x - N[0]) * ux + (z - N[1]) * uz) / (ux * ux + uz * uz)); if (Math.hypot(x - N[0] - ux * t, z - N[1] - uz * t) < 1.8 + m && y > 15.5 - m && y < 24.5 + m) return true; }
+  return false;
 }
 
 /** Trees the panther can climb. kind: broad | palm | elder. h = total height (m), r = trunk radius at base. */
@@ -64,6 +65,7 @@ export const CLIMB_TREES = (() => {
   add('palm', 80, 22, 9, 0.2, 0.2); add('palm', 86, 32, 8.2, 0.19, 0.24); add('palm', 40, 74, 8.8, 0.2, 0.2);
   // the four giants that carry the Castaway Loft. deck = walking height (world) where the climb ends, hatch = heading of the way up through the boards. Keep them last: shards name trees by index.
   for (const [d, i, h, r] of [['home', 0, 26.5, 1.02], ['home', 1, 26, 0.98], ['porch', 0, 24.5, 0.92], ['nest', 0, 29, 1.08]]) { const D = FORT.decks[d], [x, z] = fortWorld(d, ...D.trunks[i]), q = D.holes[i]; add('giant', x, z, h, r, 0); Object.assign(t[t.length - 1], { deck: D.y, hatch: D.yaw + (q[1] < 0 ? Math.PI : 0), fort: d }); }
+  add('broad', -3.4, 13, 23, 0.86, 0.02);                                                              // stands between the loft and the Elder Tree; a swinging vine hangs on either side
   return t;
 })();
 
