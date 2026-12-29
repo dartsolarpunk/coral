@@ -54,6 +54,10 @@ function noise(sr, r, T, tilt) { let b0 = 0, b1 = 0, b2 = 0, br = 0; return loop
 function rustle(sr, r) { const a = new SVF(sr), j = wob(r, 22, sr), D = 1.1; return norm(make(sr, D, (t) => a.run(r() * 2 - 1, 3300 + j() * 900, 0.7).b * Math.pow(Math.max(0, 0.5 + 0.5 * j()), 1.6) * E(t, [0, 0, 0.12, 1, 0.5, 0.6, D, 0]))); }
 
 /** name -> [sampleRate, generator]. Variants are name0, name1... */
+/** Air rising through water: a few short tones, each sliding up as the bubble shrinks. */
+function bubbles(sr, r, n) { const D = 0.5, b = Array.from({ length: n }, () => [r() * D * 0.7, 260 + r() * 520, 0.4 + r() * 0.6, 18 + r() * 24]); return norm(make(sr, D, (t) => { let y = 0; for (const q of b) { const u = t - q[0]; if (u > 0 && u < 0.2) y += Math.sin(TAU * q[1] * u * (1 + u * 3.5)) * Math.min(1, u * 260) * Math.exp(-u * q[3]) * q[2]; } return y; })); }
+/** A long pull through water. */
+function swish(sr, r) { const a = new SVF(sr), D = 0.9; return norm(make(sr, D, (t) => { const u = t / D; return a.run(r() * 2 - 1, 180 + 420 * Math.sin(Math.PI * Math.pow(u, 0.7)), 1.1).b * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.6)), 1.6); })); }
 export const BANK = (() => {
   const B = {}, H = 32000, M = 24000, L = 12000; const add = (n, sr, f) => (B[n] = [sr, f]);
   add('roar0', H, (s, r) => roar(s, r)); add('purr', M, purr); add('breathOut', M, (s, r) => breath(s, r, true)); add('breathIn', M, (s, r) => breath(s, r, false)); add('effort', M, effort);
@@ -61,7 +65,7 @@ export const BANK = (() => {
   for (let i = 0; i < 2; i++) { add('hit_wood' + i, M, (s, r) => hit(s, r, 0.35, [[185, 1, 22], [412, 0.6, 30], [760, 0.35, 42], [1240, 0.15, 60]], 0.8, 1500)); add('hit_stone' + i, M, (s, r) => hit(s, r, 0.3, [[120, 0.5, 30], [1830, 0.28, 70], [2710, 0.22, 90], [3920, 0.12, 120]], 1.6, 2600)); add('hit_coconut' + i, M, (s, r) => hit(s, r, 0.3, [[330, 1, 32], [545, 0.55, 40], [1010, 0.22, 60]], 0.5, 1100)); }
   add('hit_glass', H, (s, r) => hit(s, r, 1.6, [[1320, 0.7, 5], [2950, 0.5, 7], [4870, 0.35, 10], [7100, 0.2, 15]], 0.4, 5000)); add('splashBig', M, (s, r) => splash(s, r, true)); add('splash0', M, (s, r) => splash(s, r, false)); add('splash1', M, (s, r) => splash(s, r, false));
   for (let i = 0; i < 3; i++) { add('gull' + i, M, (s, r) => gull(s, r, i)); add('parrot' + i, M, (s, r) => parrot(s, r, i)); } for (let i = 0; i < 6; i++) add('song' + i, H, song); add('peep', M, peep); add('cricket', H, cricket); add('frog0', M, (s, r) => frog(s, r, 0)); add('frog1', M, (s, r) => frog(s, r, 1)); add('bee', M, bee);
-  add('thunderNear', M, (s, r) => thunder(s, r, true)); add('thunderFar', L, (s, r) => thunder(s, r, false)); add('gate', M, grind); add('chime', H, chime); add('kalimba', H, kalimba); add('marimba', M, marimba); add('dropsLeaf', M, (s, r) => drops(s, r, false)); add('dropsWater', M, (s, r) => drops(s, r, true)); add('rustle', M, rustle);
+  add('thunderNear', M, (s, r) => thunder(s, r, true)); add('thunderFar', L, (s, r) => thunder(s, r, false)); add('gate', M, grind); add('chime', H, chime); add('kalimba', H, kalimba); add('marimba', M, marimba); add('dropsLeaf', M, (s, r) => drops(s, r, false)); add('dropsWater', M, (s, r) => drops(s, r, true)); add('rustle', M, rustle); for (let i = 0; i < 3; i++) add('bubble' + i, M, (s, r) => bubbles(s, r, 2 + i * 2)); add('swish', M, swish);
   add('white', M, (s, r) => noise(s, r, 4, 0)); add('white2', M, (s, r) => noise(s, r, 5, 0)); add('pink', M, (s, r) => noise(s, r, 6, 1)); add('pink2', M, (s, r) => noise(s, r, 7, 1)); add('brown', L, (s, r) => noise(s, r, 9, 2)); return B; })();
 export const render = (name, seed) => { const [sr, f] = BANK[name]; return { sr, data: f(sr, rng(seed)) }; };
 /** Outdoor impulse response: a few cliff echoes, then a dark diffuse tail. stereo. */

@@ -1,5 +1,5 @@
 // The tail: 11 bones as a chain of damped direction springs in world space. A pose curve gives it muscle, every segment also follows the one before it
-// (so motion travels outward as a wave), root acceleration and gravity give it weight. Capsules round body and hind legs, the ground plane and the bark keep it outside.
+// (so motion travels outward as a wave), root acceleration and gravity give it weight. Capsules round body and hind legs keep it off her; contact planes from the drawn surfaces (anim-touch.js) keep it on top of bark, rock and ground.
 import { BONES, BONE_INDEX, TIPS } from './skeleton.js';
 import { V3, Q4, cl } from './anim-ik.js';
 const N = 11, base = BONE_INDEX.tail1, H = 1 / 120;
@@ -16,13 +16,13 @@ export function createTail() {
       const o = i ? om * (1.5 - 0.75 * f) : om * 3.2, k = o * o; v.sub(d[i]).multiplyScalar(k).addScaledVector(dv[i], -2 * z * o); v.y -= g * (0.4 + f); v.addScaledVector(acc, -(0.12 + 0.6 * f));
       dv[i].addScaledVector(v, h); const l2 = dv[i].length(); if (l2 > 14) dv[i].multiplyScalar(14 / l2); d[i].addScaledVector(dv[i], h).normalize(); dv[i].addScaledVector(d[i], -dv[i].dot(d[i]));
       const p = x[i + 1].copy(x[i]).addScaledVector(d[i], len[i]); let hit = false; const r = R[i + 1];
-      const gy = T.gy + (p.x - T.gx) * T.sx + (p.z - T.gz) * T.sz + r; if (p.y < gy) { p.y = gy; hit = true; }
       if (i > 0) for (const c2 of caps) { if (!c2.on) continue; u.subVectors(c2.b, c2.a); w.subVectors(p, c2.a); const t = cl(w.dot(u) / (u.lengthSq() + 1e-9), 0, 1); w.addScaledVector(u, -t); const l = w.length(), m = c2.r + r; if (l < m && l > 1e-5) { p.addScaledVector(w, (m - l) / l * (i < 2 ? 0.3 : 1)); hit = true; } }
-      if (T.cylR > 0) { w.subVectors(p, T.cylC); w.addScaledVector(T.cylA, -w.dot(T.cylA)); const l = w.length(), m = T.cylR + r; if (l < m && l > 1e-5) { p.addScaledVector(w, (m - l) / l); hit = true; } }
+      // fine contact (anim-touch.js): the drawn surface under the middle and the end of this bone. Twice, because turning the bone to free one can press the other
+      if (T.pn) for (let it = 0; it < 2; it++) { let moved = false; for (let j = 2 * i; j < 2 * i + 2; j++) { const end = j & 1; for (let k = 0, o = j * T.pk * 5; k < T.pn[j]; k++, o += 5) { const nx = T.pl[o], ny = T.pl[o + 1], nz = T.pl[o + 2], a = end ? p.x : (p.x + x[i].x) / 2, b = end ? p.y : (p.y + x[i].y) / 2, c = end ? p.z : (p.z + x[i].z) / 2, e = T.pl[o + 3] + T.pr[j] - nx * a - ny * b - nz * c; if (e <= 0) continue; const m = Math.min(end ? e : 2 * e, len[i]); p.x += nx * m; p.y += ny * m; p.z += nz * m; moved = true; } } if (!moved) break; hit = true; u.subVectors(p, x[i]); p.copy(x[i]).addScaledVector(u, len[i] / (u.length() || 1)); }
       if (hit) { u.subVectors(p, x[i]).normalize(); w.subVectors(u, d[i]); const l = w.length(); if (l > 1e-6) { w.multiplyScalar(1 / l); const into = dv[i].dot(w); if (into < 0) dv[i].addScaledVector(w, -into); } d[i].copy(u); dv[i].multiplyScalar(Math.exp(-6 * h)); p.copy(x[i]).addScaledVector(u, len[i]); }
     }
   }
-  const T = { rest, x, R, len, pitch, yaw, caps, gy: -1e4, gx: 0, gz: 0, sx: 0, sz: 0, cylR: 0, cylC: V3(), cylA: V3(0, 0, 1), out, reset() { init = false; },
+  const T = { rest, x, R, len, pitch, yaw, caps, /* contact planes, filled by anim-touch.js */ pn: null, pl: null, pr: null, pk: 3, out, reset() { init = false; },
     /** basePos/baseQ: world position of the tail root and world frame of the pose curve. g = droop, om = muscle frequency (rad/s), z = damping ratio. out[i] = orientation relative to baseQ. */
     update(dt, basePos, baseQ, g, om, z) {
       if (!init || prevBase.distanceToSquared(basePos) > 9) { init = true; for (let i = 0; i < N; i++) { d[i].copy(d0[i]).applyQuaternion(baseQ); dv[i].set(0, 0, 0); } prevBase.copy(basePos); qPrev.copy(baseQ); vel.set(0, 0, 0); acc.set(0, 0, 0); }
