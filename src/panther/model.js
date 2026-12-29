@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { buildSkeleton, BONES } from './skeleton.js';
 import { patch } from '../core/shaderlib.js';
+import { createWhiskers } from './whiskers.js';
 
 function parse(buf) {
   if (ArrayBuffer.isView(buf)) buf = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
@@ -78,20 +79,18 @@ export async function createPantherModel(ctx) {
           vec3 iris=mix(uIris2,uIris,smoothstep(.30,.72,r+.12*fib))*fib*mix(1.25,.55,t*t); iris*=.65+.6*smoothstep(-.8,.7,-e.y); float limb=smoothstep(.84,1.0,r); vec3 scl=vec3(.10,.09,.085); vec3 c=mix(vec3(.004),iris,pup); c=mix(c,vec3(.006,.007,.010),limb); c=mix(c,scl,smoothstep(1.02,1.16,r)); diffuseColor.rgb=c; eyeShine=(1.-pup)*(1.-limb); }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*(.16+.7*uNight)+vec3(.55,.95,.45)*eyeShine*uNight*.4; // tapetum: the pupil itself shines at night');
   });
-  const wmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, emissive: 0x9fd8ff, emissiveIntensity: 0.12, transparent: true, opacity: 0.8, depthWrite: false });
-
   const group = new THREE.Group(); group.name = 'panther'; group.add(bones.root); const meshes = {};
   const mk = (name, geo, mat, shadow) => { const m = new THREE.SkinnedMesh(geo, mat); m.name = 'panther-' + name; m.bind(skeleton, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = shadow; group.add(m); meshes[name] = m; return m; };
-  mk('body', G.lod0, material, false).receiveShadow = true; mk('parts', G.parts, hard, false); mk('eyes', G.eyes, eye, false); mk('whiskers', G.whiskers, wmat, false);
+  mk('body', G.lod0, material, false).receiveShadow = true; mk('parts', G.parts, hard, false); mk('eyes', G.eyes, eye, false); const whiskers = createWhiskers(ctx, { group, bones, geometry: G.whiskers }); meshes.whiskers = whiskers.mesh;
   // cheap shadow: a caster that always uses LOD1. Its draw range is opened only inside the shadow pass, so it costs nothing in the main pass.
   const sg = new THREE.BufferGeometry(); for (const k of ['position', 'skinIndex', 'skinWeight']) sg.setAttribute(k, G.lod1.attributes[k]); sg.setIndex(G.lod1.index); sg.boundingSphere = G.lod1.boundingSphere; sg.setDrawRange(0, 0);
   const sh = mk('shadow', sg, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), true); sh.receiveShadow = false; sh.onBeforeShadow = () => sg.setDrawRange(0, Infinity); sh.onAfterShadow = () => sg.setDrawRange(0, 0);
   let lod = -1; const LODS = [G.lod0, G.lod1, G.lod2];
-  const setLOD = (i) => { i = Math.max(0, Math.min(2, i | 0)); if (i === lod) return; lod = i; meshes.body.geometry = LODS[i]; meshes.whiskers.visible = i === 0; meshes.parts.visible = i < 2; }; setLOD(0);
-  const pupil = eyeU.uPupil, hp = new THREE.Vector3();
-  return { group, bones, skeleton, meshes, material, eyeMaterial: eye, uniforms: { ...uni, ...eyeU }, geometries: G, setLOD, get lod() { return lod; },
+  const setLOD = (i) => { i = Math.max(0, Math.min(2, i | 0)); if (i === lod) return; lod = i; meshes.body.geometry = LODS[i]; meshes.parts.visible = i < 2; }; setLOD(0);
+  const pupil = eyeU.uPupil;
+  return { group, bones, skeleton, meshes, material, eyeMaterial: eye, whiskers, uniforms: { ...uni, ...eyeU }, geometries: G, setLOD, get lod() { return lod; },
     /** Lid angles that fully close the eye: bones.lidUpL/R.rotation.x = LID_CLOSE.up * k, lidLoL/R.rotation.x = LID_CLOSE.lo * k. */
     LID_CLOSE: { up: 0.72, lo: -0.36 },
     update(dt) { const want = 0.25 + 0.4 * (ctx.env?.night ?? 0); pupil.value += (want - pupil.value) * Math.min(1, dt * 1.5);
-      const d = ctx.camera ? hp.setFromMatrixPosition(bones.head.matrixWorld).distanceTo(ctx.camera.position) * Math.tan((ctx.camera.fov * Math.PI) / 360) : 1; wmat.opacity = 0.85 * THREE.MathUtils.clamp((0.6 - d) / 0.25, 0, 1); meshes.whiskers.visible = lod === 0 && wmat.opacity > 0.02; } };
+      if (ctx.camera) whiskers.update(dt); } };
 }
