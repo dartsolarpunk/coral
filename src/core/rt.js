@@ -47,14 +47,15 @@ const vec3 X0=vec3(32.,16.,32.), X1=vec3(128.,48.,128.);
 const vec3 PAL[8]=vec3[8](${PALETTE.map((p) => `vec3(${p})`).join(',')});
 vec4 s0(vec3 q){ return textureLod(tV0,q.xzy,0.); } vec4 s1(vec3 q){ return textureLod(tV1,q.xzy,0.); } // stored x,z,y
 bool inBox(vec3 q){ vec3 a=abs(q-.5); return max(a.x,max(a.y,a.z))<.49; }
+float floorAt(vec2 p){ vec2 q=p-vec2(30.,12.); return max(terrainH(p),dot(q,q)<256.?3.1:(dot(p,p)>3600.?0.:-99.)); }
 /** March o+d*t. Returns distance or -1. T = light that got through leaves, m = material. */
 float march(vec3 o,vec3 d,float t,float tmax,int steps,out float T,out int m){
   T=1.; m=0; bool free=false; float t0=t;
   for(int i=0;i<40;i++){ if(i>=steps||t>tmax) return -1.; vec3 p=o+d*t, q=(p-uV0)/X0; float h,v,s; vec4 c;
     if(inBox(q)){ c=s0(q); h=c.r*4.-1.; v=.25; }
-    else { q=(p-uV1)/X1; if(inBox(q)){ c=s1(q); h=c.r*8.-2.; v=1.; } else { if(p.y>44.) return -1.; c=vec4(0.); h=p.y-max(terrainH(p.xz),0.); v=2.; } }
+    else { q=(p-uV1)/X1; if(inBox(q)){ c=s1(q); h=c.r*8.-2.; v=1.; } else { if(p.y>44.) return -1.; c=vec4(0.); h=p.y-floorAt(p.xz); v=2.; } }
     if(h>v*.7||t-t0>v*2.5) free=true;                              // a ray that starts inside its own (rougher) collider first has to get out
-    if(free&&h<v*.3){ m=v<1.5?int((v<.5?texelFetch(tV0,ivec3(q.xzy*vec3(128.,128.,64.)),0):texelFetch(tV1,ivec3(q.xzy*vec3(128.,128.,48.)),0)).b*15.+.5):0; return t; }
+    if(free&&h<v*.3){ m=v<1.5?int((v<.5?texelFetch(tV0,ivec3(q.xzy*vec3(128.,128.,64.)),0):texelFetch(tV1,ivec3(q.xzy*vec3(128.,128.,48.)),0)).b*15.+.5):0; if(m>1) return t; h=p.y-floorAt(p.xz); if(h<.05+t*.002){ if(m==0&&terrainH(p.xz)<p.y-.4) m=1; return t; } } // ground and water are checked against the exact height, or low rays would stick to them
     s=max(h*.96,v*.55); T*=exp(-c.g*.62*s*smoothstep(.4,1.6,t)); if(T<.04) { m=6; return t; } t+=s; }
   return -1.; }
 float cap(vec3 ro,vec3 rd,vec4 A,vec4 B){ vec3 ba=B.xyz-A.xyz,oa=ro-A.xyz; float r=A.w, bb=dot(ba,ba),bd=dot(ba,rd),bo=dot(ba,oa),rdoa=dot(rd,oa),oo=dot(oa,oa); { vec3 q=oa-ba*clamp(bo/bb,0.,1.); if(dot(q,q)<r*r*1.7) return -1.; }

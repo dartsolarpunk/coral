@@ -33,7 +33,7 @@ export class Pipeline {
         /** traced light, joined at full resolution: the four half-size pixels around this one, weighted by how well their depth fits */
         vec3 traced(vec3 c,float a,float d,vec3 wp){ float z=rtZ(d); vec2 S=vec2(textureSize(tRG,0)),f=gl_FragCoord.xy*.5-.5; ivec2 i=ivec2(floor(f)),M=ivec2(S)-1; f-=vec2(i); vec4 G=vec4(0.),R=vec4(0.); float w=0.; vec3 sg=unpackA(a);
           for(int k=0;k<4;k++){ ivec2 o=ivec2(k&1,k>>1),j=clamp(i+o,ivec2(0),M); vec4 g=texelFetch(tRG,j,0); float e=((o.x==1?f.x:1.-f.x)*(o.y==1?f.y:1.-f.y)+.02)/(.004+abs(g.x-z)/z); G+=texelFetch(tGI,j,0)*e; w+=e; }
-          G/=w; vec3 E=G.rgb/(1.-.4*(1.-min(G.rgb,vec3(1.)))); /* light keeps bouncing after the one traced bounce */ E=mix(vec3(1.),E,sg.z>.5?.5:.8); float s=sg.x; c*=s*G.a+(1.-s)*E;
+          G/=w; vec3 E=G.rgb/(1.-.5*(1.-min(G.rgb,vec3(1.)))); /* light keeps bouncing after the one traced bounce */ E=mix(vec3(1.),E,sg.z>.5?.45:.64); float s=sg.x; c*=s*G.a+(1.-s)*E;
           if(sg.y>.05&&z<90.){ vec4 g=texelFetch(tRG,clamp(ivec2(f+.5)+i,ivec2(0),M),0); vec3 N=rtOctD(g.yz),V=normalize(uInvView[3].xyz-wp); float ro=.5*(1.-sg.y),nv=max(dot(N,V),0.); float sp=1.5+ro*7.; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec4 q=texture2D(tRefl,(gl_FragCoord.xy*.5+vec2(x,y)*sp*.5)/S); R+=q*q.a; }
             if(R.a>.01){ vec4 r4=ro*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04); float a4=min(r4.x*r4.x,exp2(-9.28*nv))*r4.x+r4.y; float F=.04*(-1.04*a4+r4.z)+1.04*a4+r4.w; c=max(c+R.rgb/R.a*F*smoothstep(.05,.2,sg.y),c*.15); } }
           if(uDbg>.5) return uDbg<1.5?G.rgb*.5:uDbg<2.5?vec3(G.a):uDbg<3.5?abs(R.rgb)/max(R.a,.01):uDbg<4.5?vec3(sg.x,sg.y,0.):rtOctD(texelFetch(tRG,i,0).yz)*.5+.5; return c; }
