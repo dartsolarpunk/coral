@@ -6,6 +6,8 @@ import { createWeather } from './world/weather.js';
 import { createTerrain } from './world/terrain.js';
 import { createRocks } from './world/rocks.js';
 import { createOcean } from './world/ocean.js';
+import { createUnderwater } from './world/underwater.js';
+import { createReef } from './world/reef.js';
 import { createPlants } from './world/plants.js';
 import { createFort } from './world/fort.js';
 import { createShards } from './life/shards.js';
@@ -34,13 +36,15 @@ async function boot() {
     const r = await fetch(new URL('../assets/' + n, import.meta.url)); if (!r.ok) throw new Error(n + ' did not load'); return r.arrayBuffer(); };
   window.ctx = ctx;
   const counts = (window.counts = {}); for (const k of ['jump', 'land', 'climbStart', 'climbEnd', 'splash', 'treeShake', 'impact', 'gate', 'perch', 'skid', 'roar']) ctx.events.on(k, () => (counts[k] = (counts[k] || 0) + 1));
-  const hud = await createHud(ctx), times = (window.bootTimes = {}); let done = 0; const total = 15;
+  const hud = await createHud(ctx), times = (window.bootTimes = {}); let done = 0; const total = 17;
   const part = async (key, words, make) => { hud.progress(done / total, words); await breathe(); const t = performance.now(), m = await make(); times[key] = Math.round(performance.now() - t); done++; return m; };
 
   const weather = (ctx.weather = await part('weather', 'Painting the sky', () => createWeather(ctx)));
   const terrain = await part('terrain', 'Raising the island', () => createTerrain(ctx));
   const rocks = await part('rocks', 'Placing boulders', () => createRocks(ctx));
   const ocean = await part('ocean', 'Filling the ocean', () => createOcean(ctx));
+  const deep = await part('deep', 'Diving under', () => createUnderwater(ctx, ocean));
+  const reef = await part('reef', 'Growing the reef', () => createReef(ctx));
   const plants = await part('plants', 'Growing the forest', () => createPlants(ctx));
   const fort = await part('fort', 'Nailing up the loft', () => createFort(ctx, { trees: plants.trees }));
   const shards = await part('shards', 'Cutting the glass', () => createShards(ctx));
@@ -53,7 +57,7 @@ async function boot() {
   const controller = await part('controller', 'Finding footing', () => createController(ctx, animator));
   const camera = await part('camera', 'Framing the view', () => createCamera(ctx, controller));
   const audio = await part('audio', 'Tuning the surf', () => createAudio(ctx));
-  Object.assign(ctx, { controller, cam: camera, props, fort, hud, animator, model, fur });
+  Object.assign(ctx, { deep, controller, cam: camera, props, fort, hud, animator, model, fur });
 
   ctx.events.on('leap', (e) => { const p = weather.particles, P = ctx.player, K = p.KIND; for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, c = Math.cos(a), s = Math.sin(a); if (e.stage === 2) p.spawn(K.SPARK, P.pos.x + c * 0.3, P.pos.y + 0.3, P.pos.z + s * 0.3, c * 2.4, -1.2, s * 2.4, 0.5, 0.05, 0.01, 0.3, 1.6, 2.4, 1); else if (i < 9) p.spawn(K.PUFF, P.pos.x + c * 0.25, P.pos.y + 0.08, P.pos.z + s * 0.25, c * 1.6, 0.5, s * 1.6, 0.6, 0.12, 0.5, 0.7, 0.62, 0.5, 0.35); } });
 
@@ -67,7 +71,7 @@ async function boot() {
     animator.update(dt, controller.state); P.mouthPos = animator.info.mouthPos;
     props.update(dt); fort.update(dt); camera.update(dt, input);
     model.setLOD(camera.dist > 9 ? 1 : 0); model.update(dt); fur?.update(dt);
-    weather.update(dt); terrain.update(dt); rocks.update(dt); ocean.update(dt); shards.update(dt); life.update(dt); audio.update(dt);
+    weather.update(dt); terrain.update(dt); rocks.update(dt); ocean.update(dt); deep.update(dt); reef.update(dt); shards.update(dt); life.update(dt); audio.update(dt);
     ctx.physics.update(dt);
   };
   ctx.step = (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); ctx.pipeline.render(dt); };

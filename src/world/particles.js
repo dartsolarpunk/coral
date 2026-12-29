@@ -82,7 +82,7 @@ export async function createParticles(ctx, sky) {
   function bits(p, col, n, s, size, life = 1.1) { for (let i = 0; i < n; i++) { const w = R() * 6.283, v = rr(0.3, 1.2) * s, k = rr(0.7, 1.25); spawn(2, p.x, p.y + 0.04, p.z, Math.cos(w) * v, rr(1.1, 2.6) * s, Math.sin(w) * v, life * rr(0.7, 1.2), size * rr(0.6, 1.2), size * 0.7, col[0] * k, col[1] * k, col[2] * k, 1); } }
   const near = (p, d) => camera.position.distanceToSquared(p) < d * d;
   events.on('footstep', (e) => { const p = e.pos, s = clamp(e.strength ?? 0.6, 0.15, 1.3); if (!p || !near(p, 45)) return; const wet = env.wet, sn = env.snowCover, f = e.surface;
-    if (f === 'water') { drops(p, cnt(4 + 9 * s), 1.6 + 2.2 * s, 0.5 + 1.1 * s, 0.012); spawn(3, p.x, p.y + 0.02, p.z, 0, 0, 0, 0.9, 0.08, 0.55 + 0.4 * s, 0.9, 1, 1, 0.4); return; }
+    if (f === 'water') { if (player.under) return; drops(p, cnt(4 + 9 * s), 1.6 + 2.2 * s, 0.5 + 1.1 * s, 0.012); spawn(3, p.x, p.y + 0.02, p.z, 0, 0, 0, 0.9, 0.08, 0.55 + 0.4 * s, 0.9, 1, 1, 0.4); return; }
     if (sn > 0.25) { dust(p, COL.snow, cnt(2 + 2 * s), 0.7 * s, 0.4 * sn); bits(p, COL.snow, cnt(3 * s), 0.7 * s, 0.012); return; }
     const d = (1 - wet) * s; if (wet > 0.45 && f !== 'wood') drops(p, cnt(3 * s), 1.4 * s, 0.7 * s, 0.007);
     if (f === 'sand') { if (d > 0.1) dust(p, COL.sand, cnt(1 + 3 * d), 0.55 + 0.6 * s, 0.34 * d); bits(p, COL.sand, cnt(5 * s), 0.8 * s, 0.009, 0.8); } else if (f === 'grass') { if (s > 0.35) bits(p, COL.grass, cnt(4 * s), 0.8 * s, 0.026); } else { const c = COL[f] || COL.dirt; if (d > 0.15) dust(p, c, cnt(2 * d + 1), 0.5 + 0.5 * s, 0.26 * d); if (s > 0.5) bits(p, c, cnt(2 * s), 0.7 * s, 0.01); } });
