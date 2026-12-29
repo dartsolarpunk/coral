@@ -59,6 +59,7 @@ position:fixed;inset:0;overflow:hidden;color:#fff;font:500 16px/1.35 "Avenir Nex
 @media (orientation:portrait){#hud .sheen{background:linear-gradient(0deg,rgba(0,26,82,.78) 0%,rgba(0,34,100,.3) 40%,rgba(0,40,110,0) 62%)}#hud .hint{bottom:calc(252px + var(--sab))}#hud .name{bottom:calc(8vh + var(--sab))}}
 @media (max-width:560px){#hud .top{left:calc(10px + var(--sal));right:calc(10px + var(--sar));top:calc(10px + var(--sat));gap:6px}#hud .map,#hud .map canvas{width:78px;height:78px}#hud .left{gap:8px;padding-right:14px}#hud .sky b{font-size:17px}#hud .sky span{font-size:11.5px}#hud .right{gap:6px}#hud .count{height:48px;padding:0 12px 0 9px;gap:6px;border-radius:24px 24px 24px 9px}#hud .count svg{width:20px}#hud .count b{font-size:18px}#hud .count em{font-size:12.5px}#hud .gear{width:48px;height:48px}#hud .hint{bottom:auto!important;top:calc(104px + var(--sat))}#hud .act span{font-size:11.5px}}
 #hud .sky span,#hud .sky b,#hud .count em{white-space:nowrap}
+@media (max-width:370px){#hud .count em{display:none}}
 @media (prefers-reduced-motion:reduce){#hud *{transition-duration:.01s!important;animation-duration:.01s!important}}
 `;
 const sv = (vb, body, extra = '') => `<svg viewBox="${vb}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${body}</svg>`;

@@ -47,18 +47,20 @@ export class Physics {
    *  {type:'capsule', a:Vector3, b:Vector3, r, r2?}   r2 = radius at b (tapered trunk)
    *  {type:'ellipsoid', c:Vector3, radii:Vector3, q:Quaternion}
    *  {type:'sphere', c, r}      {type:'box', c, half:Vector3, q}
+   *  {type:'field', c:Vector3, box:Box3, dist(p) -> signed metres}   any shape, e.g. a sea stack; never moves, does not block cannon bodies
    *  opts: {climbable:bool, tag:string, ref:any, rigid:true (also blocks cannon bodies), walkable:true} */
   addStatic(shape, opts = {}) {
     const s = { climbable: false, rigid: true, walkable: true, tag: '', ref: null, enabled: true, ...opts, ...shape };
     if (s.type === 'capsule') s.r2 ??= s.r; if (s.type === 'ellipsoid' || s.type === 'box') { s.q ??= new THREE.Quaternion(); s.qi = s.q.clone().invert(); }
     s.bb = new THREE.Box3(); this._bounds(s);
     this.statics.push(s); this._index(s);
-    if (s.rigid) this._rigidStatic(s);
+    if (s.rigid && s.type !== 'field') this._rigidStatic(s);
     return s;
   }
   _bounds(s) {
     const bb = s.bb;
-    if (s.type === 'capsule') bb.makeEmpty().expandByPoint(s.a).expandByPoint(s.b).expandByScalar(Math.max(s.r, s.r2));
+    if (s.type === 'field') bb.copy(s.box);
+    else if (s.type === 'capsule') bb.makeEmpty().expandByPoint(s.a).expandByPoint(s.b).expandByScalar(Math.max(s.r, s.r2));
     else if (s.type === 'sphere') bb.setFromCenterAndSize(s.c, t1.setScalar(s.r * 2));
     else if (s.type === 'ellipsoid') { const r = s.radii; t2.set(r.x, 0, 0).applyQuaternion(s.q); t3.set(t2.x * t2.x, t2.y * t2.y, t2.z * t2.z); t2.set(0, r.y, 0).applyQuaternion(s.q); t3.x += t2.x * t2.x; t3.y += t2.y * t2.y; t3.z += t2.z * t2.z; t2.set(0, 0, r.z).applyQuaternion(s.q); t3.x += t2.x * t2.x; t3.y += t2.y * t2.y; t3.z += t2.z * t2.z; t2.set(Math.sqrt(t3.x), Math.sqrt(t3.y), Math.sqrt(t3.z)); bb.min.copy(s.c).sub(t2); bb.max.copy(s.c).add(t2); } // exact box, so bb.max.y is the true top
     else { const h = s.half; t2.set(0, 0, 0); for (let k = 0; k < 4; k++) { t1.set(h.x, k & 1 ? h.y : -h.y, k & 2 ? h.z : -h.z).applyQuaternion(s.q); t2.set(Math.max(t2.x, Math.abs(t1.x)), Math.max(t2.y, Math.abs(t1.y)), Math.max(t2.z, Math.abs(t1.z))); } bb.min.copy(s.c).sub(t2); bb.max.copy(s.c).add(t2); }
@@ -90,13 +92,14 @@ export class Physics {
   sdf(s, p) {
     switch (s.type) {
       case 'sphere': return p.distanceTo(s.c) - s.r;
+      case 'field': return s.dist(p);
       case 'capsule': { t1.subVectors(s.b, s.a); t2.subVectors(p, s.a); const h = clamp(t2.dot(t1) / t1.lengthSq()); return t2.addScaledVector(t1, -h).length() - (s.r + (s.r2 - s.r) * h); }
       case 'ellipsoid': { t1.subVectors(p, s.c).applyQuaternion(s.qi); const r = s.radii, k0 = Math.hypot(t1.x / r.x, t1.y / r.y, t1.z / r.z), k1 = Math.hypot(t1.x / (r.x * r.x), t1.y / (r.y * r.y), t1.z / (r.z * r.z)); return k1 < 1e-6 ? -Math.min(r.x, r.y, r.z) : (k0 * (k0 - 1)) / k1; }
       case 'box': { t1.subVectors(p, s.c).applyQuaternion(s.qi); const x = Math.abs(t1.x) - s.half.x, y = Math.abs(t1.y) - s.half.y, z = Math.abs(t1.z) - s.half.z; return Math.hypot(Math.max(x, 0), Math.max(y, 0), Math.max(z, 0)) + Math.min(Math.max(x, y, z), 0); }
     }
     return 1e9;
   }
-  sdfNormal(s, p, out = V()) { const e = 0.01, q = t3; const f = (x, y, z) => this.sdf(s, q.set(p.x + x, p.y + y, p.z + z)); return out.set(f(e, 0, 0) - f(-e, 0, 0), f(0, e, 0) - f(0, -e, 0), f(0, 0, e) - f(0, 0, -e)).normalize(); }
+  sdfNormal(s, p, out = V()) { const e = s.type === 'field' ? 0.14 : 0.01, q = t3; /* rough rock: the slope a paw feels, not every grain */ const f = (x, y, z) => this.sdf(s, q.set(p.x + x, p.y + y, p.z + z)); return out.set(f(e, 0, 0) - f(-e, 0, 0), f(0, e, 0) - f(0, -e, 0), f(0, 0, e) - f(0, 0, -e)).normalize(); }
   /** Statics whose cell contains x,z. Do not mutate. */
   near(x, z) { return this.grid.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) || NONE; }
 

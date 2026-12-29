@@ -44,3 +44,9 @@ Four helpers work at once, each in its own git worktree and branch. Fixed decisi
 - **Ground wetness and puddles**: the lighting helper publishes `ctx.puddles = {depthAt(x,z)}`; the controller may read it for splashes.
 - Everything new scales with ctx.quality and must keep the COMBINED game smooth on an iPhone 16 and a mid Android tablet: budgets per part are in each brief.
 - Going live: when your part passes, `git fetch && git rebase origin/main`, run the checks again (`node tools/walkthrough.mjs --page=/index.html --only=...` in parts, `node tools/touch-check.mjs /index.html 844x390`), look at pictures of the combined game, then `git push origin HEAD:main`. main is live at once on GitHub Pages, so never push something broken. Commits end with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
+
+## Rock (sea stacks, cliffs, free climbing)
+- **Sea rocks are solid.** `layout.SEA_ROCKS` (nine in the shallows, ellipsoids like BOULDERS), `layout.SEA_STACKS` and `layout.SEA_ARCH` (src/world/searocks.js). A stack is one signed-distance field; its meshes are pulled onto that field, so change the field and both follow. New physics shape: `{type:'field', c, box, dist(p)}`.
+- **Free climbing** lives in src/game/rockclimb.js (feel numbers in `GRIP`); the controller only switches modes. Rock = terrain + every static tagged `rock`. Under 46 degrees she walks, up to about 62 she scrambles low and fast, steeper is a strong slow climb. She sizes a wall up first (`scout`, head look), backs down over a lip when strolling (`edge`), and picks her way round roofs by herself (`goRound`).
+- Animator state for it: `rock` (bool), `steep` 0..1, `grip` 1 -> 0 after taking hold, `surf` (probe for the paws). Poses and paws: src/panther/anim-climb.js.
+- To make something climbable the same way: give its static `tag:'rock', climbable:true, ref:{id}`. SWIM_LIMIT is 250, past the farthest stack.

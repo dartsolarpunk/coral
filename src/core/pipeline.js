@@ -43,8 +43,10 @@ export class Pipeline {
       { t: { value: null }, tBloom: { value: null }, tRays: { value: null }, px: { value: new THREE.Vector2() }, uExp: { value: 1 }, uSat: { value: 1 }, uCon: { value: 1 }, uVig: { value: 0 }, uUnder: { value: 0 }, tDepth: this.uniforms.tDepth, uHeat: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uRays: { value: 0.35 }, uTint: { value: this.grade.tint }, uSunCol: { value: new THREE.Color(1, 0.9, 0.7) } });
     this._sun = new THREE.Vector3(); this.resize();
   }
+  /** Call at the start of every frame: follows the canvas's real size. Resize events are no use here, an installed web app on iOS can send them before the new size is there. */
+  fit() { const c = this.ctx.renderer.domElement; if ((c.clientWidth || innerWidth) !== this.w0 || (c.clientHeight || innerHeight) !== this.h0 || window.devicePixelRatio !== this.dpr) this.resize(); }
   resize() {
-    const { renderer: r, quality: q, camera } = this.ctx; const w0 = window.innerWidth, h0 = window.innerHeight; const pr = Math.min(window.devicePixelRatio || 1, q.maxPixelRatio);
+    const { renderer: r, quality: q, camera } = this.ctx; const c = r.domElement, w0 = this.w0 = c.clientWidth || innerWidth, h0 = this.h0 = c.clientHeight || innerHeight; this.dpr = window.devicePixelRatio; const pr = Math.min(this.dpr || 1, q.maxPixelRatio);
     r.setPixelRatio(1); const W = Math.max(2, Math.round(w0 * pr)), H = Math.max(2, Math.round(h0 * pr)); r.setSize(W, H, false); r.domElement.style.width = '100%'; r.domElement.style.height = '100%';
     camera.aspect = w0 / h0; camera.updateProjectionMatrix(); this.W = W; this.H = H; this._targets();
   }
