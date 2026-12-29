@@ -45,6 +45,10 @@ export async function createCarry(ctx) {
     items, get held() { return held; }, get target() { return target; }, find, take, letGo, lift, release,
     add(o) { const it = Object.assign({ mass: 1, r: 0.12, name: '', tag: '', body: null, enabled: true, listed: true }, o); if (it.body) it.body._item = it; items.add(it); return it; },
     remove(it) { if (held === it) { held = null; pose()?.grip(0); if (it.body) release(it.body, it.object.position, it.object.quaternion, V()); } items.delete(it); const k = falling.indexOf(it); if (k >= 0) falling.splice(k, 1); if (it.body) it.body._item = null; },
+    /** Take the item out of her mouth without dropping it: the caller now moves item.object. Give it back with fling(). */
+    hand() { const it = held; held = null; pose()?.grip(0); return it; },
+    /** Let an item that hand() returned go, at a place and speed. */
+    fling(it, p, q, v, info = {}) { it.object.position.copy(p); held = it; letGo(v, info); },
     /** What the button does. */
     tap() {
       if (busy) return; if (held) { const ground = P.mode === 'ground', calm = ground && Math.abs(P.speed) < 2.2; if (!calm) { letGo(a.copy(P.vel).multiplyScalar(0.9).setY(Math.max(0.6, P.vel.y * 0.8)), { dropped: P.mode !== 'ground' }); return; }
