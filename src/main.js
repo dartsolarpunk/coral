@@ -9,17 +9,25 @@ import { createOcean } from './world/ocean.js';
 import { createUnderwater } from './world/underwater.js';
 import { createReef } from './world/reef.js';
 import { createPlants } from './world/plants.js';
+import { createSaplings } from './world/saplings.js';
 import { createFort } from './world/fort.js';
 import { createShards } from './life/shards.js';
 import { createWildlife } from './life/wildlife.js';
+import { createFoley } from './life/foley.js';
 import { createWild } from './wild/wild.js';
 import { createAudio } from './life/audio.js';
+import { createCritters } from './life/critters.js';
+import { createStones } from './world/stones.js';
 import { createPantherModel } from './panther/model.js';
 import { createFur } from './panther/fur.js';
 import { createAnimator } from './panther/animator.js';
 import { createController } from './game/controller.js';
 import { createCamera } from './game/camera.js';
 import { createProps } from './game/props.js';
+import { createPose } from './game/pose.js';
+import { createCarry } from './game/carry.js';
+import { createCatapult } from './game/catapult.js';
+import { createFight } from './game/fight.js';
 
 const q = new URLSearchParams(location.search), manual = q.has('manual');   // manual: tests step the game by hand
 const breathe = () => new Promise((r) => setTimeout(r));                      // let the loading screen paint
@@ -37,7 +45,7 @@ async function boot() {
     const r = await fetch(new URL('../assets/' + n, import.meta.url)); if (!r.ok) throw new Error(n + ' did not load'); return r.arrayBuffer(); };
   window.ctx = ctx;
   const counts = (window.counts = {}); for (const k of ['jump', 'land', 'climbStart', 'climbEnd', 'splash', 'treeShake', 'impact', 'gate', 'perch', 'skid', 'roar']) ctx.events.on(k, () => (counts[k] = (counts[k] || 0) + 1));
-  const hud = await createHud(ctx), times = (window.bootTimes = {}); let done = 0; const total = 18;
+  const hud = await createHud(ctx), times = (window.bootTimes = {}); let done = 0; const total = 20;
   const part = async (key, words, make) => { hud.progress(done / total, words); await breathe(); const t = performance.now(), m = await make(); times[key] = Math.round(performance.now() - t); done++; return m; };
 
   const weather = (ctx.weather = await part('weather', 'Painting the sky', () => createWeather(ctx)));
@@ -48,6 +56,7 @@ async function boot() {
   const reef = await part('reef', 'Growing the reef', () => createReef(ctx));
   const plants = await part('plants', 'Growing the forest', () => createPlants(ctx));
   const fort = await part('fort', 'Nailing up the loft', () => createFort(ctx, { trees: plants.trees }));
+  const saplings = await part('saplings', 'Planting saplings', () => createSaplings(ctx));
   const shards = await part('shards', 'Cutting the glass', () => createShards(ctx));
   const life = await part('wildlife', 'Waking the birds', () => createWildlife(ctx));
   const model = await part('panther', 'Waking the panther', () => createPantherModel(ctx));
@@ -57,6 +66,7 @@ async function boot() {
   const props = await part('props', 'Stacking crates', () => createProps(ctx));
   const controller = await part('controller', 'Finding footing', () => createController(ctx, animator));
   const camera = await part('camera', 'Framing the view', () => createCamera(ctx, controller));
+  const pose = createPose(ctx, { bones: model.bones, group: model.group }), carry = await createCarry(ctx), fight = await createFight(ctx), catapult = await createCatapult(ctx), stones = await createStones(ctx), critters = await part('critters', 'Waking the rabbits', () => createCritters(ctx)); createFoley(ctx);
   const wild = await part('wild', 'Calling the wild ones', () => createWild(ctx));
   const audio = await part('audio', 'Tuning the surf', () => createAudio(ctx));
   Object.assign(ctx, { deep, controller, cam: camera, props, fort, hud, animator, model, fur, audio });
@@ -67,10 +77,10 @@ async function boot() {
   let wetFor = 0, dryAt = -1;
   const update = (dt) => {
     tick(ctx, dt); const input = window.botInput || hud.input, P = ctx.player;
-    plants.update(dt); hud.update(dt); controller.update(dt, input);
+    plants.update(dt); saplings.update(dt); hud.update(dt); catapult.before(dt, input); controller.update(dt, input);
     if (P.mode === 'swim') { wetFor += dt; dryAt = -1; } else if (wetFor > 1) { wetFor = 0; dryAt = 0.5; }
     if (dryAt > 0 && (dryAt -= dt) <= 0 && P.speed < 4) animator.shake();
-    animator.update(dt, controller.state); P.mouthPos = animator.info.mouthPos;
+    animator.update(dt, controller.state); pose.update(dt); fight.update(dt, input); carry.update(dt, input); catapult.update(dt, input); stones.update(dt); critters.update(dt); P.mouthPos = animator.info.mouthPos;
     props.update(dt); fort.update(dt); camera.update(dt, input);
     model.setLOD(camera.dist > 9 ? 1 : 0); model.update(dt); fur?.update(dt);
     weather.update(dt); terrain.update(dt); rocks.update(dt); ocean.update(dt); deep.update(dt); reef.update(dt); shards.update(dt); life.update(dt); wild.update(dt); audio.update(dt);

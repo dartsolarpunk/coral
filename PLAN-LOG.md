@@ -77,11 +77,25 @@
 - `ctx.sealife.prey`: every fish, shark, snake, ray and turtle, with hit / take / release / eat; contract at the top of reeflife.js. It signs up with `ctx.fight` and `ctx.carry` by itself when they exist. Eaten fish come back after 60 s.
 - HUD: Dive button (key X, left trigger) beside Jump, only there while she can dive; Jump reads Up under water. It is the 4th entry of `cluster`.
 - Checked in Node with a software GL, not on a phone yet.
+## Mouth, claws and bite (src/game/pose.js, carry.js, fight.js)
+- `ctx.pose`: overlay on the bones after animator.update (reach, grip, strike). Touches neck1-3, head, jaw, chest, scapula, humerus, radius, carpus, handToe only.
+- `ctx.carry`: `add({object, r, body?, grip?, can?, onPick?, onDrop?})` makes anything carryable in her mouth; `remove(item)`; `held`, `target`. Events `pickup {item,pos}`, `setdown {item,pos,support,dropped}`, `launch {item,pos,vel}`. Works while running, jumping, swimming and climbing. The full contract is at the top of carry.js.
+- `ctx.fight`: `add({pos, r, alive, onHit(hit)})` makes anything hittable by paw (damage 1, combo finish 2) and bite (3); events `attack`, `hit`. The full contract is at the top of fight.js.
+- controller.js hooks: `mount(ride)`, `remount`, `dismount`, `riding`, `turnTo(yaw, sec)`.
+- hud.js: `input.pawTaps / biteTaps / grabTaps` count presses; buttons are placed on the rim of Jump and beside Run in `placeMinis()`; `ctx.hud.buttons` gives every centre and radius. Keys F, G, C; gamepad X, LB, Y.
+
+## Skinny trees, catapult, stones and small animals (src/world/saplings.js, stones.js, src/game/catapult.js, src/life/critters.js, foley.js)
+- `ctx.saplings`: 43 thin trees that fold under her and whip back. `folds(r, h)` decides from trunk radius and height, no list; `ctx.skinnyTrees = [{x,z,h,r}]` set before creation grows more. The bend is a two-mode spring in js (stiffness from E and r^4), drawn in the vertex shader from a small texture.
+- `ctx.catapult`: runs through the controller's `mount` hook. With something in her mouth the folded tree is loaded by itself; left stick turns, pull back adds power, Launch (or Jump) lets go. Arc, ring and arrow are the same physics run ahead: landed within 2.4 m on all 43 trees.
+- `ctx.critters`: 9 rabbits, 6 junglefowl. Any body flung as an animal tumbles, shakes, runs. New ones grow back 25 to 60 s after one fades, 30 to 62 m from her. Bigger animals belong in their own file and join through `ctx.fight.add` and `ctx.carry.add`.
+- foley.js adds samples to BANK before audio.js bakes it. physics.js skips bodies with `carried` set.
+- Cost on medium: 8 draw calls, 40k to 60k triangles with shadows (only animals in view, a coarse body beyond 11 m), about 0.4 ms a frame in node.
 ## W: wild animals (src/wild/*)
 - `createWild(ctx)` before createAudio (its voices join the sound BANK). Four troops: 5 boars (Fern Hollow), 3 dragon lizards (meadow by the Boulder Field), 3 eagles (nest in the broad tree at 24,-48), 3 falcons (boulder at -40,-58). Table `TROOPS` in wild.js: homes, sizes, courage.
 - `mind.js` is free of three.js and reusable (sea animals too): `Mind` = needs, places that fade (danger, food, water, prey), fear per enemy; `Troop` = calls within earshot, `share` when two meet, `mood`. Knowledge is personal; newcomers know nothing until told. Groups post a lookout when wary and move to another home when theirs feels unsafe.
 - Hitting them: registered with `ctx.fight.add` and `ctx.carry.add` as soon as those exist (paw, bite, piglets and dead small ones carryable); a pounce from above works without them. For other animals: `animal.hurt({by, from, damage, dir})`.
 - Hitting Coral: `ctx.wild.hurtCoral(animal, 0..1, dx, dz, push, lift)` -> `controller.shove` (new) + `ctx.player.hurt` (0..1, slows her up to 38%, heals in about 15 s). At 1 she is winded and left alone for 14 s. No death, no loss. Never on the Landing Beach (17 m round SPAWN), one attacker at a time.
+- Prey: lizards and eagles also hunt the rabbits and junglefowl of critters.js (`W.small` in wild.js wraps `ctx.critters.list`), which bolt when they notice; falcons take seabirds, eagles fish.
 - Events: `wildCall {kind,name,pos}`, `wildDown {kind,by,pos,animal}`, `coralHurt {by,from,damage,pos}`.
 - Cost: 0.2 ms a frame of script, about 9 draw calls and 56k triangles with the whole sounder in view. Tunables: BEAST, RAPTOR (speeds, hp, needs), TROOPS, COAT (body.js).
 - Test: `node tools/wild-check.mjs soak|fight|back`. Benches dev/wild-shelf.js (bodies), dev/wild-rig.js (poses).

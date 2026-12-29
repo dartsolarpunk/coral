@@ -5,7 +5,7 @@ import { clamp, damp, wrapAngle, smoothstep } from '../core/util.js';
 const D2 = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
 export const BEAST = {
   boar: { walk: 1.15, trot: 3.1, run: 7.4, charge: 9.4, turn: 3.3, sight: 17, hp: 6, r: 0.42, y: 0.62, nose: 0.86, needs: { food: 1 / 130, water: 1 / 210, clean: 1 / 260, rest: 1 / 330, social: 1 / 110 } },
-  dragon: { walk: 0.85, trot: 1.7, run: 4.6, charge: 6.6, turn: 1.9, sight: 23, hp: 9, r: 0.40, y: 0.30, nose: 1.12, needs: { food: 1 / 190, water: 1 / 300, warm: 1 / 170, rest: 1 / 400, social: 1 / 200 } },
+  dragon: { walk: 0.85, trot: 1.7, run: 4.6, charge: 6.6, turn: 1.9, sight: 23, hp: 12, r: 0.40, y: 0.30, nose: 1.12, needs: { food: 1 / 190, water: 1 / 300, warm: 1 / 170, rest: 1 / 400, social: 1 / 200 } },
 };
 
 export function groundBrains(W) {
@@ -100,7 +100,7 @@ export function groundBrains(W) {
       if (!a.young && a.troop.wary > 0.22 && !others.some((o) => o.act.n === 'guard')) add(0.7 + a.troop.wary, () => set(a, 'guard', { t: 9 + rand() * 8 }));
     } else {
       if (day > 0.5 && ctx.env.rain < 0.3) add(N.warm * 1.1 - 0.05, () => { const g = spot(a, home.x, home.z, 1, 8) || home; goThen(g, (q) => set(q, 'bask', { t: 14 + rand() * 16 }), { sp: K(a).walk }); });
-      const prey = N.food > 0.42 && !a.young ? W.animals.filter((o) => o.kind === 'boar' && o.st === 'live' && !o.held && D2(o.pos, a.pos) < 46).sort((p, q) => D2(p.pos, a.pos) + p.size * 22 - D2(q.pos, a.pos) - q.size * 22)[0] : null; if (prey) add(N.food * 1.5, () => { set(a, 'stalk', { o: prey }); m.learn('prey', prey.pos.x, prey.pos.z, 1); });
+      const prey = N.food > 0.42 ? [...W.small, ...(a.young ? [] : W.animals)].filter((o) => (o.kind === 'boar' || o.c?.k) && o.st === 'live' && !o.held && D2(o.pos, a.pos) < 46).sort((p, q) => D2(p.pos, a.pos) + p.size * 22 - D2(q.pos, a.pos) - q.size * 22)[0] : null; if (prey) add(N.food * 1.5, () => { set(a, 'stalk', { o: prey }); m.learn('prey', prey.pos.x, prey.pos.z, 1); });
       const crab = ctx.wildlife?.sea?.crabs?.find((q) => q.on && q.dig < 0.6 && D2(q.p, a.pos) < 14); if (crab && N.food > 0.2) add(N.food * 1.3 + 0.2, () => goThen(crab.p, (q) => { if (D2(q.pos, crab.p) < 1.6) { crab.on = false; q.mind.satisfy('food', 0.3); } set(q, 'bite', { done: 1 }); }, { sp: K(a).run, max: 5, near: 1 }));
       const k = m.recall('prey', a.pos.x, a.pos.z), far = a.troop.roam; add(0.45 + N.food * 0.5, () => { const g = (k && N.food > 0.4 ? spot(a, k.x, k.z, 1, 8) : spot(a, home.x, home.z, 4, far)) || home; goThen(g, (q) => set(q, 'idle', { t: 2 + rand() * 4 }), { max: 60 }); });
     }
