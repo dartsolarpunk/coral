@@ -20,7 +20,7 @@ export const CARRY = { mass: 16, r: 0.24, reach: 1.15, cone: 0.25 };
 
 export async function createCarry(ctx) {
   const { physics: ph, events: ev, player: P } = ctx, items = new Set(), falling = [], mp = V(), mq = new THREE.Quaternion(), a = V(), b = V(), g0 = { y: 0, n: V(), s: null }, qi = new THREE.Quaternion();
-  let held = null, blendT = 1, target = null, scan = 0, taps = 0, busy = false; const from = V(), fromQ = new THREE.Quaternion(), vel = V(), last = V();
+  let held = null, blendT = 1, target = null, scan = 0, taps = 0, busy = false, busyT = 0; const from = V(), fromQ = new THREE.Quaternion(), vel = V(), last = V();
   const pose = () => ctx.pose;
   /** Take a rigid body out of the simulation without forgetting it. */
   function lift(B) { if (!B) return; ph.world.removeBody(B); ph._nb = -1; B.sleepState = 2; B._was = 2; B.carried = true; }
@@ -52,14 +52,15 @@ export async function createCarry(ctx) {
     /** What the button does. */
     tap() {
       if (busy) return; if (held) { const ground = P.mode === 'ground', calm = ground && Math.abs(P.speed) < 2.2; if (!calm) { letGo(a.copy(P.vel).multiplyScalar(0.9).setY(Math.max(0.6, P.vel.y * 0.8)), { dropped: P.mode !== 'ground' }); return; }
-        busy = true; const put = V(P.pos.x + Math.sin(P.yaw) * 0.98, 0, P.pos.z + Math.cos(P.yaw) * 0.98); put.y = ph.groundAt(put.x, put.z, P.pos.y + 0.2, 0.5, g0).y + held.r * 0.9 + 0.02; pose().reach(put, { sec: 0.6, at: 0.5, open: 0, fn: () => { busy = false; letGo(V(0, -0.3, 0)); } }); return; }
+        busy = true; busyT = 0.9; const put = V(P.pos.x + Math.sin(P.yaw) * 0.98, 0, P.pos.z + Math.cos(P.yaw) * 0.98); put.y = ph.groundAt(put.x, put.z, P.pos.y + 0.2, 0.5, g0).y + held.r * 0.9 + 0.02; pose().reach(put, { sec: 0.6, at: 0.5, open: 0, fn: () => { busy = false; letGo(V(0, -0.3, 0)); } }); return; }
       const it = find(); if (!it) { pose()?.reach(b.set(P.pos.x + Math.sin(P.yaw) * 1.1, P.pos.y + 0.25, P.pos.z + Math.cos(P.yaw) * 1.1), { sec: 0.38, open: 0.5 }); return; } // nothing there: a sniff at the ground
-      busy = true; const near = () => it.object.position; ctx.pose.reach(near, { sec: 0.46, at: 0.45, open: clamp(0.25 + it.r * 2.6, 0.3, 0.7), fn: () => { busy = false; if (it.enabled && it.can?.() !== false && front(it.object.position, (it.reach || CARRY.reach) + 0.7) >= 0) take(it); } });
+      busy = true; busyT = 0.9; const near = () => it.object.position; ctx.pose.reach(near, { sec: 0.46, at: 0.45, open: clamp(0.25 + it.r * 2.6, 0.3, 0.7), fn: () => { busy = false; if (it.enabled && it.can?.() !== false && front(it.object.position, (it.reach || CARRY.reach) + 0.7) >= 0) take(it); } });
     },
     /** Hold position and turn of the item in her mouth right now. */
     seat(it, p, q) { pose().mouth(p, q); const G = it.grip; if (G?.quat) q.multiply(G.quat); if (G?.pos) { pose().mouth(b, qi); p.copy(G.pos).applyQuaternion(qi).add(b); } else { qi.copy(q); p.add(b.set(0, -it.r * 0.3, it.r * 0.42).applyQuaternion(qi)); } return p; },
     update(dt, input) {
       const gt = input.grabTaps || 0; if (gt !== taps) { const n = gt; if (n > taps && !ctx.catapult?.tap?.()) api.tap(); taps = n; }
+      if (busy && (busyT -= dt) < 0) busy = false; // a bite or a paw cut the move short
       if ((scan -= dt) < 0) { scan = 0.12; target = held ? null : find(); }
       if (held) { const o = held.object; api.seat(held, mp, mq); if (blendT < 1) { blendT = Math.min(1, blendT + dt / 0.16); const k = blendT * blendT * (3 - 2 * blendT); o.position.lerpVectors(from, mp, k); o.quaternion.slerpQuaternions(fromQ, mq, k); } else { o.position.copy(mp); o.quaternion.copy(mq); } if (held.body) held.body.position.copy(o.position); held.onHold?.(held, dt); }
       for (const B of ph.dynamics) if (B._ghost && (B._ghost -= dt) <= 0) { B._ghost = 0; B.collisionFilterMask = B._mask; }

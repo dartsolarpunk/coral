@@ -61,6 +61,23 @@
 - [Rock] Checked without a browser or GPU: the real physics, controller, camera and animator stepped in node. 109 of 109 swims to a sea rock ended on top and back in the water, 144 of 144 boulder approaches (8 sides, two speeds), 24 of 24 sides of the lookout hill, 21 of 21 trees, 13 minutes of random input: no fall through, no standstill, camera never inside rock. Not done: how it looks and runs on a real GPU.
 - [Rock] Fixed on the way: a boulder's bulging foot (n.y < 0) used to swallow the climb; `latchT` decayed faster than it grew when contact flickered; stones over 0.75 are climbable now.
 - [Rock] Gaps: no slipping on wet rock; the arch's roof cannot be climbed from below (she goes round, or drops into the water when climbing down).
+- [Touch] Tail, paws and belly now meet the drawn surface (core/touch.js, panther/anim-touch.js) instead of a straight pipe. The tail has 22 probes with the thickness of her own mesh, up to 3 contact planes each; the belly lifts and leans with buttresses; paws find the real bark and rock.
+- [Touch] Checked in node against the real skin and the drawn triangles, no GPU or phone: share of the tail under the bark while climbing, before -> after: elder 77% -> 0%, broad trees 34% -> 0%, palms 4% -> 0%, bent palms in a storm 12% -> 1% (2 cm at most); lying down, tail joints in the ground 36% -> 0%. No extra shake at rest.
+- [Touch] Gaps: at the top of the elder her body still brushes limbs the climb leads through; paws press up to 2 cm in on purpose (claws); far limb tips sway in the shader only.
+## The Castaway Loft (layout.FORT, src/world/fort.js, src/world/giants.js)
+- An abandoned fort of ship timber on four giant trees (CLIMB_TREES kind `giant`, ids giant21-24, kept last because shards name trees by index), between the Elder Tree and the Tumble Yard. Three decks at 17.6, 16.9 and 19.2 m (world), a house with Coral's bed, two rope bridges, rails with gaps to leap from.
+- layout.js owns the plan: `FORT.decks` (frame, rectangle, hatches), `fortWorld(deck, lx, lz)`, `fortLocal(deck, x, z)`, `fortClear(x, y, z, margin)` = no limb or leaf may be here. New tree generators: skip limbs and sprays inside fortClear, keep the trunk straight and round to deck + 3 m, stop climbing at `(deck - ground - 0.35) / h` (`topH`), leave the trunk above solid but not climbable, and keep the one perch at the hatch.
+- fort.js only reads `treeRef.radiusAt` and `treeRef.fort`. `ctx.fort` = {inside(pos) -> deck name or null, bed, slots (8 shelf places), bridges, resting}. Statics may carry `cam: false` (the camera ignores them: rails, bridge boards).
+- Bridges: 15 boards each as a spring chain, colliders follow every frame within 34 m of the player. Near mesh to 78 m, small things to 34 m, then one 500-triangle stand-in.
+- Resting: stand still on the bed for a second and she lies down, after a few more she sleeps (`state.sleep` in the animator closes her eyes and lowers her head).
+## Under water (src/world/underwater.js, deepglsl.js, reef.js, corals.js, src/life/reeflife.js, src/panther/anim-dive.js)
+- controller.js: `input.dive` (held). P.mode stays 'swim' under water; `P.under`, `P.floor` (walking the seabed), `state.depth`, `controller.canDive`. She swims where `ctx.cam.steer` points, Dive sinks, Jump rises. Events `dive`, `surface`, `seafloor {pos,strength}`. Speeds in FEEL (dive, diveFast, rise, sink, floorWalk).
+- `ctx.underwater` = the camera is below the surface, `ctx.depth` = how deep. deepglsl.js holds the one formula for water color and fog; underwater.js draws veil, caustics, shafts, specks, bubbles (`ctx.deep.bubble`, `ctx.deep.silt`).
+- `ctx.reef.topAt(x,z)`: highest solid thing per metre at sea (coral, sea rocks, seabed). Reef rocks and big corals are statics with tag 'reef', no rigid body. 22,600 pieces, three detail levels refilled around the camera, only near the sea or the pond.
+- `ctx.sealife.prey`: every fish, shark, snake, ray and turtle, with hit / take / release / eat; contract at the top of reeflife.js. It signs up with `ctx.fight` and `ctx.carry` by itself when they exist. Eaten fish come back after 60 s.
+- HUD: Dive button (key X, left trigger) beside Jump, only there while she can dive; Jump reads Up under water. It is the 4th entry of `cluster`.
+- Checked in Node with a software GL, not on a phone yet.
+
 ## Mouth, claws and bite (src/game/pose.js, carry.js, fight.js)
 - `ctx.pose`: overlay on the bones after animator.update (reach, grip, strike). Touches neck1-3, head, jaw, chest, scapula, humerus, radius, carpus, handToe only.
 - `ctx.carry`: `add({object, r, body?, grip?, can?, onPick?, onDrop?})` makes anything carryable in her mouth; `remove(item)`; `held`, `target`. Events `pickup {item,pos}`, `setdown {item,pos,support,dropped}`, `launch {item,pos,vel}`. Works while running, jumping, swimming and climbing. The full contract is at the top of carry.js.
@@ -73,4 +90,4 @@
 - `ctx.catapult`: runs through the controller's `mount` hook. With something in her mouth the folded tree is loaded by itself; left stick turns, pull back adds power, Launch (or Jump) lets go. Arc, ring and arrow are the same physics run ahead: landed within 2.4 m on all 43 trees.
 - `ctx.critters`: 9 rabbits, 6 junglefowl. Any body flung as an animal tumbles, shakes, runs. New ones grow back 25 to 60 s after one fades, 30 to 62 m from her. Bigger animals belong in their own file and join through `ctx.fight.add` and `ctx.carry.add`.
 - foley.js adds samples to BANK before audio.js bakes it. physics.js skips bodies with `carried` set.
-- Cost on medium: 8 draw calls, 45k to 120k triangles with shadows (only animals in view are drawn), about 0.4 ms a frame in node.
+- Cost on medium: 8 draw calls, 40k to 60k triangles with shadows (only animals in view, a coarse body beyond 11 m), about 0.4 ms a frame in node.

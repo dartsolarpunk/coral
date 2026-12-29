@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import * as layout from '../world/layout.js';
 import { Physics } from './physics.js';
+import { Touch } from './touch.js';
 import { Pipeline, LAYER } from './pipeline.js';
 import { weatherize } from './shaderlib.js';
 import { emitter, rng } from './util.js';
@@ -29,7 +30,7 @@ export function createCtx(canvas, tier = 'medium') {
   /** Shared uniform objects. Pass the object itself (uTime: ctx.uniforms.uTime), never copy .value. */
   ctx.uniforms = { uTime: { value: 0 }, uWind: { value: new THREE.Vector2(2, 1) }, uGust: { value: 0.2 }, uWet: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uTemp: { value: 26 }, uCloudShadow: { value: 0.3 }, uCloudOfs: { value: new THREE.Vector2() }, uNight: { value: 0 }, uSunDir: { value: ctx.env.sunDir }, uSunColor: { value: ctx.env.sunColor }, uPlayer: { value: ctx.player.pos }, uFogColor: { value: new THREE.Color(0.62, 0.75, 0.88) }, uFogDensity: { value: 0.0035 } };
   ctx.weatherize = (mat, o) => weatherize(mat, ctx.uniforms, o);
-  ctx.physics = new Physics(ctx); ctx.pipeline = new Pipeline(ctx);
+  ctx.physics = new Physics(ctx); ctx.touch = new Touch(ctx); /* fine contact surfaces: call ctx.touch.addMesh / addBatch for anything solid you draw */ ctx.pipeline = new Pipeline(ctx);
   ctx.setQuality = (name) => { Object.assign(ctx.quality, TIERS[name]); ctx.pipeline.scale = 1; ctx.pipeline.resize(); ctx.events.emit('quality', ctx.quality); };
   return ctx;
 }

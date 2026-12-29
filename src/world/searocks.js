@@ -71,7 +71,7 @@ export const meshNow = (F, detail) => finish(build(F, detail));
 /** -> {list, update()}. Far shapes are made at load; the fine one is made in 2 ms slices while the panther is still on her way. */
 export async function createSeaRocks(ctx, mat) {
   const { scene, physics, camera } = ctx, low = () => ctx.quality.tier === 'low', list = [], rest = () => new Promise((r) => setTimeout(r));
-  const add = async (F, id) => { const s = physics.addStatic({ type: 'field', c: F.c, box: F.box, dist: F.dist }, { climbable: true, tag: 'rock', rigid: false, ref: { id, islet: true } }); const m = new THREE.Mesh(meshNow(F, F.tube ? 22 : 10), mat); m.name = 'sea stack'; m.receiveShadow = true; scene.add(m); list.push({ F, m, s, lods: [m.geometry], l: 0, job: null, jl: 0 }); await rest(); };
+  const add = async (F, id) => { const s = physics.addStatic({ type: 'field', c: F.c, box: F.box, dist: F.dist }, { climbable: true, tag: 'rock', rigid: false, ref: { id, islet: true } }); const m = new THREE.Mesh(meshNow(F, F.tube ? 22 : 10), mat); m.name = 'sea stack'; m.receiveShadow = true; scene.add(m); ctx.touch?.addMesh(m, 'rock'); list.push({ F, m, s, lods: [m.geometry], l: 0, job: null, jl: 0 }); await rest(); };
   for (let i = 0; i < SEA_STACKS.length; i++) await add(stackField(...SEA_STACKS[i]), 'stack' + i); await add(archField(SEA_ARCH), 'arch');
   const DET = () => (low() ? [0, 18, 30] : [0, 22, 46]), TUBE = () => (low() ? [0, 40, 66] : [0, 48, 100]);
   return { list, update() {
