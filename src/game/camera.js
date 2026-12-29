@@ -9,11 +9,11 @@ export async function createCamera(ctx, controller) {
   const cam = ctx.camera, ph = ctx.physics, P = ctx.player, V = () => new THREE.Vector3();
   const piv = V(), dir = V(), goal = V(), eye = V(), a = V(), look = V(), ray = { t: 0, point: V(), s: null }, qF = new THREE.Quaternion(), qS = new THREE.Quaternion(), pS = V(), m = new THREE.Matrix4(), UP = V().set(0, 1, 0);
   let mode = 'title', titleT = 0, mix = 1, mixDur = 1.9, dist = CAM.dist, idle = 9, ry = 0, rp = 0, kick = 0, kickV = 0, shake = 0, fov = CAM.fov, fovPunch = 0, first = true, canopy = 1, canT = 0, win = 0;
-  const filter = (s) => !s.dyn && !(s.type === 'capsule' && s.r < 0.32 && !aloft); let aloft = false, view = 0, viewT = 0, viewP = 0.17, wantView = false; // up in a crown every branch counts, on the ground thin trunks may pass in front
+  const filter = (s) => !s.dyn && s.cam !== false && !(s.type === 'capsule' && s.r < 0.32 && !aloft); let aloft = false, view = 0, viewT = 0, viewP = 0.17, wantView = false; // up in a crown every branch counts, on the ground thin trunks may pass in front
   /** From a new perch, find the clearest side to look from: long free arm, roughly over the shoulder. */
   function findView() { let best = -1e9; a.copy(P.pos); a.y += CAM.up; aloft = true; for (const o of [0.35, -0.35, 0.8, -0.8, 1.3, -1.3, 1.9, -1.9, 2.5, -2.5]) for (const pt of [0.12, 0.4]) { const y = controller.yaw + o, cp = Math.cos(pt); dir.set(-Math.sin(y) * cp, Math.sin(pt), -Math.cos(y) * cp); const h = ph.raycast(a, dir, api.dist, 0.34, filter, ray), t = h ? ray.t : api.dist, sc = t * 1.6 - Math.abs(o) * 0.5 - pt * 0.8 - Math.abs(wrapAngle(y - api.yaw)) * 0.35; if (sc > best) { best = sc; view = y; viewP = pt; } } viewT = 1.6; }
   const api = {
-    yaw: controller?.yaw ?? 0, pitch: CAM.pitch, dist: CAM.dist, get mode() { return mode; }, get arm() { return dist; },
+    yaw: controller?.yaw ?? 0, pitch: CAM.pitch, dist: CAM.dist, get mode() { return mode; }, get arm() { return dist; }, get idle() { return idle; },
     /** 'title' = drifting beauty shot, 'play' = follow (glides over from wherever it is). */
     setMode(k, quick) { if (k === mode) return; if (k === 'play') { pS.copy(cam.position); qS.copy(cam.quaternion); mix = quick ? 1 : 0; api.yaw = controller.yaw; api.pitch = CAM.pitch; first = true; idle = 9; } mode = k; titleT = 0; },
     zoom(f) { api.dist = clamp(api.dist * f, CAM.min, CAM.max); }, shake(v) { shake = Math.min(1, Math.max(shake, v)); }, celebrate(sec = 6) { win = sec; },
@@ -48,7 +48,7 @@ export async function createCamera(ctx, controller) {
       fovPunch = damp(fovPunch, 0, 4, dt); setFov((cam.aspect < 1 ? CAM.fovPortrait : CAM.fov) + 8 * smoothstep(5, 10, sp) + fovPunch, dt);
     },
   };
-  const qT = new THREE.Quaternion(), eu = new THREE.Euler(), hard = (s) => !s.dyn;
+  const qT = new THREE.Quaternion(), eu = new THREE.Euler(), hard = (s) => !s.dyn && s.cam !== false;
   function setFov(f, dt) { fov = damp(fov, f, 4, dt); if (Math.abs(cam.fov - fov) > 0.04) { cam.fov = fov; cam.updateProjectionMatrix(); } }
   function title(dt) { // a slow glide along the surf toward the panther, breathing back and forth, hill and Elder Tree behind
     titleT += dt; const k = 0.5 - 0.5 * Math.cos(Math.min(titleT, 1e4) * 0.075), s = ctx.layout.SPAWN, port = cam.aspect < 1;

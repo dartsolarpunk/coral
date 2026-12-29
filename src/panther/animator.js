@@ -284,7 +284,7 @@ export function createAnimator(ctx, { bones, group }) {
   function faceSolve(dt, st, br, sh) {
     const F = face; F.nextBlink -= dt; if (F.nextBlink < 0) { F.blink = 0; F.nextBlink = rnd() < 0.18 ? 0.25 : 2 + rnd() * 4.5; } F.blink = Math.min(1, F.blink + dt * (iw.lie > 0.6 || iw.sit > 0.6 ? 2.2 : 6)); const bl = F.blink < 1 ? Math.sin(Math.PI * F.blink) : 0;
     F.nextSac -= dt; if (F.nextSac < 0) { F.nextSac = 0.35 + rnd() * 1.8; F.tx = (rnd() - 0.5) * 0.34; F.ty = (rnd() - 0.5) * 0.14; } F.sx += ((F.tx || 0) - F.sx) * ease(55, dt); F.sy += ((F.ty || 0) - F.sy) * ease(55, dt);
-    const droop = 0.3 * iw.lie * (0.6 + 0.4 * Math.sin(T * 0.3)) + 0.45 * iw.groom, squint = sat(Math.max(bl, droop, B[BROW] * 0.35)), eyeYaw = cl((lookAt ? 0 : (st.lookYaw || 0) * 0.12) + F.sx, -0.4, 0.4), ep = cl(-F.sy, -0.25, 0.25);
+    const droop = Math.max(0.3 * iw.lie * (0.6 + 0.4 * Math.sin(T * 0.3)), (st.sleep || 0) * iw.lie) + 0.45 * iw.groom, squint = sat(Math.max(bl, droop, B[BROW] * 0.35)), eyeYaw = cl((lookAt ? 0 : (st.lookYaw || 0) * 0.12) + F.sx, -0.4, 0.4), ep = cl(-F.sy, -0.25, 0.25);
     for (const s of eyeS) { const k = s === 'L' ? 1 : -1; setL(BO['eye' + s], qYPR(q1, eyeYaw, ep, 0)); setL(BO['lidUp' + s], qX(q1, 0.72 * squint + ep * 0.5)); setL(BO['lidLo' + s], qX(q1, -0.36 * squint));
       const b = bone[BO['brow' + s]]; b.position.copy(OFF[BO['brow' + s]]); b.position.y += -0.007 * B[BROW]; b.position.x -= k * 0.004 * B[BROW]; const lp = bone[BO['lip' + s]]; lp.position.copy(OFF[BO['lip' + s]]); lp.position.y += 0.014 * B[LIP]; lp.position.z -= 0.006 * B[LIP]; setL(BO['lip' + s], qX(q1, -0.3 * B[LIP]));
       // ears: swivel to sounds, twitch, fold back
