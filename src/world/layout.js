@@ -19,7 +19,39 @@ export const PLACES = {
   crystals:  { x: 6,   z: -30, r: 8,  h: 6.5, label: 'Glass Garden' },
   palmsW:    { x: -78, z: 46,  r: 14, label: 'West Palms' },
   palmsE:    { x: 82,  z: 26,  r: 14, label: 'East Palms' },
+  loft:      { x: -24, z: 2,   r: 13, label: 'Castaway Loft' },
 };
+
+/** The Castaway Loft: an abandoned fort of ship timber up in four giant trees, now Coral's den (built by world/fort.js).
+ *  Every deck has its own frame: origin x,z on the deck, y = walking surface (world), yaw turns local +Z ("front") to (sin yaw, cos yaw), local +X to (cos yaw, -sin yaw).
+ *  x0..z1 = deck rectangle, holes = hatches [x0,z0,x1,z1] a climbing panther comes up through. */
+export const FORT = {
+  decks: {
+    home: { x: -27.75, z: -2.75, y: 17.6, yaw: 0.227, x0: -5.3, x1: 5.3, z0: -3.3, z1: 3.7, trunks: [[-3.336, 0], [3.336, 0]], holes: [[-4.02, 0.5, -2.65, 2.2], [2.65, -2.2, 4.02, -0.5]] },
+    porch: { x: -14.5, z: 2, y: 16.9, yaw: 1.86, x0: -2.7, x1: 2.7, z0: -2.3, z1: 3.3, trunks: [[0, 0]], holes: [[-0.7, 0.5, 0.7, 2.2]] },
+    nest: { x: -22, z: 10.5, y: 19.2, yaw: 0.3, x0: -2.6, x1: 2.7, z0: -2.3, z1: 3.2, trunks: [[0, 0]], holes: [[-0.7, 0.5, 0.7, 2.2]] },
+  },
+  /** Little house on the home deck, in its frame. Door in the front wall (z1). */
+  house: { x0: -2.25, x1: 2.25, z0: -3.05, z1: 1.0, eave: 2.25, ridge: 3.45, door: [-1.55, 0.05, 2.0] },
+  /** Plank bridges: [deck, local x, local z] at both ends. */
+  bridges: [{ a: ['home', 5.3, 2.35], b: ['porch', 1.45, -2.3], n: 15, sag: 0.32, w: 0.62 }, { a: ['porch', -1.7, -2.3], b: ['nest', 2.7, -1.25], n: 15, sag: 0.18, w: 0.62 }],
+  bed: { x: -1.2, z: -2.05, r: 0.95 },
+};
+export function fortWorld(d, lx, lz) { const D = FORT.decks[d], c = Math.cos(D.yaw), s = Math.sin(D.yaw); return [D.x + lx * c + lz * s, D.z - lx * s + lz * c]; }
+export function fortLocal(d, x, z) { const D = FORT.decks[d], c = Math.cos(D.yaw), s = Math.sin(D.yaw), dx = x - D.x, dz = z - D.z; return [dx * c - dz * s, dx * s + dz * c]; }
+/** True where no limb or leaf may be (world point, m = extra margin): decks, house, bridges, hatches, the climb up, and a few open views. */
+export function fortClear(x, y, z, m = 0) {
+  const dc = Math.hypot(x + 24, z - 2); if (dc > 34 || y > 25 + m) return false;
+  for (const k in FORT.decks) {
+    const D = FORT.decks[k], [u, v] = fortLocal(k, x, z), h = y - D.y; if (u > D.x0 - 0.3 - m && u < D.x1 + 0.3 + m && v > D.z0 - 0.3 - m && v < D.z1 + 0.5 + m && h > -0.75 - m && h < (k === 'home' ? (Math.abs(u) < 3 + m ? 4.1 : 3) : 2.9) + m) return true;
+    for (const q of D.holes) if (h <= 0 && u > q[0] - 0.35 - m && u < q[2] + 0.35 + m && v > q[1] - 0.3 - m && v < q[3] + 0.3 + m) return true;
+    const a = Math.atan2(u, v - D.z1 + 1), d = Math.hypot(u, v); if (h > -1.2 - m && h < 2.6 + m && d < 13 && Math.abs(a) < (k === 'home' ? 0.42 : 0.3) && v > 0) return true;      // the view out to the south and east
+  }
+  for (const b of FORT.bridges) { const A = fortWorld(...b.a), B = fortWorld(...b.b), ux = B[0] - A[0], uz = B[1] - A[1], t = clamp(((x - A[0]) * ux + (z - A[1]) * uz) / (ux * ux + uz * uz)); if (Math.hypot(x - A[0] - ux * t, z - A[1] - uz * t) < 1.0 + m) { const w = lerp(FORT.decks[b.a[0]].y, FORT.decks[b.b[0]].y, t); if (y > w - 0.9 - m && y < w + 2.7 + m) return true; } }
+  // the leaps (and vine swings) from the nest back to the front porch, and from the porch deck out toward the Elder Tree
+  for (const [N, H] of [[fortWorld('nest', -0.5, -2), fortWorld('home', 1.4, 3.7)], [fortWorld('porch', -2.6, 0.6), fortWorld('porch', -11, 0.6)]]) { const ux = H[0] - N[0], uz = H[1] - N[1], t = clamp(((x - N[0]) * ux + (z - N[1]) * uz) / (ux * ux + uz * uz)); if (Math.hypot(x - N[0] - ux * t, z - N[1] - uz * t) < 1.8 + m && y > 15.5 - m && y < 24.5 + m) return true; }
+  return false;
+}
 
 /** Trees the panther can climb. kind: broad | palm | elder. h = total height (m), r = trunk radius at base. */
 export const CLIMB_TREES = (() => {
@@ -31,6 +63,9 @@ export const CLIMB_TREES = (() => {
   add('broad', -10, -22, 11, 0.44); add('broad', -46, -20, 10.5, 0.42); add('broad', 24, -48, 11, 0.44);
   add('palm', 26, 76, 8.5, 0.2, 0.22); add('palm', 2, 80, 9.5, 0.21, 0.18); add('palm', -76, 44, 9, 0.2, 0.2); add('palm', -82, 52, 8, 0.19, 0.25);
   add('palm', 80, 22, 9, 0.2, 0.2); add('palm', 86, 32, 8.2, 0.19, 0.24); add('palm', 40, 74, 8.8, 0.2, 0.2);
+  // the four giants that carry the Castaway Loft. deck = walking height (world) where the climb ends, hatch = heading of the way up through the boards. Keep them last: shards name trees by index.
+  for (const [d, i, h, r] of [['home', 0, 26.5, 1.02], ['home', 1, 26, 0.98], ['porch', 0, 24.5, 0.92], ['nest', 0, 29, 1.08]]) { const D = FORT.decks[d], [x, z] = fortWorld(d, ...D.trunks[i]), q = D.holes[i]; add('giant', x, z, h, r, 0); Object.assign(t[t.length - 1], { deck: D.y, hatch: D.yaw + (q[1] < 0 ? Math.PI : 0), fort: d }); }
+  add('broad', -3.4, 13, 23, 0.86, 0.02);                                                              // stands between the loft and the Elder Tree; a swinging vine hangs on either side
   return t;
 })();
 
@@ -53,6 +88,12 @@ export const SEA_ROCKS = (() => {
 export const SEA_STACKS = [[-26, 214, 9, 25, 3], [-44, 205, 5.5, 13, 4], [-34, 232, 6.5, 17, 5], [176, 118, 10, 31, 6], [193, 101, 6, 16, 7], [120, 196, 4.5, 9, 11], [-196, -58, 11, 27, 8], [-187, -84, 6, 14, 9], [60, -214, 9, 22, 10]];
 /** The natural arch. Its span runs along yaw; the middle is open water. */
 export const SEA_ARCH = { x: 74, z: 206, yaw: 0.35, seed: 21, half: 15, rise: 17, drop: 7, tube: 5.2 };
+
+/** What the castaways lost: small things she can carry home to the loft (src/life/treasures.js). Same order as the places on the shelf. */
+export const TREASURES = [
+  { id: 'compass', x: 5.5, z: 86.5, yaw: 0.6 }, { id: 'float', x: -80.5, z: 40.5, yaw: 0 }, { id: 'bell', x: 54.2, z: -21.2, yaw: 1.2 }, { id: 'bird', x: 29.6, z: 46.4, yaw: 2.4 },
+  { id: 'cup', x: 17.6, z: 21.4, yaw: 0.4 }, { id: 'spyglass', x: -25.2, z: -46.2, yaw: 0.9 }, { id: 'shell', x: 85.2, z: 27.4, yaw: 2.0 }, { id: 'boat', x: -54.4, z: 12.6, yaw: 0.7 },
+];
 
 /** Twelve glass sun-shards to find. where: ground | tree:<index in CLIMB_TREES> | rock:<index in BOULDERS> | gate */
 export const SHARDS = [

@@ -155,6 +155,7 @@ export class Physics {
     while (this._acc >= h && n < 3) { this._forces(h); w.step(h); this._acc -= h; n++; }
     const k = this._acc / h, P = this.ctx?.player?.pos;
     for (const b of this.dynamics) {
+      if (b.carried) continue; // whoever holds it moves it (game/carry.js)
       // nothing far away is worth simulating: freeze beyond 75 m, carry on within 65 m
       if (P) { const d = (b.position.x - P.x) ** 2 + (b.position.z - P.z) ** 2; if (b._far) { if (d < 4225) { b._far = false; b.wakeUp(); } } else if (d > 5625) { b._far = true; b.sleep(); } }
       if (b.sleepState !== 2 || b._was !== 2) { b.previousPosition.lerp(b.position, k, b.interpolatedPosition); b.previousQuaternion.slerp(b.quaternion, k, b.interpolatedQuaternion); if (b.sleepState === 2) { b.interpolatedPosition.copy(b.position); b.interpolatedQuaternion.copy(b.quaternion); }

@@ -8,12 +8,12 @@ export const CAM = { dist: 3.6, min: 1.7, max: 7.5, up: 0.86, pitch: 0.17, radiu
 export async function createCamera(ctx, controller) {
   const cam = ctx.camera, ph = ctx.physics, P = ctx.player, V = () => new THREE.Vector3();
   const piv = V(), dir = V(), goal = V(), eye = V(), a = V(), look = V(), ray = { t: 0, point: V(), s: null }, qF = new THREE.Quaternion(), qS = new THREE.Quaternion(), pS = V(), m = new THREE.Matrix4(), UP = V().set(0, 1, 0);
-  let mode = 'title', titleT = 0, mix = 1, mixDur = 1.9, dist = CAM.dist, idle = 9, ry = 0, rp = 0, kick = 0, kickV = 0, shake = 0, fov = CAM.fov, fovPunch = 0, first = true, canopy = 1, canT = 0, win = 0;
-  const filter = (s) => !s.dyn && !(s.type === 'capsule' && s.r < 0.32 && !aloft); let aloft = false, view = 0, viewT = 0, viewP = 0.17, wantView = false; // up in a crown every branch counts, on the ground thin trunks may pass in front
+  let mode = 'title', titleT = 0, mix = 1, mixDur = 1.9, dist = CAM.dist, idle = 9, ry = 0, rp = 0, kick = 0, kickV = 0, shake = 0, fov = CAM.fov, fovPunch = 0, first = true, canopy = 1, canT = 0, win = 0, wet = 0, line = 0.22, byButton = false;
+  const filter = (s) => !s.dyn && s.cam !== false && !(s.type === 'capsule' && s.r < 0.32 && !aloft); let aloft = false, view = 0, viewT = 0, viewP = 0.17, wantView = false; // up in a crown every branch counts, on the ground thin trunks may pass in front
   /** From a new perch, find the clearest side to look from: long free arm, roughly over the shoulder. */
   function findView() { let best = -1e9; a.copy(P.pos); a.y += CAM.up; aloft = true; for (const o of [0.35, -0.35, 0.8, -0.8, 1.3, -1.3, 1.9, -1.9, 2.5, -2.5]) for (const pt of [0.12, 0.4]) { const y = controller.yaw + o, cp = Math.cos(pt); dir.set(-Math.sin(y) * cp, Math.sin(pt), -Math.cos(y) * cp); const h = ph.raycast(a, dir, api.dist, 0.34, filter, ray), t = h ? ray.t : api.dist, sc = t * 1.6 - Math.abs(o) * 0.5 - pt * 0.8 - Math.abs(wrapAngle(y - api.yaw)) * 0.35; if (sc > best) { best = sc; view = y; viewP = pt; } } viewT = 1.6; }
   const api = {
-    yaw: controller?.yaw ?? 0, pitch: CAM.pitch, dist: CAM.dist, get mode() { return mode; }, get arm() { return dist; },
+    yaw: controller?.yaw ?? 0, pitch: CAM.pitch, dist: CAM.dist, get mode() { return mode; }, get arm() { return dist; }, get idle() { return idle; }, /** Course for swimming under water: radians below level (+) or above it (-). 0 while Dive or Jump tilt the view. */ steer: 0,
     /** 'title' = drifting beauty shot, 'play' = follow (glides over from wherever it is). */
     setMode(k, quick) { if (k === mode) return; if (k === 'play') { pS.copy(cam.position); qS.copy(cam.quaternion); mix = quick ? 1 : 0; api.yaw = controller.yaw; api.pitch = CAM.pitch; first = true; idle = 9; } mode = k; titleT = 0; },
     zoom(f) { api.dist = clamp(api.dist * f, CAM.min, CAM.max); }, shake(v) { shake = Math.min(1, Math.max(shake, v)); }, celebrate(sec = 6) { win = sec; },
@@ -28,19 +28,21 @@ export async function createCamera(ctx, controller) {
       if (viewT > 0) { viewT -= dt; if (looking || climb) viewT = 0; else { api.yaw = dampAngle(api.yaw, view, 4, dt); api.pitch = damp(api.pitch, viewP, 4, dt); idle = 0; } }
       // --- drift back behind the cat when the thumb is off the look stick
       if (climb) { const k = smoothstep(0.7, 1.6, idle) * 2.2; api.yaw = dampAngle(api.yaw, P.yaw + 0.42 * (wrapAngle(api.yaw - P.yaw) >= 0 ? 1 : -1), k, dt); api.pitch = damp(api.pitch, S.climbV < -0.3 ? 0.42 : -0.12, k * 0.8, dt); }
-      else if (idle > 0.9 && sp > 1) { const d = wrapAngle(P.yaw - api.yaw), k = smoothstep(0.9, 2.2, idle) * clamp(sp / 7, 0.15, 1.1) * 1.25 * (0.25 + 0.75 * smoothstep(3.0, 1.9, Math.abs(d))); api.yaw = wrapAngle(api.yaw + d * (1 - Math.exp(-k * dt))); api.pitch = damp(api.pitch, CAM.pitch - S.slopePitch * 0.35, k, dt); }
-      api.pitch = clamp(api.pitch, climb ? -1.1 : -0.62, 1.25);
+      else if (idle > 0.9 && sp > 1) { const d = wrapAngle(P.yaw - api.yaw), k = smoothstep(0.9, 2.2, idle) * clamp(sp / 7, 0.15, 1.1) * 1.25 * (0.25 + 0.75 * smoothstep(3.0, 1.9, Math.abs(d))); api.yaw = wrapAngle(api.yaw + d * (1 - Math.exp(-k * dt))); if (!S.under) api.pitch = damp(api.pitch, CAM.pitch - S.slopePitch * 0.35, k, dt); }
+      // --- under water the view steers: hold it where the thumb left it, lean it down or up with Dive and Jump, then level out
+      wet = damp(wet, S.under ? 1 : 0, 6, dt); if (S.under) { const b = S.updown; if (Math.abs(ly) > 0.05 || Math.abs(rp) > 0.05 || (looking && !lx)) byButton = false; else if (b && idle > 0.2) { byButton = true; api.pitch = damp(api.pitch, S.floor ? 0.2 : b > 0 ? -0.42 : 0.62, 1.9, dt); } else if (byButton) { api.pitch = damp(api.pitch, 0.12, 1.8, dt); if (Math.abs(api.pitch - 0.12) < 0.05) byButton = false; } const e = api.pitch - 0.12; api.steer = byButton ? 0 : Math.sign(e) * Math.max(0, Math.abs(e) - 0.09) * 1.15; } else { api.steer = 0; byButton = false; if (wet > 0.04 && !looking) api.pitch = damp(api.pitch, CAM.pitch, 3, dt); }
+      api.pitch = clamp(api.pitch, climb || S.under ? -1.1 : -0.62, 1.25);
       // --- pivot near the shoulders
-      goal.copy(P.pos); if (climb) goal.addScaledVector(S.surfaceNormal, 0.55).addScaledVector(UP, 0.25); else { goal.y += CAM.up + (P.mode === 'swim' ? 0.35 : 0); }
+      goal.copy(P.pos); if (climb) goal.addScaledVector(S.surfaceNormal, 0.55).addScaledVector(UP, 0.25); else { goal.y += lerp(CAM.up + (P.mode === 'swim' ? 0.35 : 0), S.floor ? 0.8 : 0.66, wet); }
       if (first || piv.distanceToSquared(goal) > 100) { piv.copy(goal); first = false; } else { piv.x = damp(piv.x, goal.x, 20, dt); piv.z = damp(piv.z, goal.z, 20, dt); piv.y = damp(piv.y, goal.y, P.mode === 'air' ? 7 : 11, dt); piv.y = clamp(piv.y, goal.y - 1.4, goal.y + 1.1); }
       kickV += (-kick * 130 - kickV * 17) * dt; kick += kickV * dt; a.copy(piv); a.y += kick; aloft = !climb && controller.support?.tag === 'perch'; ph.resolveSphere(a, CAM.radius + 0.02, filter); a.y = Math.max(a.y, ph.groundY(a.x, a.z) + 0.4);
       // --- arm
       if ((canT -= dt) < 0) { canT = 0.25; let near = 1; for (const t of ctx.layout.CLIMB_TREES) { if (t.kind !== 'palm') { const q = Math.hypot(t.x - P.pos.x, t.z - P.pos.z); if (q < 6) near = Math.min(near, lerp(0.84, 1, smoothstep(3.5, 6, q))); } } canopy = near; }
-      const wantD = api.dist * (climb ? 1.22 : 1) * (climb ? 1 : canopy) * (1 + 0.06 * clamp((sp - 5) / 5)) * (cam.aspect < 1 ? 1.12 : 1);
+      const wantD = api.dist * (climb ? 1.22 : controller.riding?.wide ? 1.4 : 1) * (climb ? 1 : canopy) * (1 + 0.06 * clamp((sp - 5) / 5)) * (cam.aspect < 1 ? 1.12 : 1);
       const cp = Math.cos(api.pitch); dir.set(-Math.sin(api.yaw) * cp, Math.sin(api.pitch), -Math.cos(api.yaw) * cp); let max = wantD; if (ph.raycast(a, dir, wantD, CAM.radius, filter, ray)) max = Math.max(0.35, ray.t - 0.02);
       dist = max < dist ? max : damp(dist, Math.min(max, wantD), 3.6, dt); eye.copy(a).addScaledVector(dir, dist);
       // never in a trunk, never under the sand; a low camera in the sea is fine but it does not sit in the waterline
-      ph.resolveSphere(eye, 0.2, hard); eye.y = Math.max(eye.y, ph.groundY(eye.x, eye.z) + 0.28); const wl = ph.waterAt(eye.x, eye.z); if (wl > -1e3 && Math.abs(eye.y - wl) < 0.22) eye.y = wl + (eye.y >= wl - 0.05 ? 0.22 : -0.22);
+      ph.resolveSphere(eye, 0.2, hard); eye.y = Math.max(eye.y, ph.groundY(eye.x, eye.z) + 0.28); const wl = ph.waterAt(eye.x, eye.z); line = damp(line, S.under ? -0.34 : 0.22, 9, dt); if (wl > -1e3) { if (S.under) eye.y = Math.min(eye.y, wl + line); else if (line < 0.2 && P.mode === 'swim') eye.y = Math.max(eye.y, wl + line); else if (Math.abs(eye.y - wl) < 0.22) eye.y = wl + (eye.y >= wl - 0.05 ? 0.22 : -0.22); }
       look.copy(a).addScaledVector(dir, -1.4); look.y += 0.1; if (dist < 1.2) look.y += (1.2 - dist) * 0.3;
       m.lookAt(eye, look, UP); qF.setFromRotationMatrix(m);
       if (shake > 0.002) { const t = ctx.time.t * 31; qF.multiply(qT.setFromEuler(eu.set(Math.sin(t) * 0.012 * shake, Math.sin(t * 1.31 + 1) * 0.012 * shake, Math.sin(t * 0.83 + 2) * 0.01 * shake))); shake = damp(shake, 0, 5, dt); }
@@ -48,7 +50,7 @@ export async function createCamera(ctx, controller) {
       fovPunch = damp(fovPunch, 0, 4, dt); setFov((cam.aspect < 1 ? CAM.fovPortrait : CAM.fov) + 8 * smoothstep(5, 10, sp) + fovPunch, dt);
     },
   };
-  const qT = new THREE.Quaternion(), eu = new THREE.Euler(), hard = (s) => !s.dyn;
+  const qT = new THREE.Quaternion(), eu = new THREE.Euler(), hard = (s) => !s.dyn && s.cam !== false;
   function setFov(f, dt) { fov = damp(fov, f, 4, dt); if (Math.abs(cam.fov - fov) > 0.04) { cam.fov = fov; cam.updateProjectionMatrix(); } }
   function title(dt) { // a slow glide along the surf toward the panther, breathing back and forth, hill and Elder Tree behind
     titleT += dt; const k = 0.5 - 0.5 * Math.cos(Math.min(titleT, 1e4) * 0.075), s = ctx.layout.SPAWN, port = cam.aspect < 1;

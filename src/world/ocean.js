@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { NOISE, HAZE } from '../core/shaderlib.js';
 import { PLACES } from './layout.js';
 import { QuadLod, LOD_VERT, LOD_DEFINES } from './lod.js';
+import { DEEP } from './deepglsl.js';
 import { seaState, seaUpdate, seaSnap, seaHeight, SEA_GLSL } from './sea.js';
 
 const POND = PLACES.pond, POND_R = 16.2, RIP = 256, RIP_M = 20;
@@ -39,7 +40,7 @@ float caustic(vec3 p,float dep){ vec2 q=p.xz+uSunDir.xz/max(uSunDir.y,.25)*dep; 
 export async function createOcean(ctx) {
   const t0 = performance.now(), { scene, uniforms: G, pipeline, env, player } = ctx, r = ctx.renderer, q = () => ctx.quality; const sea = seaState(ctx), tex = bakeWaterTextures(r, q().tier === 'low' ? 512 : 1024); seaSnap(ctx);
   const TM = ctx.terrainMaps;
-  const lod = new QuadLod({ half: 1024, root: 256, cell: 0.5, r0: q().ocean / 144 * 22, bounds(x, z, s, o) { const cx = Math.max(x, 0, -x - s), cz = Math.max(z, 0, -z - s); if (cx * cx + cz * cz > 1090 * 1090) return false; if (TM) { TM.minMax(x, z, s, o); if (o.min > 0.7) return false; } o.min = -2.5; o.max = 3; return true; } });
+  const lod = new QuadLod({ follow: true, half: 1024, root: 256, cell: 0.5, r0: q().ocean / 144 * 22, bounds(x, z, s, o) { const u = x - lod.ox, w = z - lod.oz, cx = Math.max(u, 0, -u - s), cz = Math.max(w, 0, -w - s); if (cx * cx + cz * cz > 1090 * 1090) return false; if (TM) { TM.minMax(x, z, s, o); if (o.min > 0.7) return false; } o.min = -2.5; o.max = 3; return true; } });
 
   // --- interactive ripples: a small wave-equation field that travels with the player
   const mkR = () => new THREE.WebGLRenderTarget(RIP, RIP, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); let ra = mkR(), rb = mkR(); const drops = Array.from({ length: 6 }, () => new THREE.Vector4()); let nd = 0, calm = 9;
@@ -48,14 +49,14 @@ export async function createOcean(ctx) {
   const rip = { c: new THREE.Vector2(0, 0), u: { tRip: { value: ra.texture }, uRip: { value: new THREE.Vector4(0, 0, 1 / RIP_M, 0) } } }; let acc = 0;
   const addDrop = (x, z, rad, k) => { if (rip.u.uRip.value.w === 0) rip.c.set(Math.round(player.pos.x / RIP_M * RIP) * RIP_M / RIP, Math.round(player.pos.z / RIP_M * RIP) * RIP_M / RIP); if (Math.abs(x - rip.c.x) > RIP_M / 2 || Math.abs(z - rip.c.y) > RIP_M / 2) return; const d = drops[nd++ % 6]; d.set(x, z, rad, k); calm = 0; };
   function stepRipples(dt) { const P = player.pos, cell = RIP_M / RIP, nx = Math.round(P.x / cell) * cell, nz = Math.round(P.z / cell) * cell; const wl = ctx.water.heightAt(P.x, P.z), dep = wl - P.y, sp = Math.hypot(player.vel.x, player.vel.z); calm += dt;
-    if (dep > 0.04 && dep < 3) { if (sp > 0.4 && (acc2 += dt * (3 + sp * 2.5)) > 1) { acc2 = 0; const s = side = -side; addDrop(P.x + Math.sin(player.yaw) * 0.45 + Math.cos(player.yaw) * 0.16 * s, P.z + Math.cos(player.yaw) * 0.45 - Math.sin(player.yaw) * 0.16 * s, 0.32 + sp * 0.03, Math.min(0.16, 0.035 + sp * 0.022)); } else if (player.mode === 'swim' && (acc2 += dt * 1.4) > 1) { acc2 = 0; addDrop(P.x, P.z, 0.55, 0.035); } }
+    if (dep > 0.04 && dep < 3 && !player.under) { if (sp > 0.4 && (acc2 += dt * (3 + sp * 2.5)) > 1) { acc2 = 0; const s = side = -side; addDrop(P.x + Math.sin(player.yaw) * 0.45 + Math.cos(player.yaw) * 0.16 * s, P.z + Math.cos(player.yaw) * 0.45 - Math.sin(player.yaw) * 0.16 * s, 0.32 + sp * 0.03, Math.min(0.16, 0.035 + sp * 0.022)); } else if (player.mode === 'swim' && (acc2 += dt * 1.4) > 1) { acc2 = 0; addDrop(P.x, P.z, 0.55, 0.035); } }
     if (calm > 7) { rip.u.uRip.value.w = 0; return; } if (rip.u.uRip.value.w === 0) { r.setRenderTarget(ra); r.clearColor(); r.setRenderTarget(rb); r.clearColor(); } acc = Math.min(acc + dt, 0.05); const U = rq.material.uniforms, ac = r.autoClear, tg = r.getRenderTarget(); r.autoClear = false;
     while (acc >= 1 / 60) { acc -= 1 / 60; U.uOff.value.set((nx - rip.c.x) / RIP_M, (nz - rip.c.y) / RIP_M); rip.c.set(nx, nz); U.uC.value.copy(rip.c); U.uDk.value = 0.988; U.t.value = ra.texture; r.setRenderTarget(rb); r.render(rs, rc); [ra, rb] = [rb, ra]; for (const d of drops) d.w = 0; }
     r.setRenderTarget(tg); r.autoClear = ac; rip.u.tRip.value = ra.texture; rip.u.uRip.value.set(rip.c.x, rip.c.y, 1 / RIP_M, 1); }
   let acc2 = 0, side = 1; ctx.events.on('splash', ({ pos, strength = 1 }) => { addDrop(pos.x, pos.z, 0.5 + 0.35 * strength, 0.28 * Math.min(2, strength)); addDrop(pos.x + 0.3, pos.z - 0.2, 0.35, -0.12 * strength); });
 
   // --- surface material
-  const own = { tNrmW: { value: tex.nrm.texture }, tFoam: { value: tex.foam.texture }, uSunVis: { value: 1 }, uSky: { value: new THREE.Color(0.5, 0.62, 0.8) }, envMap: { value: null }, uEnvI: { value: 1 }, uUnderC: { value: 0 }, uLod: lod.uLod };
+  const own = { tNrmW: { value: tex.nrm.texture }, tFoam: { value: tex.foam.texture }, uSunVis: { value: 1 }, uSky: { value: new THREE.Color(0.5, 0.62, 0.8) }, envMap: { value: null }, uEnvI: { value: 1 }, uUnderC: { value: 0 }, uDeep: { value: new THREE.Vector4() }, uLod: lod.uLod };
   const base = { ...pipeline.uniforms, ...sea.uniforms, ...own, ...rip.u, uTime: G.uTime, uRain: G.uRain, uNight: G.uNight, uFogColor: G.uFogColor, uFogDensity: G.uFogDensity, uSunDir: G.uSunDir, uSunColor: G.uSunColor };
   const mk = (pond) => { const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { ...LOD_DEFINES, SSR: q().ssr | 0 }, uniforms: { ...base, uPond: { value: pond } },
     vertexShader: `${LOD_VERT}${SEA_GLSL} uniform float uPond; varying vec3 vP; varying vec3 vSl; varying vec4 vS;
@@ -63,7 +64,7 @@ export async function createOcean(ctx) {
         float mo; vec4 lp=lodPos(position.xz,mo); vec2 x=mix(lp.xy,lp.zw,mo); float cell=aNode.z/LODN*(1.+mo); vec2 sa=shoreSA(x); float g=smoothstep(3.,48.,sa.x); vec3 d=seaSwell(x,uSea.x*g,cell,nf); float ph=seaPhase(sa,uSeaT),b=0.,db=0.;
         if(sa.x<52.){ b=seaBreaker(sa,ph); vec2 s2=sa+vec2(.45,0.),s3=sa-vec2(.45,0.); db=(seaBreaker(s2,seaPhase(s2,uSeaT))-seaBreaker(s3,seaPhase(s3,uSeaT)))/.9; } vec2 rd=x/max(length(x),1.); nf.xy-=rd*db; p=vec3(x.x+d.x,d.y+b,x.y+d.z); vS=vec4(sa.x,ph,seaEnv(sa,ph),d.y); }
         vP=p; vSl=nf; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
-    fragmentShader: `precision highp float;\n#include <common>\n${WATER_COMMON}${NOISE}${SEA_GLSL}
+    fragmentShader: `precision highp float;\n#include <common>\n${WATER_COMMON}${DEEP}${NOISE}${SEA_GLSL}
       uniform sampler2D envMap,tRip; uniform vec4 uRip; uniform float uPond,uEnvI,uUnderC; varying vec3 vP; varying vec3 vSl; varying vec4 vS;
       #include <cube_uv_reflection_fragment>
       vec3 skyRef(vec3 d,float rough){
@@ -91,8 +92,8 @@ export async function createOcean(ctx) {
         vec3 N=normalize(vec3(sl.x,max(.3,1.-vSl.z),sl.y)); float rough=clamp(.05+.0016*dist*ch+.05*uSea.w,.05,.32);
         vec3 lightF=uSunColor*max(uSunDir.y,0.)*uSunVis*.95+uSky*.9;
         if(under){ // seen from below: Snell's window, then mirror of the deep
-          vec3 n=-N; vec3 T=refract(-V,n,1.33); float c=max(dot(V,n),0.); vec3 deep=inscatter(SIG,40.)*1.35+vec3(.05,.12,.10)*lightF*exp(-SIG*4.)*.5; vec3 col; float F=1.; vec2 of=(uView*vec4(n-vec3(0.,-1.,0.),0.)).xy*.13; vec3 seen=texture2D(tScene,clamp(uv+of,.002,.998)).rgb; if(dot(T,T)>.01){ F=.03+.97*pow(1.-clamp((c-.66)/.34,0.,1.),4.); }
-          float sunv=pow(max(dot(normalize(mix(-V,T,.5)),uSunDir),0.),60.)*uSunVis; col=mix(seen,deep+caustic(vP,1.)*.05*lightF,F)+uSunColor*sunv*1.2; vec3 Tr=exp(-SIG*dist); gl_FragColor=vec4(col*Tr+inscatter(SIG,dist)*1.5,1.); return; }
+          vec3 n=-N; vec3 T=refract(-V,n,1.33); float c=max(dot(V,n),0.); vec3 deep=deepCol(reflect(-V,n))*1.15+vec3(.03,.10,.10)*lightF*.35; vec3 col; float F=1.; vec2 of=(uView*vec4(n-vec3(0.,-1.,0.),0.)).xy*.13; vec3 seen=texture2D(tScene,clamp(uv+of,.002,.998)).rgb; if(dot(T,T)>.01){ F=.03+.97*pow(1.-clamp((c-.66)/.34,0.,1.),4.); }
+          float sunv=pow(max(dot(normalize(mix(-V,T,.5)),uSunDir),0.),60.)*uSunVis; col=mix(seen,deep*(.8+.5*texture2D(tFoam,x*.11+N.xz*.3).g),F)+uSunColor*sunv*1.2; gl_FragColor=vec4(deepFog(col,-V,dist),1.); return; }
         float NV=max(dot(N,V),.0); 
         // --- refraction, rejecting samples that lie in front of the surface
         vec2 of=(uView*vec4(N-vec3(0.,1.,0.),0.)).xy*min(thick*.35,1.)*.11/(1.+dist*.03); vec2 u2=clamp(uv+of,.001,.999); float z2=texture2D(tDepth,u2).x; vec3 s2=worldAt(u2,z2); if(s2.y>vP.y+.02||z2<gl_FragCoord.z) u2=uv; else { sp=s2; if(z2>.99999){ thick=600.; dv=60.; } else { thick=distance(sp,vP); dv=max(vP.y-sp.y,0.); } }
@@ -119,20 +120,13 @@ export async function createOcean(ctx) {
   const mat = mk(0), mesh = new THREE.Mesh(lod.geometry, mat); mesh.frustumCulled = false; mesh.layers.set(ctx.LAYER.WATER); mesh.name = 'ocean'; mesh.renderOrder = 0; scene.add(mesh);
   const pmat = mk(1), pg = new THREE.CircleGeometry(POND_R, 40).rotateX(-Math.PI / 2), pond = new THREE.Mesh(pg, pmat); pond.position.set(POND.x, POND.level, POND.z); pond.layers.set(ctx.LAYER.WATER); pond.name = 'pond'; scene.add(pond);
 
-  // --- underwater veil: absorbs the scene for every pixel whose near-plane point is below the surface (split-lens waterline)
-  const veil = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...base, uSurf: { value: new THREE.Vector4() }, uPondV: { value: 0 } }, vertexShader: QUAD, fragmentShader: `precision highp float; varying vec2 vUv; ${WATER_COMMON} uniform vec4 uSurf; uniform float uPondV;
-    void main(){ vec3 np=worldAt(vUv,0.); if(np.y>uSurf.x+dot(np.xz-cameraPosition.xz,uSurf.yz)) discard; float z=texture2D(tDepth,vUv).x; vec3 p=worldAt(vUv,z),d=normalize(p-cameraPosition); float l=z>.99999?200.:distance(p,cameraPosition); vec3 sig=mix(SIG,vec3(.55,.30,.42),uPondV); vec3 c=texture2D(tScene,vUv).rgb; float dep=max(uSurf.x-p.y,0.); if(z<.99999) c*=(1.+caustic(p,dep)*1.3)*exp(-sig*dep*.5);
-      c=c*exp(-sig*l)+inscatter(sig,l)*mix(vec3(1.5),vec3(.8,.9,.4),uPondV); float s=0.; for(int i=1;i<=5;i++){ float t=min(l,float(i)*2.2); vec3 q=cameraPosition+d*t; float h=uSurf.x-q.y; vec2 w=q.xz+uSunDir.xz/max(uSunDir.y,.3)*h; s+=texture2D(tFoam,w*.05+vec2(.01,.006)*uTime).g*exp(-t*.12)*step(0.,h); } c+=uSunColor*uSunVis*vec3(.25,.75,.8)*s*.05*(.3+pow(max(dot(d,uSunDir),0.),2.)); gl_FragColor=vec4(c,1.); }` })); veil.frustumCulled = false; veil.layers.set(ctx.LAYER.WATER); veil.renderOrder = -5; veil.visible = false; scene.add(veil);
-
   const inPond = (x, z) => Math.hypot(x - POND.x, z - POND.z) < POND_R - 0.4;
   ctx.water = { /** Live water surface height (waves included), -Infinity over dry inland. */ heightAt(x, z) { if (inPond(x, z)) return POND.level + 0.008 * Math.sin(x * 1.7 + G.uTime.value * 1.3); return x * x + z * z > 3600 ? seaHeight(ctx, x, z) : -Infinity; }, splash: addDrop };
   ctx.events.on('quality', () => { lod.r0 = ctx.quality.ocean / 144 * 22; for (const m of [mat, pmat]) { m.defines.SSR = ctx.quality.ssr | 0; m.needsUpdate = true; } });
-  return { mesh, pond, lod, ripple: () => ({ rt: ra, u: rip.u, calm }), timing: { total: performance.now() - t0 }, waveHeight: (x, z) => ctx.water.heightAt(x, z),
+  return { mesh, pond, lod, uniforms: base, common: WATER_COMMON, /* both for underwater.js */ ripple: () => ({ rt: ra, u: rip.u, calm }), timing: { total: performance.now() - t0 }, waveHeight: (x, z) => ctx.water.heightAt(x, z),
     update(dt) {
       seaUpdate(ctx, dt); const c = ctx.camera.position; lod.update(ctx.camera, Math.max(0, Math.abs(c.y))); stepRipples(dt);
       own.uSunVis.value = G.uSunColor.value === env.sunColor ? env.sunVisible * Math.min(1.2, env.sunIntensity / 3.4) : Math.max(0.25, env.sunVisible); /* the weather module already folds intensity into uSunColor */ own.envMap.value = scene.environment; own.uEnvI.value = scene.environmentIntensity ?? 1; if (mat.envMap !== scene.environment) { mat.envMap = pmat.envMap = scene.environment; mat.needsUpdate = pmat.needsUpdate = true; }
       const f = G.uFogColor.value, k = 0.75 + 0.1 * (1 - env.cloud); own.uSky.value.setRGB(f.r * k, f.g * k, f.b * k);
-      const w = ctx.water.heightAt(c.x, c.z), near = c.y - w < 0.35 && w > -1e3 && ctx.layout.height(c.x, c.z) < w; veil.visible = near; if (near) { const e = 0.3, S = veil.material.uniforms.uSurf.value; S.set(w, (ctx.water.heightAt(c.x + e, c.z) - w) / e, (ctx.water.heightAt(c.x, c.z + e) - w) / e, 0); veil.material.uniforms.uPondV.value = inPond(c.x, c.z) ? 1 : 0; }
-      ctx.underwater = near && c.y < w; own.uUnderC.value = near ? 1 : 0; ctx.pipeline.grade.underwater = ctx.underwater ? 0.35 : 0;
     } };
 }

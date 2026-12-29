@@ -165,10 +165,10 @@ class BarkBuf {
   build() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2)); g.setAttribute('aSway', new THREE.Float32BufferAttribute(this.s, 4)); g.setAttribute('aBark', new THREE.Float32BufferAttribute(this.b, 4)); g.setIndex(this.i); g.computeBoundingSphere(); g.boundingSphere.radius *= 1.08; return g; }
 }
 const Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
-const orient = (up, yaw) => { Q.setFromUnitVectors(UP, up); Q2.setFromAxisAngle(UP, yaw); return Q.clone().multiply(Q2); };
+export const orient = (up, yaw) => { Q.setFromUnitVectors(UP, up); Q2.setFromAxisAngle(UP, yaw); return Q.clone().multiply(Q2); };
 
 /** Skeleton builder: records limbs (as curves) and leaf clusters; meshes both bark LODs at the end. */
-class Skeleton {
+export class Skeleton {
   constructor(seed, spec) { this.r = rng(seed); Object.assign(this, { limbs: [], clusters: [], groups: [], species: 0, spray: 1, noLeaf: [], layer: 0, amp: 1 }, spec); }
   /** Grow a curve. el = elevation (rad), lift = how much it turns up along its length, keep = metres that stay straight. */
   limb(p0, az, el, len, r0, r1, order, parent, { lift = 0.3, keep = 0, wob = 0.12, step = 0.55, leaf = true, rPow = 1 } = {}) {
@@ -192,10 +192,10 @@ class Skeleton {
   mesh(trunk) { const out = []; for (const lod of [0, 1]) { const b = new BarkBuf(); trunk?.(b, lod); for (const L of this.limbs) { if (lod && L.order > 1 && L.r0 < 0.07) continue; const big = L.r0 > 0.16, sides = lod ? (big ? 6 : 3) : L.r0 > 0.4 ? 14 : big ? 10 : L.r0 > 0.06 ? 6 : L.r0 > 0.035 ? 4 : 3; let pts = L.pts; if (lod && pts.length > 5) pts = pts.filter((_, i) => i % 2 === 0 || i === L.pts.length - 1); const n = pts.length - 1, m = L.pts.length - 1; const tt = (i) => L.pts.indexOf(pts[i]) / m;
         b.tube(pts, (t, i) => L.rad(i === undefined ? 0 : tt(i)), sides, { sway: (t, i) => L.swayAt(tt(i)), layer: this.layer, uRep: Math.max(1, Math.round(L.r0 * 6)), vScale: 0.9, moss: (t, ny) => (L.r0 > 0.12 ? clamp(ny * 1.1 - 0.15) * (1 - t * 0.8) * (this.moss ?? 0.8) : 0), ao: (t) => lerp(0.72, 1, clamp(t * 3)), cap: false }); } out.push(b.build()); } return out; }
 }
-const lobes = (n, sharp, r) => { const a = Array.from({ length: n }, (_, i) => (i / n) * 6.283 + r.range(-0.18, 0.18)), k = a.map(() => r.range(0.75, 1.2)); return { a, k, f: (th) => { let s = 0; for (let i = 0; i < n; i++) s += k[i] * Math.pow(Math.max(0, Math.cos((th - a[i]) * 0.5)), sharp * 4); return s; } }; };
+export const lobes = (n, sharp, r) => { const a = Array.from({ length: n }, (_, i) => (i / n) * 6.283 + r.range(-0.18, 0.18)), k = a.map(() => r.range(0.75, 1.2)); return { a, k, f: (th) => { let s = 0; for (let i = 0; i < n; i++) s += k[i] * Math.pow(Math.max(0, Math.cos((th - a[i]) * 0.5)), sharp * 4); return s; } }; };
 
 /** Trunk helper: axis(y) and radius(y) in local metres -> rings denser near the ground. shape(theta, y) adds roots. */
-function trunkTube(S, axis, radius, H, sidesHi, sidesLo, ringsHi, ringsLo, shapeFn, extra) { return (b, lod) => { const n = lod ? ringsLo : ringsHi, pts = [], ys = []; for (let i = 0; i <= n; i++) { const t = i / n, y = lerp(-0.7, H, Math.pow(t, lod ? 1.15 : 1.35)); ys.push(y); pts.push(axis(y, v3())); } b.tube(pts, (t, i) => radius(i === undefined ? 1.5 : ys[i]), lod ? sidesLo : sidesHi, { sway: () => [0, 0, 0, 0], layer: S.layer, cap: true, shape: shapeFn ? (a, p, i) => shapeFn(a, ys[i]) : null, uRep: S.uRep, vScale: S.vScale ?? 0.55, moss: (t, ny, p) => (S.moss ?? 0.8) * (0.75 * smoothstep(2.6, 0, p.y) + 0.25), ao: (t, p) => lerp(0.42, 1, smoothstep(-0.2, 1.3, p.y)) }); extra?.(b, lod); }; }
+export function trunkTube(S, axis, radius, H, sidesHi, sidesLo, ringsHi, ringsLo, shapeFn, extra) { return (b, lod) => { const n = lod ? ringsLo : ringsHi, pts = [], ys = []; for (let i = 0; i <= n; i++) { const t = i / n, y = lerp(-0.7, H, Math.pow(t, lod ? 1.15 : 1.35)); ys.push(y); pts.push(axis(y, v3())); } b.tube(pts, (t, i) => radius(i === undefined ? 1.5 : ys[i]), lod ? sidesLo : sidesHi, { sway: () => [0, 0, 0, 0], layer: S.layer, cap: true, shape: shapeFn ? (a, p, i) => shapeFn(a, ys[i]) : null, uRep: S.uRep, vScale: S.vScale ?? 0.55, moss: (t, ny, p) => (S.moss ?? 0.8) * (0.75 * smoothstep(2.6, 0, p.y) + 0.25), ao: (t, p) => lerp(0.42, 1, smoothstep(-0.2, 1.3, p.y)) }); extra?.(b, lod); }; }
 
 /** Climbable jungle tree. Local space, base at the origin. Returns {axis, radius, limbs for perches, ...}. */
 export function broadTree(t, seed) {

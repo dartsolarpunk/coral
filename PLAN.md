@@ -25,10 +25,15 @@ A one-map browser game. The player is Justin's blue panther (assets/panther-grap
 | E Sky + weather | src/world/sky.js, weather.js, particles.js | `createWeather(ctx)` -> `{update, set(name), names}` |
 | F Player + HUD | src/game/controller.js, camera.js, hud.js, props.js | `createController(ctx, animator)`, `createCamera`, `createHud`, `createProps` |
 | G Wildlife, glass, sound | src/life/wildlife.js, src/life/shards.js, src/life/audio.js | `createWildlife`, `createShards`, `createAudio` |
+| W Wild animals | src/wild/*, tools/bake-wild.py, assets/wild-*.bin | `createWild(ctx)` -> `{update, animals, troops, hurtCoral}` |
 | Lead | src/main.js, index.html, core/*, layout.js, build | |
 
 ## Climbing contract (D builds it, B animates it, F drives it)
 Each entry of layout.CLIMB_TREES becomes one static collider: `physics.addStatic({type:'capsule', a, b, r, r2}, {climbable:true, tag:'tree', ref:treeRef})` where treeRef = `{id, kind, x, z, h, r, curve(h01, out:Vector3) world point on the bent, swaying trunk axis, radiusAt(h01), topH (0..1, where climbing stops), perches:[{pos:Vector3, r}] standable spots in the crown (each also a static walkable collider), push(dirX, dirZ, strength) }`. Curved palms may use 2-4 capsules sharing one ref. Boulders: `type:'ellipsoid', tag:'rock', climbable:true, ref:layout boulder`.
+
+## Fine contact (src/core/touch.js): anything solid you DRAW
+Colliders stay rough bodies. Tail, paws and belly touch the drawn triangles, tessellated finer than drawn where they are in reach (Justin's Tessera projection idea). For that a module registers what it draws, once:
+`ctx.touch.addMesh(mesh, 'rock')` (follows geometry/LOD, visible, matrixWorld; moving meshes are not supported yet) or `ctx.touch.addBatch(batchedMesh, count, (i, p) => bent p)` (bend = the JS twin of the vertex shader bend, default tag 'tree'). Needs position + outward vertex normals; one-piece trees are fine. Keep these calls when you replace a mesh: without them she falls back to the capsules. Instanced solids with only a rough collider get `rough: true` on their static. Cost: about 0.1 ms a frame in node, nothing on the GPU; indexing runs in slices while she is within a few metres.
 
 ## Animator state (F fills it every frame, B reads it)
 `{mode:'ground'|'air'|'climb'|'swim', speed (m/s forward), turn (rad/s), slopePitch, slopeRoll (rad), vy, crouch 0..1, landing 0..1 (decays after touchdown), climbV (m/s up trunk), climbSide, trunkR, lookYaw, lookPitch (where the camera/interest points, relative to body), waterDepth, idleTime, pos, yaw}`. Speeds: walk 1.4, trot 3, run/gallop 7.5, sprint 10. The group's origin is on the ground between the four feet; for climb the group is oriented so its +Z points up the trunk and its belly (-Y) faces the bark, origin on the bark surface.
@@ -50,3 +55,11 @@ Four helpers work at once, each in its own git worktree and branch. Fixed decisi
 - **Free climbing** lives in src/game/rockclimb.js (feel numbers in `GRIP`); the controller only switches modes. Rock = terrain + every static tagged `rock`. Under 46 degrees she walks, up to about 62 she scrambles low and fast, steeper is a strong slow climb. She sizes a wall up first (`scout`, head look), backs down over a lip when strolling (`edge`), and picks her way round roofs by herself (`goRound`).
 - Animator state for it: `rock` (bool), `steep` 0..1, `grip` 1 -> 0 after taking hold, `surf` (probe for the paws). Poses and paws: src/panther/anim-climb.js.
 - To make something climbable the same way: give its static `tag:'rock', climbable:true, ref:{id}`. SWIM_LIMIT is 250, past the farthest stack.
+
+## Story: the plane, the crew and the last flight (src/story/)
+- `ctx.story.addJourney({id, name, done: () => boolean})`, or `ctx.events.emit('journey', {...})` once `storyReady` has fired. Every journey must have been done once before "Leave the island" appears; whoever has already left keeps it. The list is shown in settings, undiscovered ones without their name. Built in: shards, plane, bird, rat, loft, treasures, reef, fuel, flight.
+- `ctx.friends = [bird, rat]`: `{pos, r, friend: true, state}`. They are crew: animals that hunt must leave them alone, and they are never added to `ctx.fight` or `ctx.carry`.
+- Aboard the plane or in the closing scene (`P.mode === 'ride'`) main.js skips controller, catapult, fight and carry; story.js poses Coral and moves the camera. Events: `takeoff`, `landing {sink, water}`, `planeCrash`, `dry`, `friend {id}`, `journeyDone {id}`, `film {on}`.
+- Saved under `coral-story` only. Shards and settings keep their own keys and are never written from here.
+- `ctx.mapMarks.push({x, z, yaw, on, color})` draws a small plane on the map.
+- **Chapter two starts in isle.js.** The closing scene and the island it shows are loaded by `import('./ending.js')` when the last flight starts and are taken down afterwards. `height(x, z)`, `shorePoint(angle, metres)`, `BEACH` and `JETTY` are what a playable second island should keep. The ocean grid follows the camera (`follow` in lod.js), so there is sea wherever she flies.
