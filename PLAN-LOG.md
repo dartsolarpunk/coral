@@ -74,6 +74,10 @@
 - `plan(L)` lists them: tree id, point the vine hangs from, length. Three join the nest, the porch and the Elder Tree (by way of tree `broad25`), two hang in Whisper Grove, one in Fern Hollow, one at Mirror Pond. A limb grows from the trunk to that point by itself.
 - In the air with an empty mouth, passing within 1.3 m is a catch; a leap that nearly fits bends toward it. Then she is a weight on a rope (`SWING` holds every number): stick pumps, Jump lets go, a floor under her paws lets go too. Event `vine {pos, grab}`, `ctx.vines.riding`, `ctx.carry.held` blocks a catch.
 - Uses `controller.mount / dismount`. `ride.wide` makes the camera stand back.
+## Treasures for the loft (src/life/treasures.js, layout.TREASURES)
+- Eight things the castaways lost: compass, glass float, ship's bell, wooden bird, tin cup, spyglass, shell, toy boat. Each is a `ctx.carry` item with tag `treasure`. Set down anywhere on the fort's decks, it glides to its own `ctx.fort.slots[i]`; all eight home = `ctx.fort.lit`, the lantern by the door burns.
+- Saved in localStorage `coral-den`: `home` (ids on the shelf), `at` (left somewhere else), `guests` (stones, coconuts and other loose things put down in the fort: kind, place, turn). Dropped in deep water, a treasure returns to where it was found. `item.keep = false` opts a carry item out of staying.
+- Event `treasure {id, name, pos, home, total}`; `ctx.treasures.reset()` empties the den. grass.js keeps a small clearing around each.
 ## Under water (src/world/underwater.js, deepglsl.js, reef.js, corals.js, src/life/reeflife.js, src/panther/anim-dive.js)
 - controller.js: `input.dive` (held). P.mode stays 'swim' under water; `P.under`, `P.floor` (walking the seabed), `state.depth`, `controller.canDive`. She swims where `ctx.cam.steer` points, Dive sinks, Jump rises. Events `dive`, `surface`, `seafloor {pos,strength}`. Speeds in FEEL (dive, diveFast, rise, sink, floorWalk).
 - `ctx.underwater` = the camera is below the surface, `ctx.depth` = how deep. deepglsl.js holds the one formula for water color and fog; underwater.js draws veil, caustics, shafts, specks, bubbles (`ctx.deep.bubble`, `ctx.deep.silt`).

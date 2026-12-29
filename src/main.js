@@ -29,6 +29,7 @@ import { createCarry } from './game/carry.js';
 import { createCatapult } from './game/catapult.js';
 import { createFight } from './game/fight.js';
 import { createVines } from './game/vines.js';
+import { createTreasures } from './life/treasures.js';
 
 const q = new URLSearchParams(location.search), manual = q.has('manual');   // manual: tests step the game by hand
 const breathe = () => new Promise((r) => setTimeout(r));                      // let the loading screen paint
@@ -70,6 +71,7 @@ async function boot() {
   const pose = createPose(ctx, { bones: model.bones, group: model.group }), carry = await createCarry(ctx), fight = await createFight(ctx), catapult = await createCatapult(ctx), stones = await createStones(ctx), critters = await part('critters', 'Waking the rabbits', () => createCritters(ctx)); createFoley(ctx);
   const wild = await part('wild', 'Calling the wild ones', () => createWild(ctx));
   const vines = await part('vines', 'Hanging the vines', () => createVines(ctx, { trees: plants.trees }));
+  const treasures = await part('treasures', 'Hiding old treasures', () => createTreasures(ctx));
   const audio = await part('audio', 'Tuning the surf', () => createAudio(ctx));
   Object.assign(ctx, { deep, controller, cam: camera, props, fort, hud, animator, model, fur, audio });
 
@@ -83,7 +85,7 @@ async function boot() {
     if (P.mode === 'swim') { wetFor += dt; dryAt = -1; } else if (wetFor > 1) { wetFor = 0; dryAt = 0.5; }
     if (dryAt > 0 && (dryAt -= dt) <= 0 && P.speed < 4) animator.shake();
     animator.update(dt, controller.state); pose.update(dt); fight.update(dt, input); carry.update(dt, input); catapult.update(dt, input); stones.update(dt); critters.update(dt); P.mouthPos = animator.info.mouthPos;
-    props.update(dt); fort.update(dt); vines.update(dt); camera.update(dt, input);
+    props.update(dt); fort.update(dt); vines.update(dt); treasures.update(dt); camera.update(dt, input);
     model.setLOD(camera.dist > 9 ? 1 : 0); model.update(dt); fur?.update(dt);
     weather.update(dt); terrain.update(dt); rocks.update(dt); ocean.update(dt); deep.update(dt); reef.update(dt); shards.update(dt); life.update(dt); wild.update(dt); audio.update(dt);
     ctx.physics.update(dt);
