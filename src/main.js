@@ -1,0 +1,88 @@
+// Panther Island: boot and main loop. Every part lives in its own module; this file only wires them together.
+import * as THREE from 'three';
+import { createCtx, tick } from './core/ctx.js';
+import { createHud } from './game/hud.js';
+import { createWeather } from './world/weather.js';
+import { createTerrain } from './world/terrain.js';
+import { createRocks } from './world/rocks.js';
+import { createOcean } from './world/ocean.js';
+import { createPlants } from './world/plants.js';
+import { createShards } from './life/shards.js';
+import { createWildlife } from './life/wildlife.js';
+import { createAudio } from './life/audio.js';
+import { createPantherModel } from './panther/model.js';
+import { createAnimator } from './panther/animator.js';
+import { createController } from './game/controller.js';
+import { createCamera } from './game/camera.js';
+import { createProps } from './game/props.js';
+
+const q = new URLSearchParams(location.search), manual = q.has('manual');   // manual: tests step the game by hand
+const breathe = () => new Promise((r) => setTimeout(r));                      // let the loading screen paint
+
+function pickTier() {
+  if (q.get('tier')) return q.get('tier');
+  const mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4, touch = matchMedia('(pointer: coarse)').matches;
+  if (mem <= 3 || cores <= 4 && touch) return 'low';
+  return 'medium';                                                            // the HUD steps this up or down after watching the frame rate
+}
+
+async function boot() {
+  const ctx = createCtx(document.getElementById('view'), pickTier());
+  ctx.asset = async (n) => { const r = await fetch(new URL('../assets/' + n, import.meta.url)); if (!r.ok) throw new Error(n + ' did not load'); return r.arrayBuffer(); };
+  window.ctx = ctx;
+  const counts = (window.counts = {}); for (const k of ['jump', 'land', 'climbStart', 'climbEnd', 'splash', 'treeShake', 'impact', 'gate', 'perch', 'skid', 'roar']) ctx.events.on(k, () => (counts[k] = (counts[k] || 0) + 1));
+  const hud = await createHud(ctx), times = (window.bootTimes = {}); let done = 0; const total = 13;
+  const part = async (key, words, make) => { hud.progress(done / total, words); await breathe(); const t = performance.now(), m = await make(); times[key] = Math.round(performance.now() - t); done++; return m; };
+
+  const weather = (ctx.weather = await part('weather', 'Painting the sky', () => createWeather(ctx)));
+  const terrain = await part('terrain', 'Raising the island', () => createTerrain(ctx));
+  const rocks = await part('rocks', 'Placing boulders', () => createRocks(ctx));
+  const ocean = await part('ocean', 'Filling the ocean', () => createOcean(ctx));
+  const plants = await part('plants', 'Growing the forest', () => createPlants(ctx));
+  const shards = await part('shards', 'Cutting the glass', () => createShards(ctx));
+  const life = await part('wildlife', 'Waking the birds', () => createWildlife(ctx));
+  const model = await part('panther', 'Waking the panther', () => createPantherModel(ctx));
+  ctx.scene.add(model.group); ctx.player.group = model.group;
+  const animator = await part('motion', 'Stretching', () => createAnimator(ctx, { bones: model.bones, group: model.group }));
+  const props = await part('props', 'Stacking crates', () => createProps(ctx));
+  const controller = await part('controller', 'Finding footing', () => createController(ctx, animator));
+  const camera = await part('camera', 'Framing the view', () => createCamera(ctx, controller));
+  const audio = await part('audio', 'Tuning the surf', () => createAudio(ctx));
+  Object.assign(ctx, { controller, cam: camera, props, hud, animator, model });
+
+  // the panther shakes the water off shortly after it comes ashore
+  let wetFor = 0, dryAt = -1;
+  const update = (dt) => {
+    tick(ctx, dt); const input = window.botInput || hud.input, P = ctx.player;
+    plants.update(dt); hud.update(dt); controller.update(dt, input);
+    if (P.mode === 'swim') { wetFor += dt; dryAt = -1; } else if (wetFor > 1) { wetFor = 0; dryAt = 0.5; }
+    if (dryAt > 0 && (dryAt -= dt) <= 0 && P.speed < 4) animator.shake();
+    animator.update(dt, controller.state); P.mouthPos = animator.info.mouthPos;
+    props.update(dt); camera.update(dt, input);
+    model.setLOD(camera.dist > 9 ? 1 : 0); model.update(dt);
+    weather.update(dt); terrain.update(dt); rocks.update(dt); ocean.update(dt); shards.update(dt); life.update(dt); audio.update(dt);
+    ctx.physics.update(dt);
+  };
+  ctx.step = (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); ctx.pipeline.render(dt); };
+
+  hud.progress(0.95, 'Warming up'); await breathe();
+  ctx.renderer.setRenderTarget(ctx.pipeline.rtA);                             // compile for the HDR target; the browser does it off the main thread where it can
+  await Promise.race([ctx.renderer.compileAsync(ctx.scene, ctx.camera).catch(() => {}), new Promise((r) => setTimeout(r, 25000))]);
+  hud.progress(0.98, 'Almost there'); await breathe();
+  ctx.step(1); await breathe(); ctx.step(1);                                  // compiles every shader behind the title
+  hud.ready({ controller, camera, weather, shards, animator, audio });
+  if (q.has('bot')) hud.start(true);
+  if (!manual) {
+    let last = performance.now();
+    const loop = (t) => { requestAnimationFrame(loop); const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000)); last = t; if (document.hidden) return; update(dt); ctx.pipeline.render(dt); };
+    requestAnimationFrame(loop);
+  }
+  window.__ready = true;
+}
+
+boot().catch((e) => {
+  console.error('BOOT', e.stack || e); window.__error = String(e.stack || e);
+  const gl = document.createElement('canvas').getContext('webgl2'); const box = document.getElementById('sorry'); box.hidden = false;
+  box.querySelector('p').textContent = gl ? 'Something stopped the island from loading. Reload the page to try again.' : 'This browser has no WebGL 2, which the game needs. Try the latest Chrome.';
+  box.querySelector('small').textContent = String(e.message || e).slice(0, 200);
+});

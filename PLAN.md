@@ -1,0 +1,38 @@
+# Panther Island: shared plan
+
+A one-map browser game. The player is Justin's blue panther (assets/panther-graphic.png). Target: Chrome on an **Android tablet** (Mali/Adreno GPU, touch), 30-60 fps. Look: a premium, cinematic third-person nature game. Warm tropical light, turquoise water, lush but readable; the panther is the electric-blue star.
+
+## Ground rules
+- three r180 (`import * as THREE from 'three'`), `three/addons/...` allowed, cannon-es for rigid bodies. WebGL2 only, GLSL ES 3 via built-in materials patched with `patch()` or ShaderMaterial. No other libraries, no network assets, no image files except assets/ bakes. Textures are generated in code at load (canvas/DataTexture) unless your brief says to bake.
+- Readable ES modules, compact, comments where useful. **Edit only the files you own.** If a shared file (src/core/*, layout.js, skeleton.js) has a bug, make the smallest fix and note it in PLAN-LOG.md. Never edit somebody else's module.
+- Every module: `export async function createX(ctx) { ...; return { update(dt) {}, ... } }`. Never import another module's code (only core/, world/layout.js, panther/skeleton.js). Talk through `ctx` (read src/core/ctx.js first: env, player, uniforms, physics, pipeline, events, layout, quality).
+- Zero per-frame allocations in hot loops. Instancing/merging: whole frame budget is ~350 draw calls and ~700k triangles on medium including the shadow pass. Load time budget on a tablet: about 1-2 s per module; yield (`await new Promise(r=>setTimeout(r))`) between heavy steps.
+- Respect `ctx.quality` (tiers low/medium/high in ctx.js) and react to the 'quality' event where cheap.
+- Render layers: opaque and alpha-tested = layer 0 (default). Water/glass that refracts = `obj.layers.set(ctx.LAYER.WATER)`, reads `ctx.pipeline.uniforms` (tScene, tDepth...). Blended particles/mist/glow = `ctx.LAYER.FX`. Everything renders into a **linear HDR** target: custom ShaderMaterials output linear HDR colour, no tonemapping or sRGB conversion, no `#include <tonemapping_fragment>`. Lights must `layers.enableAll()`. No scene.background, no scene.fog: call `ctx.weatherize(material)` on world standard materials; distance haze is added to all layer-0 pixels by the pipeline. Water/glass/FX shaders include `HAZE` from shaderlib and call `haze(color, worldPos, cameraPosition)`.
+- Custom shaders must be precise on mobile: `precision highp float`, no loops with dynamic bounds, avoid derivatives in vertex stage, watch float precision of uTime.
+- Units metres, +Y up, -Z north. Yaw 0 faces +Z; forward = (sin yaw, 0, cos yaw).
+
+## Events (ctx.events.emit / on)
+`footstep {pos, surface, strength}` · `land {pos, strength}` · `jump` · `splash {pos, strength}` · `roar` · `climbStart {s}` · `climbEnd` · `treeShake {tree, dir:Vector3, strength}` · `impact {pos, strength, tag}` · `shard {index, pos, total}` · `gate {open}` · `lightning {pos, dist}` · `quality` · `setWeather {name}` · `setHour {hour}`
+
+## Who owns what
+| Part | File(s) | Exports |
+|---|---|---|
+| A Panther body | src/panther/model.js, tools/bake-panther.*, assets/panther.* | `createPantherModel(ctx)` -> `{group, bones, meshes, setLOD(i), update(dt)}` |
+| B Panther motion | src/panther/animator.js | `createAnimator(ctx, {bones, group})` -> `{update(dt, state), roar(), ...}` |
+| C Island + ocean | src/world/terrain.js, rocks.js, ocean.js | `createTerrain`, `createRocks`, `createOcean` |
+| D Plants | src/world/plants.js (+ trees.js, grass.js) | `createPlants(ctx)` -> `{update, trees}` |
+| E Sky + weather | src/world/sky.js, weather.js, particles.js | `createWeather(ctx)` -> `{update, set(name), names}` |
+| F Player + HUD | src/game/controller.js, camera.js, hud.js, props.js | `createController(ctx, animator)`, `createCamera`, `createHud`, `createProps` |
+| G Wildlife, glass, sound | src/life/wildlife.js, src/life/shards.js, src/life/audio.js | `createWildlife`, `createShards`, `createAudio` |
+| Lead | src/main.js, index.html, core/*, layout.js, build | |
+
+## Climbing contract (D builds it, B animates it, F drives it)
+Each entry of layout.CLIMB_TREES becomes one static collider: `physics.addStatic({type:'capsule', a, b, r, r2}, {climbable:true, tag:'tree', ref:treeRef})` where treeRef = `{id, kind, x, z, h, r, curve(h01, out:Vector3) world point on the bent, swaying trunk axis, radiusAt(h01), topH (0..1, where climbing stops), perches:[{pos:Vector3, r}] standable spots in the crown (each also a static walkable collider), push(dirX, dirZ, strength) }`. Curved palms may use 2-4 capsules sharing one ref. Boulders: `type:'ellipsoid', tag:'rock', climbable:true, ref:layout boulder`.
+
+## Animator state (F fills it every frame, B reads it)
+`{mode:'ground'|'air'|'climb'|'swim', speed (m/s forward), turn (rad/s), slopePitch, slopeRoll (rad), vy, crouch 0..1, landing 0..1 (decays after touchdown), climbV (m/s up trunk), climbSide, trunkR, lookYaw, lookPitch (where the camera/interest points, relative to body), waterDepth, idleTime, pos, yaw}`. Speeds: walk 1.4, trot 3, run/gallop 7.5, sprint 10. The group's origin is on the ground between the four feet; for climb the group is oriented so its +Z points up the trunk and its belly (-Y) faces the bark, origin on the bark surface.
+
+## Testing (please do this a lot, and LOOK at the pictures with the Read tool)
+`node tools/shot.mjs yourbench.js name --size=960x540 --tier=medium --eval="ctx.step(60); ctx.camera.position.set(..); ctx.camera.lookAt(..)"` runs dev/yourbench.js (start from dev/graybox.js; `bench()` in src/core/devkit.js gives light, gray island, colliders) in headless Chrome with software GL and writes shots/name.png. Several --eval = several shots. Console errors are printed. Software GL is slow and 7 helpers share 4 cores: keep sizes modest, don't leave processes running. Kill only your own processes.
+Judge your own pictures like a harsh art director; iterate until it would hold up in a trailer. Finish by appending 5-10 lines to PLAN-LOG.md: what is built, the API, tunables, known gaps.

@@ -1,0 +1,4 @@
+node_modules/
+shots/
+docs/*.f32
+docs/*.u8

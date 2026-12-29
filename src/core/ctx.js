@@ -1,0 +1,38 @@
+// The one shared context object handed to every module. Build it with createCtx(); modules never import each other.
+import * as THREE from 'three';
+import * as layout from '../world/layout.js';
+import { Physics } from './physics.js';
+import { Pipeline, LAYER } from './pipeline.js';
+import { weatherize } from './shaderlib.js';
+import { emitter, rng } from './util.js';
+
+export const TIERS = {
+  low:    { tier: 'low',    maxPixelRatio: 1.0,  msaa: 0, shadow: 1024, shadowRange: 26, ssao: false, bloom: true, rays: false, leaf: 0.45, grass: 0.35, ocean: 96,  terrain: 0.6, far: 0.7, ssr: 0,  particles: 0.4, minScale: 0.55, adaptive: true, targetFps: 30 },
+  medium: { tier: 'medium', maxPixelRatio: 1.35, msaa: 0, shadow: 2048, shadowRange: 34, ssao: false, bloom: true, rays: true,  leaf: 0.75, grass: 0.7,  ocean: 144, terrain: 1.0, far: 1.0, ssr: 12, particles: 0.7, minScale: 0.55, adaptive: true, targetFps: 40 },
+  high:   { tier: 'high',   maxPixelRatio: 1.75, msaa: 4, shadow: 2048, shadowRange: 42, ssao: true,  bloom: true, rays: true,  leaf: 1.0,  grass: 1.0,  ocean: 200, terrain: 1.4, far: 1.3, ssr: 24, particles: 1.0, minScale: 0.6,  adaptive: true, targetFps: 50 },
+};
+
+export function createCtx(canvas, tier = 'medium') {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false });
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.setClearColor(0x000000, 1);
+  const scene = new THREE.Scene(); const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 1200); camera.position.set(14, 4, 94);
+  const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  const ctx = {
+    THREE, renderer, scene, camera, quality: { ...TIERS[tier] }, LAYER, layout, rng, events: emitter(), time: { t: 0, dt: 0, frame: 0 },
+    /** Weather state, written by world/weather.js each frame, read by everyone. */
+    env: { wind: v3(2, 0, 1), gust: 0.2, temperature: 26, rain: 0, snow: 0, cloud: 0.25, fog: 0.1, storm: 0, wet: 0, snowCover: 0, hour: 9.5, sunDir: v3(0.5, 0.62, 0.35).normalize(), sunColor: new THREE.Color(1, 0.93, 0.8), sunIntensity: 3.4, sunVisible: 1, night: 0, name: 'Clear',
+      /** Wind (x,z m/s) at a point, same formula as WIND in shaderlib. */
+      windAt(x, z, out) { const U = ctx.uniforms, wx = U.uWind.value.x, wz = U.uWind.value.y, l = Math.hypot(wx, wz) + 1e-4, ph = ((x * wx + z * wz) / l) * 0.09 - U.uTime.value * 0.65, g = 0.55 + 0.27 * Math.sin(ph * 6.2831) + 0.24 * Math.sin(ph * 2.7 + x * 0.05 + 1.7) + U.uGust.value * Math.max(0, Math.sin(ph * 1.9 + 0.6)); out.x = wx * g; out.z = wz * g; return out; } },
+    /** Live player state, written by game/controller.js, read by grass, camera, wildlife, audio, animation. */
+    player: { pos: v3(layout.SPAWN.x, 0, layout.SPAWN.z), vel: v3(0, 0, 0), yaw: layout.SPAWN.yaw, mode: 'ground', speed: 0, group: null },
+  };
+  /** Shared uniform objects. Pass the object itself (uTime: ctx.uniforms.uTime), never copy .value. */
+  ctx.uniforms = { uTime: { value: 0 }, uWind: { value: new THREE.Vector2(2, 1) }, uGust: { value: 0.2 }, uWet: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uTemp: { value: 26 }, uCloudShadow: { value: 0.3 }, uCloudOfs: { value: new THREE.Vector2() }, uNight: { value: 0 }, uSunDir: { value: ctx.env.sunDir }, uSunColor: { value: ctx.env.sunColor }, uPlayer: { value: ctx.player.pos }, uFogColor: { value: new THREE.Color(0.62, 0.75, 0.88) }, uFogDensity: { value: 0.0035 } };
+  ctx.weatherize = (mat, o) => weatherize(mat, ctx.uniforms, o);
+  ctx.physics = new Physics(ctx); ctx.pipeline = new Pipeline(ctx);
+  ctx.setQuality = (name) => { Object.assign(ctx.quality, TIERS[name]); ctx.pipeline.scale = 1; ctx.pipeline.resize(); ctx.events.emit('quality', ctx.quality); };
+  addEventListener('resize', () => ctx.pipeline.resize());
+  return ctx;
+}
+/** Advance shared time/uniforms. Call once per frame before module updates. */
+export function tick(ctx, dt) { const t = ctx.time; t.dt = dt; t.t += dt; t.frame++; const U = ctx.uniforms, e = ctx.env; U.uTime.value = t.t; U.uWind.value.set(e.wind.x, e.wind.z); U.uGust.value = e.gust; U.uWet.value = e.wet; U.uSnow.value = e.snowCover; U.uRain.value = e.rain; U.uTemp.value = e.temperature; U.uNight.value = e.night; }

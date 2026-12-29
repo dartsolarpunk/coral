@@ -1,0 +1,3 @@
+// Weather and particle bench: like dev/sky.js, plus ctx.run(seconds) to let effects develop before the shot.
+import '/dev/sky.js'; const ctx = window.ctx; ctx.run = (s, dt = 1 / 20) => { const r = ctx.pipeline.render; ctx.pipeline.render = () => {}; ctx.step(Math.round(s / dt), dt); ctx.pipeline.render = r; };
+ctx.at = (d = 3, side = 0, up = 0) => { const f = ctx.camera.getWorldDirection(new ctx.THREE.Vector3()); f.y = 0; f.normalize(); const p = ctx.camera.position.clone().addScaledVector(f, d); p.x += -f.z * side; p.z += f.x * side; p.y = Math.max(ctx.layout.height(p.x, p.z), 0) + up; return p; };

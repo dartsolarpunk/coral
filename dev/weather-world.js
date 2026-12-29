@@ -1,0 +1,7 @@
+// Weather over the real terrain, rocks and ocean (whatever exists), for look checks. ?plants=1 adds plants.
+import { bench } from '/src/core/devkit.js'; import { createWeather } from '/src/world/weather.js'; const q = new URLSearchParams(location.search);
+const ctx = await bench({ light: false, gray: false }); ctx.weather = await createWeather(ctx); ctx.weather.auto = ctx.weather.clock = false; ctx.addUpdate((d) => ctx.weather.update(d)); ctx.step(1);
+for (const [f, k] of [['terrain', 'createTerrain'], ['rocks', 'createRocks'], ['ocean', 'createOcean'], ...(q.has('plants') ? [['plants', 'createPlants']] : [])]) { try { const m = await (await import(`/src/world/${f}.js`))[k](ctx); if (m?.update) ctx.addUpdate((d) => m.update(d)); } catch (e) { console.log('SKIP', f, e.message); } }
+ctx.view = (x, z, yaw, pitch = 0.05, up = 2) => { const h = Math.max(ctx.layout.height(x, z), 0); ctx.player.pos.set(x, h, z); const f = new ctx.THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)); ctx.camera.position.set(x, h + up, z).addScaledVector(f, -4); ctx.camera.lookAt(ctx.camera.position.clone().add(f)); };
+ctx.run = (s, dt = 1 / 20) => { const r = ctx.pipeline.render; ctx.pipeline.render = () => {}; ctx.step(Math.round(s / dt), dt); ctx.pipeline.render = r; };
+const st = ctx.step, px = new Uint8Array(4); ctx.step = (n, dt) => { st(n, dt); const g = ctx.renderer.getContext(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); };
