@@ -145,7 +145,7 @@ export function createAnimator(ctx, { bones, group }) {
     o[UP] = mix(0.5, mix(mix(0.02, 0.36, wT), 0.2, wG), a) - 0.4 * cr; o[HP] = mix(0.06, mix(mix(0.1, 0.08, wT), 0.06, wG), a) ; o[HY] = cl(om * 0.16, -0.5, 0.5); o[HR] = cl(-om * 0.05, -0.2, 0.2);
     o[JAW] = 0; o[EARS] = 0.25 * G + 0.15 * cr; o[BROW] = 0.3 * cr; o[LIP] = 0; o[TONGUE] = 0;
     o[TLIFT] = Tr * 0.45 + G * 1; o[TSIDE] = cl(-om * 0.3, -0.8, 0.8) * a; o[TCURL] = 0;
-    if (iw.stretch > 0) blend(o, iw.stretch, POSES.stretch); if (iw.sit > 0) blend(o, iw.sit, POSES.sit); if (iw.lie > 0) blend(o, iw.lie, POSES.lie);
+    if (iw.stretch > 0) blend(o, iw.stretch, POSES.stretch); if (iw.sit > 0) blend(o, iw.sit, POSES.sit); if (iw.lie > 0) blend(o, iw.lie, POSES.lie); if (st.sleep > 0 && iw.lie > 0) { const k = st.sleep * iw.lie; o[UP] = mix(o[UP], -0.32, k); o[HP] = mix(o[HP], 0.3, k); o[EARS] = mix(o[EARS], 0.3, k); } /* asleep: chin down on her paws */
     pelYaw = -zh * mix(0.17, 0.05, G) * a; pelRoll = lh * 0.055 * (W + 0.35 * Tr); chYaw = -zf * mix(0.1, 0.03, G) * a; chRoll = lf * 0.03 * W;
   }
   let pelYaw = 0, pelRoll = 0, chYaw = 0, chRoll = 0;
