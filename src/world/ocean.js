@@ -58,6 +58,7 @@ export async function createOcean(ctx) {
   // --- surface material
   const own = { tNrmW: { value: tex.nrm.texture }, tFoam: { value: tex.foam.texture }, uSunVis: { value: 1 }, uSky: { value: new THREE.Color(0.5, 0.62, 0.8) }, envMap: { value: null }, uEnvI: { value: 1 }, uUnderC: { value: 0 }, uDeep: { value: new THREE.Vector4() }, uLod: lod.uLod };
   const base = { ...pipeline.uniforms, ...sea.uniforms, ...own, ...rip.u, uTime: G.uTime, uRain: G.uRain, uNight: G.uNight, uFogColor: G.uFogColor, uFogDensity: G.uFogDensity, uSunDir: G.uSunDir, uSunColor: G.uSunColor };
+  const m0 = { rtw: '' }, rtU = { uRTW: { value: 0 } }; let rtIn = false;
   const mk = (pond) => { const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { ...LOD_DEFINES, SSR: q().ssr | 0 }, uniforms: { ...base, uPond: { value: pond } },
     vertexShader: `${LOD_VERT}${SEA_GLSL} uniform float uPond; varying vec3 vP; varying vec3 vSl; varying vec4 vS;
       void main(){ vec3 p; vec3 nf=vec3(0.); if(uPond>.5){ p=(modelMatrix*vec4(position,1.)).xyz; vS=vec4(99.,0.,0.,0.); } else {
@@ -65,7 +66,11 @@ export async function createOcean(ctx) {
         if(sa.x<52.){ b=seaBreaker(sa,ph); vec2 s2=sa+vec2(.45,0.),s3=sa-vec2(.45,0.); db=(seaBreaker(s2,seaPhase(s2,uSeaT))-seaBreaker(s3,seaPhase(s3,uSeaT)))/.9; } vec2 rd=x/max(length(x),1.); nf.xy-=rd*db; p=vec3(x.x+d.x,d.y+b,x.y+d.z); vS=vec4(sa.x,ph,seaEnv(sa,ph),d.y); }
         vP=p; vSl=nf; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
     fragmentShader: `precision highp float;\n#include <common>\n${WATER_COMMON}${DEEP}${NOISE}${SEA_GLSL}
-      uniform sampler2D envMap,tRip; uniform vec4 uRip; uniform float uPond,uEnvI,uUnderC; varying vec3 vP; varying vec3 vSl; varying vec4 vS;
+      uniform sampler2D envMap,tRip;
+      #ifdef RTW
+        uniform float uRTW; ${m0.rtw || ''}
+      #endif
+      uniform vec4 uRip; uniform float uPond,uEnvI,uUnderC; varying vec3 vP; varying vec3 vSl; varying vec4 vS;
       #include <cube_uv_reflection_fragment>
       vec3 skyRef(vec3 d,float rough){
       #ifdef ENVMAP_TYPE_CUBE_UV
@@ -104,8 +109,15 @@ export async function createOcean(ctx) {
         // --- reflection: ray march the depth buffer, fall back to the sky map
         vec3 Nr=normalize(mix(N,vec3(0.,1.,0.),clamp(dist/260.,0.,.55))); vec3 R=reflect(-V,Nr); R.y=abs(R.y)+.015; R=normalize(R); vec3 ref=skyRef(R,rough); float F0=.02+.98*pow(1.-max(dot(Nr,V),0.),5.);
       #if SSR>0
-        if(dist<130.&&F0>.035){ vec4 h=trace(vP,R,dist); ref=mix(ref,h.rgb,h.a); }
+        vec4 hs=vec4(0.); if(dist<130.&&F0>.035) hs=trace(vP,R,dist);
+      #else
+        const vec4 hs=vec4(0.);
       #endif
+      #ifdef RTW
+        // what the screen does not show is traced through the scene volumes (core/rt.js), then the sky
+        if(uRTW>.5&&hs.a<.95&&dist<90.&&F0>.035){ float T; int m; vec3 o=vP+vec3(0.,.12,0.); float t=march(o,R,.4,70.,16,T,m); vec3 lf=PAL[6]*(uSunRad*.45+uAmb*.8); ref=mix(ref,mix(lf,t>0.?haze(shadeHit(o+R*t,m),o+R*t,o):ref,T),smoothstep(90.,60.,dist)); }
+      #endif
+        ref=mix(ref,hs.rgb,hs.a);
         float F=F0; F=mix(F,F*.62,clamp(rough*2.4,0.,1.)); F=min(F,.88);
         vec3 col=mix(body,ref,F);
         // --- sun glitter (GGX) with sparkling micro facets
@@ -117,6 +129,8 @@ export async function createOcean(ctx) {
         fm=max(fm,rf*.8); if(fm>.02){ vec4 f1=texture2D(tFoam,fuv+vec2(.004,.007)*tt),f2=texture2D(tFoam,fuv*2.7-vec2(.011,.003)*tt+.4); float l=f1.r*.70+f2.r*.50; float k=smoothstep(1.-fm,1.20-fm*.50,l+.08)*min(1.,fm*2.5); col=mix(col,(lightF*.62)*(.80+.25*f2.b)*(.75+.35*max(dot(N,uSunDir),0.)),clamp(k,0.,.96)); }
         col=mix(texture2D(tScene,uv).rgb,col,smoothstep(0.,.035,dv+max(thick-.4,0.)));
         col=haze(col,vP,cameraPosition); if(dist>620.) col=mix(col,texture2D(tScene,uv).rgb,smoothstep(620.,1010.,dist)); gl_FragColor=vec4(min(col,vec3(40.)),1.); }` }); m.envMap = scene.environment; return m; };
+  // ray tracing arrives later than the ocean (after the speed test), so its code is added the first time it is switched on and stays; uRTW turns it off again without a recompile
+  ctx.events.on('fx', ({ rt }) => { rtU.uRTW.value = rt ? 1 : 0; if (!rt || rtIn) return; rtIn = true; m0.rtw = rt.glsl.replace('uAmb,uSunRad,uSunDir;', 'uAmb,uSunRad;'); const { uSunDir, ...ru } = rt.uniforms; void uSunDir; for (const [m, p] of [[mat, 0], [pmat, 1]]) { const f = mk(p); m.fragmentShader = f.fragmentShader; Object.assign(m.uniforms, ru, rtU); m.defines.RTW = 1; m.needsUpdate = true; f.dispose(); } });
   const mat = mk(0), mesh = new THREE.Mesh(lod.geometry, mat); mesh.frustumCulled = false; mesh.layers.set(ctx.LAYER.WATER); mesh.name = 'ocean'; mesh.renderOrder = 0; scene.add(mesh);
   const pmat = mk(1), pg = new THREE.CircleGeometry(POND_R, 40).rotateX(-Math.PI / 2), pond = new THREE.Mesh(pg, pmat); pond.position.set(POND.x, POND.level, POND.z); pond.layers.set(ctx.LAYER.WATER); pond.name = 'pond'; scene.add(pond);
 

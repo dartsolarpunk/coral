@@ -1,4 +1,24 @@
 // Shared GLSL + a safe way to stack several onBeforeCompile patches on one built-in material.
+import { ShaderChunk } from 'three';
+// Every opaque standard material also writes, into the unused alpha of the HDR target, how much of its light is direct sun (0..61) and how
+// glossy it is (0..30, roughness .5 -> 0; 31 = grass and leaves: double-sided without clearcoat). core/rt.js reads it as `unpackA`: traced shadows darken only the sun part, traced sky light only the rest,
+// and anything smoother than roughness .48 gets traced reflections. Nothing to do in your material: set the roughness and it works.
+ShaderChunk.opaque_fragment += `
+#if defined( STANDARD ) && defined( OPAQUE )
+{ vec3 rtD = reflectedLight.directDiffuse + reflectedLight.directSpecular;
+  #ifdef USE_CLEARCOAT
+    rtD += clearcoatSpecularDirect * material.clearcoat;
+  #endif
+  const vec3 rtW = vec3( .3, .59, .11 ); float rtS = clamp( dot( rtD, rtW ) / max( dot( outgoingLight, rtW ), 1e-5 ), 0., 1. );
+
+  #if defined( DOUBLE_SIDED ) && ! defined( USE_CLEARCOAT )
+    float rtG = 31.;
+  #else
+    float rtG = floor( clamp( 1. - 2. * roughnessFactor, 0., 1. ) * 30. + .5 );
+  #endif
+  gl_FragColor.a = 2. + floor( rtS * 61. + .5 ) + 64. * rtG; }
+#endif
+`;
 export const NOISE = /* glsl */`
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
