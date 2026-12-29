@@ -5,11 +5,11 @@ import { V3, Q4, sat, cl, mix, sstep, ease, frac, wrap1, qYPR } from './anim-ik.
 
 const PAIRS = [0.5, 0, 0.06, 0.56], SINGLE = [0.5, 0, 0.25, 0.75], Y = V3(0, 1, 0); // when each paw lets go: LF, RF, LH, RH
 
-export function createRockGrip({ legs, group, Gi, vel, beginSwing, touch, arc }) {
+export function createRockGrip({ legs, group, Gi, vel, beginSwing, touch, arc, feelRock }) {
   const v = V3(), up = V3(), n = V3(), t = V3(), q1 = Q4(), q2 = Q4(), gq = Q4(), gi = Q4(); let ph = 0, steep = 0;
   const hold = legs.map(() => ({ x: 0, z: 0, y: 0, n: V3(0, 1, 0), at: -1, x0: 0, z0: 0, y0: 0 }));
   /** Feel for the rock under (x,z) of the body's plane: height along the body's up and the local slope, both in group space. */
-  function feel(h, x, z, surf) { v.set(x, 0, z).applyMatrix4(group.matrixWorld); h.y = cl(surf.probe(v, up, n), -0.3, 0.34); h.n.copy(n).applyQuaternion(gi); if (h.n.y < 0.35) h.n.lerp(Y, 0.5).normalize(); h.x = x; h.z = z; }
+  function feel(h, x, z, surf) { v.set(x, 0, z).applyMatrix4(group.matrixWorld); h.y = cl(feelRock ? feelRock(v, up, n, surf) : surf.probe(v, up, n), -0.3, 0.34); h.n.copy(n).applyQuaternion(gi); if (h.n.y < 0.35) h.n.lerp(Y, 0.5).normalize(); h.x = x; h.z = z; }
   const lay = (l, nn, out) => out.setFromUnitVectors(Y, nn).multiply(qYPR(q2, (l.fore ? -0.34 : 0.2) * l.side, l.fore ? -0.1 : 0, 0));
   return {
     get phase() { return ph; },
@@ -29,7 +29,7 @@ export function createRockGrip({ legs, group, Gi, vel, beginSwing, touch, arc })
           const rem = Math.max((1 - l.p) / f, 1e-3); if (l.age === 0) { h.x0 = l.L.x; h.y0 = l.L.y; h.z0 = l.L.z; h.at = -1; }
           l.s += go && !(l.rate > 0) ? dt * (1 - l.s) / Math.max(dt, rem) : dt * Math.max(l.rate, 4); const s = sat(l.s), e = sstep(0, 0.92, s), tx = nx + cs * half, tz = nz + cv * half;
           if (h.at < 0 || s - h.at > 0.24 || s >= 1) { feel(h, tx, tz, st.surf); h.at = s; }
-          const ty = h.y + l.g.padY * 0.6, over = Math.max(0, h.y - 0) * 0.35; l.L.set(mix(h.x0, tx, e), mix(h.y0, ty, e) + arc(s) * (l.lift + over), mix(h.z0, tz, e)); lay(l, h.n, q1); l.Lq.slerp(q1, Math.max(e, 0.12)); l.foldT = 0.6 * sstep(0, 0.2, s) * (1 - sstep(0.5, 0.88, s));
+          const ty = h.y + l.g.padY * 0.75, over = Math.max(0, h.y - 0) * 0.35; l.L.set(mix(h.x0, tx, e), mix(h.y0, ty, e) + arc(s) * (l.lift + over), mix(h.z0, tz, e)); lay(l, h.n, q1); l.Lq.slerp(q1, Math.max(e, 0.12)); l.foldT = 0.6 * sstep(0, 0.2, s) * (1 - sstep(0.5, 0.88, s));
           if (s >= 1) { l.L.set(tx, ty, tz); l.W.copy(l.L).applyMatrix4(group.matrixWorld); l.N.copy(h.n).applyQuaternion(gq); lay(l, h.n, l.Lq); (l.Lo2 ||= Q4()).copy(q1.setFromUnitVectors(Y, l.N)).conjugate().multiply(gq).multiply(l.Lq); touch(l, !go); }
         } else l.foldT = 0;
         l.gyL = l.L.y - l.g.padY; l.lifted = false;
