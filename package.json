@@ -1,1 +1,1 @@
-{"type":"module","name":"panther-island","private":true,"version":"0.1.0","dependencies":{"cannon-es":"0.20.0","three":"0.180.0"},"devDependencies":{"esbuild":"*","playwright":"1.56.1"}}
+{"type":"module","name":"coral","private":true,"version":"0.1.0","dependencies":{"cannon-es":"0.20.0","three":"0.180.0"},"devDependencies":{"esbuild":"*","playwright":"1.56.1"}}

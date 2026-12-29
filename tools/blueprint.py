@@ -19,7 +19,7 @@ for s in L['SHARDS']:
   a,b=P(s['x'],s['z']);d.polygon([(a,b-11),(a+8,b),(a,b+11),(a-8,b)],fill=(0,216,255,255),outline=(0,30,80,255))
 for k,q in L['PLACES'].items():
   a,b=P(q['x'],q['z']);w=d.textlength(q['label'],font=f(22));d.rounded_rectangle([a-w/2-9,b+16,a+w/2+9,b+48],7,fill=(6,24,60,215));d.text((a-w/2,b+19),q['label'],font=f(22),fill='white')
-d.text((40,30),'PANTHER ISLAND  blueprint',font=f(40),fill='white')
+d.text((40,30),'CORAL  blueprint',font=f(40),fill='white')
 d.text((40,84),'20 climbable trees (green), 18 climbable boulders (dark), 12 glass shards (cyan), walking trails (gold)',font=f(20),fill='white')
 d.line([(40,1510),(40+50*K,1510)],fill='white',width=5);d.text((40,1476),'50 m',font=f(20),fill='white');d.text((1500,30),'N',font=f(40),fill='white')
 im.save('docs/blueprint.png')

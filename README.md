@@ -1,8 +1,8 @@
-# Panther Island
+# Coral
 
 Run, climb and swim as a blue panther on a living island. Hand-coded in Three.js, plain JavaScript and HTML. No build step.
 
-**Play:** https://dartsolarpunk.github.io/panther-island/
+**Play:** https://dartsolarpunk.github.io/coral/
 
 ![The panther roaring in front of the sea](docs/preview.jpg)
 

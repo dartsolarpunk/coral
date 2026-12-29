@@ -1,4 +1,4 @@
-# Panther Island: shared plan
+# Coral: shared plan
 
 A one-map browser game. The player is Justin's blue panther (assets/panther-graphic.png). Target: Chrome on an **Android tablet** (Mali/Adreno GPU, touch), 30-60 fps. Look: a premium, cinematic third-person nature game. Warm tropical light, turquoise water, lush but readable; the panther is the electric-blue star.
 

@@ -1,4 +1,4 @@
-// Panther Island: boot and main loop. Every part lives in its own module; this file only wires them together.
+// Coral: boot and main loop. Every part lives in its own module; this file only wires them together.
 import * as THREE from 'three';
 import { createCtx, tick } from './core/ctx.js';
 import { createHud } from './game/hud.js';
