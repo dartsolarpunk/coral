@@ -47,7 +47,7 @@ async function boot() {
     const r = await fetch(new URL('../assets/' + n, import.meta.url)); if (!r.ok) throw new Error(n + ' did not load'); return r.arrayBuffer(); };
   window.ctx = ctx;
   const counts = (window.counts = {}); for (const k of ['jump', 'land', 'climbStart', 'climbEnd', 'splash', 'treeShake', 'impact', 'gate', 'perch', 'skid', 'roar']) ctx.events.on(k, () => (counts[k] = (counts[k] || 0) + 1));
-  const hud = await createHud(ctx), times = (window.bootTimes = {}); let done = 0; const total = 21;
+  const hud = await createHud(ctx), times = (window.bootTimes = {}); let done = 0; const total = 22;
   const part = async (key, words, make) => { hud.progress(done / total, words); await breathe(); const t = performance.now(), m = await make(); times[key] = Math.round(performance.now() - t); done++; return m; };
 
   const weather = (ctx.weather = await part('weather', 'Painting the sky', () => createWeather(ctx)));
