@@ -70,6 +70,10 @@
 - fort.js only reads `treeRef.radiusAt` and `treeRef.fort`. `ctx.fort` = {inside(pos) -> deck name or null, bed, slots (8 shelf places), bridges, resting}. Statics may carry `cam: false` (the camera ignores them: rails, bridge boards).
 - Bridges: 15 boards each as a spring chain, colliders follow every frame within 34 m of the player. Near mesh to 78 m, small things to 34 m, then one 500-triangle stand-in.
 - Resting: stand still on the bed for a second and she lies down, after a few more she sleeps (`state.sleep` in the animator closes her eyes and lowers her head).
+## Vines to swing on (src/game/vines.js)
+- `plan(L)` lists them: tree id, point the vine hangs from, length. Three join the nest, the porch and the Elder Tree (by way of tree `broad25`), two hang in Whisper Grove, one in Fern Hollow, one at Mirror Pond. A limb grows from the trunk to that point by itself.
+- In the air with an empty mouth, passing within 1.3 m is a catch; a leap that nearly fits bends toward it. Then she is a weight on a rope (`SWING` holds every number): stick pumps, Jump lets go, a floor under her paws lets go too. Event `vine {pos, grab}`, `ctx.vines.riding`, `ctx.carry.held` blocks a catch.
+- Uses `controller.mount / dismount`. `ride.wide` makes the camera stand back.
 ## Under water (src/world/underwater.js, deepglsl.js, reef.js, corals.js, src/life/reeflife.js, src/panther/anim-dive.js)
 - controller.js: `input.dive` (held). P.mode stays 'swim' under water; `P.under`, `P.floor` (walking the seabed), `state.depth`, `controller.canDive`. She swims where `ctx.cam.steer` points, Dive sinks, Jump rises. Events `dive`, `surface`, `seafloor {pos,strength}`. Speeds in FEEL (dive, diveFast, rise, sink, floorWalk).
 - `ctx.underwater` = the camera is below the surface, `ctx.depth` = how deep. deepglsl.js holds the one formula for water color and fog; underwater.js draws veil, caustics, shafts, specks, bubbles (`ctx.deep.bubble`, `ctx.deep.silt`).

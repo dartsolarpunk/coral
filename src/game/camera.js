@@ -38,7 +38,7 @@ export async function createCamera(ctx, controller) {
       kickV += (-kick * 130 - kickV * 17) * dt; kick += kickV * dt; a.copy(piv); a.y += kick; aloft = !climb && controller.support?.tag === 'perch'; ph.resolveSphere(a, CAM.radius + 0.02, filter); a.y = Math.max(a.y, ph.groundY(a.x, a.z) + 0.4);
       // --- arm
       if ((canT -= dt) < 0) { canT = 0.25; let near = 1; for (const t of ctx.layout.CLIMB_TREES) { if (t.kind !== 'palm') { const q = Math.hypot(t.x - P.pos.x, t.z - P.pos.z); if (q < 6) near = Math.min(near, lerp(0.84, 1, smoothstep(3.5, 6, q))); } } canopy = near; }
-      const wantD = api.dist * (climb ? 1.22 : 1) * (climb ? 1 : canopy) * (1 + 0.06 * clamp((sp - 5) / 5)) * (cam.aspect < 1 ? 1.12 : 1);
+      const wantD = api.dist * (climb ? 1.22 : controller.riding?.wide ? 1.4 : 1) * (climb ? 1 : canopy) * (1 + 0.06 * clamp((sp - 5) / 5)) * (cam.aspect < 1 ? 1.12 : 1);
       const cp = Math.cos(api.pitch); dir.set(-Math.sin(api.yaw) * cp, Math.sin(api.pitch), -Math.cos(api.yaw) * cp); let max = wantD; if (ph.raycast(a, dir, wantD, CAM.radius, filter, ray)) max = Math.max(0.35, ray.t - 0.02);
       dist = max < dist ? max : damp(dist, Math.min(max, wantD), 3.6, dt); eye.copy(a).addScaledVector(dir, dist);
       // never in a trunk, never under the sand; a low camera in the sea is fine but it does not sit in the waterline
