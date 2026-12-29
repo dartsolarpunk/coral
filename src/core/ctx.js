@@ -31,8 +31,7 @@ export function createCtx(canvas, tier = 'medium') {
   ctx.weatherize = (mat, o) => weatherize(mat, ctx.uniforms, o);
   ctx.physics = new Physics(ctx); ctx.pipeline = new Pipeline(ctx);
   ctx.setQuality = (name) => { Object.assign(ctx.quality, TIERS[name]); ctx.pipeline.scale = 1; ctx.pipeline.resize(); ctx.events.emit('quality', ctx.quality); };
-  addEventListener('resize', () => ctx.pipeline.resize());
   return ctx;
 }
 /** Advance shared time/uniforms. Call once per frame before module updates. */
-export function tick(ctx, dt) { const t = ctx.time; t.dt = dt; t.t += dt; t.frame++; const U = ctx.uniforms, e = ctx.env; U.uTime.value = t.t; U.uWind.value.set(e.wind.x, e.wind.z); U.uGust.value = e.gust; U.uWet.value = e.wet; U.uSnow.value = e.snowCover; U.uRain.value = e.rain; U.uTemp.value = e.temperature; U.uNight.value = e.night; }
+export function tick(ctx, dt) { ctx.pipeline.fit(); const t = ctx.time; t.dt = dt; t.t += dt; t.frame++; const U = ctx.uniforms, e = ctx.env; U.uTime.value = t.t; U.uWind.value.set(e.wind.x, e.wind.z); U.uGust.value = e.gust; U.uWet.value = e.wet; U.uSnow.value = e.snowCover; U.uRain.value = e.rain; U.uTemp.value = e.temperature; U.uNight.value = e.night; }

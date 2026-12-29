@@ -25,8 +25,8 @@ export async function createHud(ctx, { controller = null, camera = null, weather
   // ---------------------------------------------------------------- layout of the thumb cluster
   let R = 66, JR = 42, BR = 33, cluster = [], W = 0, H = 0;
   function place() {
-    W = root.clientWidth || innerWidth; H = root.clientHeight || innerHeight; const k = clamp(Math.min(W, H) / 640, 0.74, 1.12); R = 66 * k; JR = 43 * k; BR = Math.max(28.5, 33 * k); const cs = getComputedStyle(root), sab = parseFloat(cs.getPropertyValue('--sab')) || 0, m = 34 * k + 6; root.style.setProperty('--r', R + 'px');
-    const right = set.swap ? -1 : 1, lx = right > 0 ? W - R - m : R + m, mx = right > 0 ? R + m + 8 : W - R - m - 8, y = H - R - m - sab - (Math.min(W, H) < 560 && H > W ? 16 : 0); home(lk, lx, y); home(mv, mx, y - 4);
+    W = root.clientWidth || innerWidth; H = root.clientHeight || innerHeight; const k = clamp(Math.min(W, H) / 640, 0.74, 1.12); R = 66 * k; JR = 43 * k; BR = Math.max(28.5, 33 * k); const cs = getComputedStyle(root), sab = parseFloat(cs.getPropertyValue('--sab')) || 0, m = 34 * k + 6, inset = (n) => parseFloat(cs.getPropertyValue(n)) || 0, eL = inset('--sal') + 8, eR = inset('--sar') + 8; root.style.setProperty('--r', R + 'px');
+    const right = set.swap ? -1 : 1, lx = right > 0 ? W - R - Math.max(m, eR) : R + Math.max(m, eL), mx = right > 0 ? R + Math.max(m + 8, eL) : W - R - Math.max(m + 8, eR), y = H - R - m - sab - (Math.min(W, H) < 560 && H > W ? 16 : 0); home(lk, lx, y); home(mv, mx, y - 4);
     const at = (deg, d) => [lx - right * Math.cos(deg * Math.PI / 180) * d, y - Math.sin(deg * Math.PI / 180) * d]; const D = R + JR + 9 * k, put = (b, r, deg, d) => { const [x, yy] = at(deg, d); b.style.cssText = `left:${x}px;top:${yy}px;width:${r * 2}px;height:${r * 2}px`; return { b, x, y: yy, r }; };
     const slim = Math.min(W, H) < 560; cluster = [put(bJump, JR, slim ? 44 : 38, D), put(bRun, BR, slim ? -25 : -14, D - (slim ? 1 : 5 * k)), put(bRoar, BR, slim ? 106 : 87, D - (slim ? 1 : 5 * k))];
     // tapered blade behind the buttons
@@ -165,8 +165,11 @@ export async function createHud(ctx, { controller = null, camera = null, weather
       if (o.zoom && game.camera) set.dist = clamp(game.camera.dist * o.zoom, 1.7, 7.5);
       root.classList.toggle('nohands', lastType === 'mouse' || !playing); if (playing) { t0 += dt; showHint(sheetOpen || wonOpen ? null : game.controller?.hint ?? null, dt); places(dt); watchFps(dt); if (performance.now() - active > 4200 || (fingers.size && [...fingers.values()].every((f) => performance.now() - f.t > 1500))) root.classList.add('quiet'); }
       if (toastT > 0 && (toastT -= dt) <= 0) toast.classList.remove('show'); if ((skyT -= dt) < 0) { skyT = 0.5; sky(); } if ((mapT -= dt) < 0) { mapT = 0.09; drawMap(); }
-      if (W !== innerWidth || H !== innerHeight) place(); top.style.visibility = playing ? 'visible' : 'hidden';
+      if (W !== (root.clientWidth || innerWidth) || H !== (root.clientHeight || innerHeight)) place(); top.style.visibility = playing ? 'visible' : 'hidden';
     },
   };
-  let idleRun = 0; syncShards(); if (camera) camera.dist = set.dist; place(); sky(); drawMap(); addEventListener('resize', () => setTimeout(place, 30)); ctx.hud = api; return api;
+  let idleRun = 0; syncShards(); if (camera) camera.dist = set.dist; place(); sky(); drawMap(); addEventListener('resize', () => setTimeout(place, 30));
+  // the notch and home bar can move after the size has settled: this box is as big as those gaps, so watching it catches that. A turn also lets go of the sticks.
+  const gaps = el('div', '', null, root); gaps.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;width:calc(var(--sal) + var(--sar)*2);height:calc(var(--sat) + var(--sab)*2)'; if (window.ResizeObserver) new ResizeObserver(place).observe(gaps);
+  matchMedia('(orientation:portrait)').addEventListener?.('change', letGo); ctx.hud = api; return api;
 }
