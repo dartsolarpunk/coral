@@ -26,7 +26,7 @@ export async function createHud(ctx, { controller = null, camera = null, weather
   let R = 66, JR = 42, BR = 33, cluster = [], W = 0, H = 0;
   function place() {
     W = root.clientWidth || innerWidth; H = root.clientHeight || innerHeight; const k = clamp(Math.min(W, H) / 640, 0.74, 1.12); R = 66 * k; JR = 43 * k; BR = Math.max(28.5, 33 * k); const cs = getComputedStyle(root), sab = parseFloat(cs.getPropertyValue('--sab')) || 0, m = 34 * k + 6; root.style.setProperty('--r', R + 'px');
-    const right = set.swap ? -1 : 1, lx = right > 0 ? W - R - m : R + m, mx = right > 0 ? R + m + 8 : W - R - m - 8, y = H - R - m - sab; home(lk, lx, y); home(mv, mx, y - 4);
+    const right = set.swap ? -1 : 1, lx = right > 0 ? W - R - m : R + m, mx = right > 0 ? R + m + 8 : W - R - m - 8, y = H - R - m - sab - (Math.min(W, H) < 560 && H > W ? 16 : 0); home(lk, lx, y); home(mv, mx, y - 4);
     const at = (deg, d) => [lx - right * Math.cos(deg * Math.PI / 180) * d, y - Math.sin(deg * Math.PI / 180) * d]; const D = R + JR + 9 * k, put = (b, r, deg, d) => { const [x, yy] = at(deg, d); b.style.cssText = `left:${x}px;top:${yy}px;width:${r * 2}px;height:${r * 2}px`; return { b, x, y: yy, r }; };
     const slim = Math.min(W, H) < 560; cluster = [put(bJump, JR, slim ? 44 : 38, D), put(bRun, BR, slim ? -25 : -14, D - (slim ? 1 : 5 * k)), put(bRoar, BR, slim ? 106 : 87, D - (slim ? 1 : 5 * k))];
     // tapered blade behind the buttons
