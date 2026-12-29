@@ -99,3 +99,9 @@
 - `ctx.critters`: 9 rabbits, 6 junglefowl. Any body flung as an animal tumbles, shakes, runs. New ones grow back 25 to 60 s after one fades, 30 to 62 m from her. Bigger animals belong in their own file and join through `ctx.fight.add` and `ctx.carry.add`.
 - foley.js adds samples to BANK before audio.js bakes it. physics.js skips bodies with `carried` set.
 - Cost on medium: 8 draw calls, 40k to 60k triangles with shadows (only animals in view, a coarse body beyond 11 m), about 0.4 ms a frame in node.
+
+## Story, plane and closing scene (src/story/)
+- plane.js floatplane (17k triangles, weathering in the shader), rig.js + animals.js bird and rat, camp.js the place it was left with fuel cans, crew.js who they are and how they join, flight.js flying and its camera and engine sound, storyhud.js buttons, gauge, journeys and film frame, story.js the thread through it all, isle.js + ending.js next island and six shots.
+- Flight defaults: cruise 19 m/s, faster 29, a full tank is about 5 minutes and three cans. Shallow approaches flare by themselves over water, more than 7.5 m/s down counts as hard. A crash costs an eighth of the tank and nothing else. Beyond 300 m the wind turns her home, except on the last flight.
+- Shared files touched: main.js (hooks), lod.js + ocean.js (grid follows a camera beyond 400 m), plants.js (`ctx.foliage`: leaf texture and shapes), hud.js (map marks).
+- Cost on medium, measured in node with every pass counted: beside the plane 115 calls and 405k triangles, from the air 140 to 195 calls and 440k to 590k, closing scene 60 to 160 calls and 560k to 720k. Boot +0.3 s; the next island takes 1.2 s in small slices while she is under way.
