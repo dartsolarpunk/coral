@@ -19,12 +19,10 @@ Everything is made in code or baked from the panther graphic. No outside models,
 | Old floatplane, camp, fuel cans | 1 + 1 + 8 | 1 | worn paint, wood, cloth in shader | she walks on it, rigid crate | `src/story/plane.js`, `camp.js` |
 | Bird and rat of the crew | 2 | 1 | colours in the mesh | friends, never prey | `src/story/animals.js` |
 | Next island: ground, arch, forest, waterfalls, huts, lamps | 1 | loaded for the last flight only | in shader, shared leaves | glimpse only | `src/story/isle.js` |
-| Sounds | about 55 | | | | `src/life/audio.js` |
-
-The plane, bird, rat, next island, engine sound and the tune of the closing scene are original and made in code for this game. The plane is not modelled on any real maker's aircraft.
-
 | Wild boars, dragon lizards, eagles, falcons | 5 + 3 + 3 + 3 | 3 each (24k, 16k, 14k, 14k triangles up close) | bristle, scale and feather tiles drawn in code | yes: hit, pushed, some carried | `src/wild`, `assets/wild-*.bin` |
 | Eagle nest, fish | 1 + 1 | 1 | | | `src/wild/wild.js` |
 | Sounds | about 70 | | | | `src/life/audio.js`, `src/wild/voices.js` |
+
+The plane, bird, rat, next island, engine sound and the tune of the closing scene are original and made in code for this game. The plane is not modelled on any real maker's aircraft.
 
 The wild animals are original sculpts written as code in `tools/bake-wild.py` (muscles as distance fields, then meshed, weighted, coloured and given hair and feathers). Their movement, minds and voices are code too. Nothing was taken from a model or sound library.
