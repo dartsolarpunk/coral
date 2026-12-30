@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Coral: the Music part of Settings</title><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<!-- The music player alone, without the 3D game, with the real tracks. music.html shows it at phone sizes side by side; music.html?one=1 fills the window. Add &t=pixels to scroll down. -->
+<!-- The music player alone, without the 3D game, with the real tracks. music.html shows it at phone sizes side by side; music.html?one=1 fills the window. Add &t=pixels to scroll down,
+     &mix=1 to play through the game's own mixer with a level readout. -->
 <style>html,body{margin:0;min-height:100%;background:#0b2036;color:#cfe9ff;font:14px system-ui,sans-serif}main{display:flex;flex-wrap:wrap;gap:18px;padding:14px}iframe{border:0;border-radius:18px;display:block}body.one{background:linear-gradient(#5fb1e8,#bfe3f5 45%,#2b9bb0 46%,#d9c190 75%);overflow:hidden;height:100vh}</style></head><body><script type="module">
 import { CSS, ICON } from '../src/game/hud.css.js'; import { createMusicBox, MUSIC_CSS } from '../src/game/musicbox.js'; import { createSoundtrack } from '../src/life/soundtrack.js';
 const p = new URLSearchParams(location.search);
@@ -8,6 +9,9 @@ if (!p.has('one')) { const m = document.body.appendChild(document.createElement(
 else {
   document.body.className = 'one'; document.head.appendChild(document.createElement('style')).textContent = CSS + MUSIC_CSS; const hud = document.body.appendChild(document.createElement('div')); hud.id = 'hud'; hud.innerHTML = `<div class="sheet open"><header><h2>Settings</h2><button class="close">${ICON.close}</button></header></div>`;
   const L = {}, ctx = window.ctx = { events: { on: (k, f) => (L[k] ||= []).push(f), emit: (k, e) => (L[k] || []).forEach((f) => f(e)) } }, box = createMusicBox(hud.querySelector('.sheet'), { say: (t) => (document.title = t) });
+  if (p.has('mix')) { // through the game's real mixer, with a line that says what comes out of it
+    const [{ createAudio }, layout] = await Promise.all([import('../src/life/audio.js'), import('../src/world/layout.js')]); Object.assign(ctx, { layout, physics: { groundY: () => 0, near: () => [] }, env: {}, player: { pos: { x: 0, y: 0, z: 0 } }, quality: { tier: 'low' }, time: { t: 0 } }); await createAudio(ctx);
+    const line = document.body.appendChild(document.createElement('p')); line.style.cssText = 'position:fixed;left:8px;bottom:0;color:#012;font:600 14px system-ui'; let an = null; setInterval(() => { const g = ctx.audio.graph(); if (!g) return void (line.textContent = 'mixer not built yet'); if (!an) { an = g.ac.createAnalyser(); an.fftSize = 8192; g.master.connect(an); } const d = new Float32Array(an.fftSize); an.getFloatTimeDomainData(d); const r = Math.sqrt(d.reduce((q, v) => q + v * v, 0) / d.length); line.textContent = `mixer ${g.ac.state}, song gain ${g.song.gain.value.toFixed(3)}, level ${(20 * Math.log10(r + 1e-9)).toFixed(1)} dB, second ${(ctx.soundtrack.element?.currentTime || 0).toFixed(1)}`; }, 300); }
   const s = await createSoundtrack(ctx, { saved: { off: ['sunken-reef', 'misty-ridge'] } }); box.show(s); box.open(); ctx.events.on('track', () => box.paint()); s.begin(); setTimeout(() => (hud.querySelector('.sheet').scrollTop = +p.get('t') || 0), 900);
 }
 </script></body></html>
