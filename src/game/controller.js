@@ -43,7 +43,7 @@ export async function createController(ctx, animator = null) {
 
   // ---- pose blending: on a change of mode the shown pose glides from the old one to the new one along a small arc
   const blend = { t: 1, dur: 0, arc: 0, p: V(), q: new THREE.Quaternion() }; const shown = P.pos, shownQ = new THREE.Quaternion(); shown.copy(pos);
-  const startBlend = (dur, arc = 0) => { blend.t = 0; blend.dur = dur; blend.arc = arc; blend.p.copy(shown); blend.q.copy(shownQ); };
+  const startBlend = (dur, arc = 0) => { blend.t = 0; blend.dur = dur; blend.arc = arc; blend.p.copy(shown).sub(grip.aside); blend.q.copy(shownQ); };
 
   // ---- kinematic spheres so the panther shoves loose bodies in the cannon world
   const kin = [...BODY.map(([o, r]) => [o, r]), ...[[0.11, FRONT + 0.02], [-0.11, FRONT + 0.02], [0.106, -HIND], [-0.106, -HIND]].map(([x, z]) => [V().set(x, 0.12, z), 0.1])].map(([o, r]) => { const k = new C.Body({ mass: 0, type: C.Body.KINEMATIC, collisionFilterGroup: GROUP.PANTHER, collisionFilterMask: GROUP.WORLD }); k.addShape(new C.Sphere(r)); k.allowSleep = false; k.tag = 'panther'; k.position.set(pos.x + o.x, pos.y + o.y, pos.z + o.z); ph.world.addBody(k); return { o, k }; });
@@ -64,7 +64,7 @@ export async function createController(ctx, animator = null) {
   function longJump(n) {
     if (n === 1) { const q = up2.ask(2, mode === 'air' ? jumpY : pos.y); if (q) return leapTo(q, 2); }
     if (mode === 'ground') doJump(); if (mode !== 'air') return; const go = mag > 0.2 ? wantDir : fwd.set(Math.sin(yaw), 0, Math.cos(yaw)), sp = Math.max(F.leap, vel.x * go.x + vel.z * go.z + 1.5); const gx = go.x, gz = go.z;
-    yaw = Math.atan2(gx, gz); vel.x = gx * sp; vel.z = gz * sp; vel.y = Math.max(vel.y, F.leapUp); grip.aim(n === 2 ? 2 : 1); jumping = true; buffer = 0; coyote = 0; leap = n; ev.emit('leap', { pos: shown, stage: 1, of: n });
+    yaw = Math.atan2(gx, gz); vel.x = gx * sp; vel.z = gz * sp; vel.y = Math.max(vel.y, F.leapUp); grip.aim(n === 2 ? 2 : 1); if (n === 1 && pos.y - ph.groundY(pos.x, pos.z) > 1.2) grip.measure(); jumping = true; buffer = 0; coyote = 0; leap = n; ev.emit('leap', { pos: shown, stage: 1, of: n });
   }
 
   // =============================================================== ground
@@ -143,7 +143,7 @@ export async function createController(ctx, animator = null) {
   function footOn(l) { const t = l.near(pos, true); l.curve(t, a); const r = l.radiusAt(t), off = Math.hypot(a.x - pos.x, a.z - pos.z); if (off > r + 0.14 || t >= 0.999) return; const e = Math.min(off, r * 0.8), y = a.y + Math.sqrt(r * r - e * e); if (y < gC.y || Math.abs(y - pos.y) > 0.45) return; gC.y = y; gC.s = l.caps[Math.min(l.caps.length, l._seg(t)) - 1]; gC.n.set((pos.x - a.x) / r * 0.5, 1, (pos.z - a.z) / r * 0.5).normalize(); }
   function sampleGround(step = 0.45) {
     fwd.set(Math.sin(yaw), 0, Math.cos(yaw)); const sp = Math.sin(pitch);
-    ph.groundAt(pos.x, pos.z, pos.y, step, gC); if (walk.l) footOn(walk.l);
+    ph.groundAt(pos.x, pos.z, pos.y, step, gC); grip.stoodOn(gC.s); if (walk.l) footOn(walk.l);
     ph.groundAt(pos.x + fwd.x * FRONT, pos.z + fwd.z * FRONT, pos.y + Math.max(0, sp * FRONT), step, gF); ph.groundAt(pos.x - fwd.x * HIND, pos.z - fwd.z * HIND, pos.y + Math.max(0, -sp * HIND), step, gH);
     if (walk.l && gC.s?.ref === walk.l) { const l = walk.l, t = l.near(pos, true), al = l.dirAt(t, a).x * fwd.x + a.z * fwd.z; if (Math.abs(al) > 0.5) for (const [g, o] of [[gF, FRONT], [gH, -HIND]]) { const u = t + o * Math.sign(al) / l.len; if (u < 0 || u > 1) continue; const y = l.curve(u, a).y + l.radiusAt(u); if (y > g.y && y < pos.y + 0.6) { g.y = y; g.s = gC.s; } } } // on a bent limb the paws follow the wood
   }
@@ -456,6 +456,7 @@ export async function createController(ctx, animator = null) {
       if (under) pos.add(hub); // a dive turns about the middle of the body, not the paws
       // shown pose
       if (blend.t < 1) { blend.t = Math.min(1, blend.t + dt / blend.dur); const t = blend.t, k = t * t * (3 - 2 * t); shown.lerpVectors(blend.p, pos, k); shown.y += Math.sin(k * Math.PI) * blend.arc; shownQ.slerpQuaternions(blend.q, quat, k); } else { shown.copy(pos); shownQ.slerp(quat, 1 - Math.exp(-(mode === 'climb' ? 18 : mode === 'hang' ? 26 : 30) * dt)); }
+      if (!ride && !under) grip.clearShown(shown, shownQ, mode === 'hang' || (blend.t < 1 && (mode === 'climb' || mode === 'air')), dt);
       if (under) pos.sub(hub);
       const g = P.group || own; g.position.copy(shown); g.quaternion.copy(shownQ); syncKinematic(dt);
       // shared state
