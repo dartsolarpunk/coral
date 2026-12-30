@@ -49,7 +49,7 @@ export function createMirror(ctx) {
   cam.matrixAutoUpdate = false; cam.matrixWorldAutoUpdate = false; const stats = { what: '', calls: 0, tris: 0, faces: 0, ms: 0 };
 
   // ---------------------------------------------------------------- who is in the picture
-  const known = new WeakMap(), box = new THREE.Sphere(), SKIP = /shadow|whisk|falling|^reef|^sea (fish|shark|snake|ray|turtle)|^fur/; let scanT = 0;
+  const known = new WeakMap(), box = new THREE.Sphere(), SKIP = /shadow|whisk|strands|falling|^reef|^sea (fish|shark|snake|ray|turtle)|^fur/; let scanT = 0;
   /** Sorts new meshes into layers, and drops what would be a few pixels in the mirror. */
   function scan() {
     const c = camera.position, set = (o, l, on) => (on ? o.layers.enable(l) : o.layers.disable(l));
