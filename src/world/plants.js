@@ -361,7 +361,7 @@ export async function createPlants(ctx) {
   const BLOD = { giant: [15, 34, 72], elder: [15, 34, 70], broad: [9, 21, 44], small: [7, 16, 34], palm: [10, 24, 50], mini: [8, 18, 38], log: [9, 22, 60] };
   function select(dt, keep = false) { // keep: another camera looks at the same frame (mirrors), levels stay as they are
     camera.updateMatrixWorld(); pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm); for (const l of lists) l.n = 0; const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
-    const K = ({ low: 0.72, medium: 1, high: 1.35, ultra: 1.6 }[q.tier] ?? 1) * (0.5543 / Math.tan((camera.fov * Math.PI) / 360)), sr = q.shadowRange, sd = env.sunDir, px = ctx.player.pos.x, py = ctx.player.pos.y, pz = ctx.player.pos.z;
+    const K = q.trees * q.detail * (0.5543 / Math.tan((camera.fov * Math.PI) / 360)), sr = q.shadowRange, sd = env.sunDir, px = ctx.player.pos.x, py = ctx.player.pos.y, pz = ctx.player.pos.z;
     for (let i = 0; i < N; i++) { const p = plants[i], dx = p.bx - cx, dy = p.by - cy, dz = p.bz - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz), vis = inside(p.bx, p.by, p.bz, p.br); if (!keep) p.vis = vis;
       if (i < nBark && !keep && !p.cut) { // bark: switch levels with a short dithered cross-fade
         const B = BLOD[p.big ? 'giant' : p.kind], n = p.proto.gid.length, e = Math.max(Math.hypot(p.x - cx, p.z - cz) - (p.kind === 'elder' ? 3 : 0), d - p.br * 0.75) / K; let want = 0; while (want < n - 1 && e > B[want] * (p.lod > want ? 0.92 : 1)) want++;

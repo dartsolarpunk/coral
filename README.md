@@ -8,14 +8,30 @@ Run, climb and swim as a blue panther on a living island. Hand-coded in Three.js
 
 ## Controls
 
+Touch is the first setup on a phone or tablet. **Settings > Controls** switches to a keyboard and mouse, plugged in or Bluetooth, and back; the pick is remembered. A computer without a touch screen starts on keyboard and mouse.
+
 | | Touch | Keyboard and mouse |
 |---|---|---|
-| Move | left thumbstick (push past the rim to sprint). The Run button is a switch: off, she only walks | W A S D, Shift to sprint, Z for the Run switch |
-| Look | right thumbstick, or drag the right half | mouse drag |
-| Jump | button on the look stick, or tap the stick | Space |
-| Climb | walk into a tree or boulder and keep holding forward | same |
+| Move | left thumbstick, push past the rim to sprint | W A S D, hold Shift to sprint |
+| Run, Walk, Sneak | the Run button goes round | Z |
+| Look | right thumbstick, or drag anywhere else | mouse, or the arrow keys |
+| Zoom | pinch | mouse wheel |
+| Jump, leap far | Jump, twice to leap far | Space, twice to leap far |
+| Climb | hold the stick against a tree or boulder | hold W against it |
+| Dive, come up | Dive, Up | X, Space |
+| Attack, Ambush in Sneak | Attack | F or left button |
+| Bite | Bite | G or right button |
+| Pick up, set down, grab, launch | Pick up | C or wheel button |
+| Laser, once she wears it | hold Laser | hold T or the right button |
+| Roar | Roar | R |
+| Fly, get off | the button on screen | V, and B for a second one |
+| In the plane | stick, Faster, Slower | W A S D, Shift, Space |
+| All keys on screen | | H |
+| Settings | the gear | Esc or Tab |
 
-Settings (the gear) swap the sticks and change graphics, weather, time of day and sound. They also link to DART Meadow Studio and to its Buy Me a Coffee page. Find the 12 sun-shards.
+On an iPhone a mouse needs AssistiveTouch and reaches a web page as touches: hold its button and move to look, click to attack. Its other buttons, the wheel and free mouse look do not reach the game there.
+
+Settings also swap the sticks and change graphics, weather, time of day and sound. They also link to DART Meadow Studio and to its Buy Me a Coffee page. Find the 12 sun-shards.
 
 ## Run it yourself
 
