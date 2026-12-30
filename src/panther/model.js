@@ -58,7 +58,7 @@ export async function createPantherModel(ctx) {
   // --- coat
   const material = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, map, normalMap: look.relief, normalScale: new THREE.Vector2(1, 1), roughness: 0.54, metalness: 0, sheen: 0.55, sheenRoughness: 0.42, sheenColor: new THREE.Color(0.10, 0.42, 0.85), clearcoat: 0.16, clearcoatRoughness: 0.42, envMapIntensity: 1 });
   patch(material, 'pantherCoat', uni, (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBake; varying float vBake;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBake=aBake;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBake; varying float vBake; uniform float uUnder;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBake=aBake; transformed-=objectNormal*.0009*uUnder; // under grown fur the skin sits a hair lower, so its finer mesh never pokes through\n');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBake; uniform vec3 uRim; uniform float uRimPow,uGlow,uNight,uUnder; uniform vec3 uSkin; uniform sampler2D uFurTex;')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         { float ao=vBake; reflectedLight.indirectDiffuse*=ao; reflectedLight.directDiffuse*=mix(1.,ao,.35); float nv=saturate(dot(normal,normalize(vViewPosition))); float so=saturate(pow(nv+ao,exp2(-16.*roughnessFactor-1.))-1.+ao); reflectedLight.indirectSpecular*=so; reflectedLight.directSpecular*=mix(1.,ao,.6); clearcoatSpecularIndirect*=so*ao; clearcoatSpecularDirect*=ao; sheenSpecularIndirect*=ao;
