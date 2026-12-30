@@ -139,6 +139,8 @@
 - Also tried with branch `trees` as it stood on Dec 30: the new trees show in the water and in the ball.
 - Checked with software drawing of the whole game (day, dusk, night, storm, diving, flying, closing film, all three levels, switching between them). Not run on a phone or tablet: frame rate is unknown.
 - With the traced light: order in the water is mirror, then screen march, then rays, then sky. Mirror pictures keep the baked shade (`uTraced` is 0 while they are drawn), because the composite does not reach them. Water uses 15 of 16 texture slots: do not add another to it.
+- New plants are listed for mirrors through `plants.list()`, which calls `ctx.flora.list(0.5)` (half the detail). Anything new that only keeps what the camera sees belongs in `plants.list()` or `ctx.mirror.cull` too.
+- Walkthrough in Node with the light and the new plants: 81 of 82 in three separate parts; the shard test needs the tree part run before it in the same page, and gives the same result on main. 266 shaders pass the strict GLSL ES 3.00 check. touch-check not run.
 - Approximated: one mirror plane at a time (pond or sea); swell is bent into a flat mirror; small animals and the tallest grass right at her feet are missing; crystals do not see each other; surroundings beyond the ground plane sit on a 16 m shell; puddles are not included.
 
 ## Light (src/core/rt.js, vol.js, perf.js, pipeline.js, world/weather.js)
