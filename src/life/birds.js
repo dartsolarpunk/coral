@@ -167,7 +167,7 @@ export function createBirds(ctx, env) {
     flocks, waders, scatter, draw, roost: () => flocks.forEach((f) => roost(f)), shakeTree(id, x, z) { scatter({ x, z }, 5, 0.25); },
     update(dt, frame) {
       const e = ctx.env, storm = e.storm > 0.4 || e.rain > 0.65 || e.snow > 0.6; if (!treeList.length || (scan -= dt) < 0) { refreshTrees(); scan = 9; }
-      const danger = 5.5 + ctx.player.speed * 1.15;
+      const danger = (5.5 + ctx.player.speed * 1.15) * (1 - 0.55 * (ctx.player.stealth || 0));
       for (const f of flocks) {
         // the circling centre follows the player along the coast (gulls) or from grove to grove (parrots)
         if (f.kind === 0) { const pa = Math.hypot(P.x, P.z) > 8 ? Math.atan2(P.z, P.x) : 1.4, R = L.shoreR(pa) - 4; f.c.x = damp(f.c.x, Math.cos(pa) * R + Math.sin(ctx.time.t * 0.05) * 14, 0.12, dt); f.c.z = damp(f.c.z, Math.sin(pa) * R + Math.cos(ctx.time.t * 0.043) * 14, 0.12, dt); }

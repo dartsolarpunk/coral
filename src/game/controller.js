@@ -1,7 +1,7 @@
 // The player: a two metre panther as a kinematic body with weight. Modes: ground, air, climb (trunks, boulders, steep limbs), swim,
 // hang (forepaws hooked on a limb, rim or ledge: swings, shimmies, pulls itself up; game/grip.js holds that part).
 // It never reads the DOM. HUD, keyboard, gamepad and the walkthrough bot all fill the same input object:
-//   {mx, my (stick, right/up, -1..1, length may pass 1), sprint, walk (never faster than a walk), jump (held), jumpTaps (counts presses, optional), roar, dive (held)}
+//   {mx, my (stick, right/up, -1..1, length may pass 1), sprint, walk (never faster than a walk), sneak (low and slow), jump (held), jumpTaps (counts presses, optional), roar, dive (held)}
 import * as THREE from 'three';
 import { GROUP } from '../core/physics.js';
 import { createGrip } from './grip.js';
@@ -11,7 +11,7 @@ import { createRockClimb } from './rockclimb.js';
 
 /** Everything you may want to tune for feel. */
 export const FEEL = {
-  walk: 1.4, stroll: 1.75, trot: 3, run: 7.5, sprint: 10, mass: 60, swim: 2.3, swimFast: 3.4,
+  walk: 1.4, stroll: 1.75, sneak: 1.05, trot: 3, run: 7.5, sprint: 10, mass: 60, swim: 2.3, swimFast: 3.4,
   dive: 2.8, diveFast: 4.8, rise: 2.3, sink: 2.2, floorWalk: 1.7, // under water, m/s
   leap: 12, leapUp: 7.9, leap2: 13.5, leap2Up: 8.2, tapGap: 0.36, holdFor: 2, // double tap = long jump; hold 2 s = double long jump
   gUp: 19, gDown: 27, gCut: 46, jump: 7.8, coyote: 0.12, buffer: 0.15, airAccel: 6,
@@ -153,9 +153,10 @@ export async function createController(ctx, animator = null) {
     // speed from the stick, with flat spots at walk and trot so the gaits settle
     const branch = isBranch(s) ? balance(s, h) : (sideT = tipT = 0); if (branch < 0) return; state.track = branch ? clamp(branch * 0.55, 0.03, 1) : 1; const tilt = Math.atan2(fy - hy, FRONT + HIND), wl = ph.waterAt(pos.x, pos.z), depth = Math.max(0, wl - y); state.waterDepth = depth;
     let vt = mag < 0.1 ? 0 : lerp(0.7, F.walk, smoothstep(0.1, 0.24, mag)); vt = lerp(vt, F.trot, smoothstep(0.38, 0.55, mag)); vt = lerp(vt, F.run, smoothstep(0.7, 0.92, mag)); if (input.sprint && mag > 0.3) vt = F.sprint; if (branch) vt = Math.min(vt, lerp(1.5, 7.5, smoothstep(0.09, 0.3, branch)));
-    if (input.walk) vt = Math.min(vt, F.stroll); // Run is switched off
+    if (input.walk) vt = Math.min(vt, F.stroll); if (input.sneak) { vt = Math.min(vt, F.sneak); latchT = Math.max(0, latchT - h * 0.8); } // Walk and Sneak. Pressed against a trunk she hides behind, she takes her time before she climbs it
     vt *= 1 - 0.38 * clamp(Math.sin(tilt) / 0.7) - 0.4 * clamp((depth - 0.12) / 0.5);
     if (lockT > 0) vt = 0;
+    if (P.load > 0) vt *= 1 - 0.4 * P.load; // something heavy in her mouth (game/carry.js)
     if (P.hurt > 0) vt *= 1 - 0.38 * P.hurt; // hurt by a wild animal: slower until it heals (wild/wild.js)
     let vF = vel.x * fwd.x + vel.z * fwd.z, vS = vel.x * fwd.z - vel.z * fwd.x; const err = vt > 0 ? wrapAngle(Math.atan2(wantDir.x, wantDir.z) - yaw) : 0, ae = Math.abs(err);
     // hard reversal: dig in, slide, then whip round
@@ -214,8 +215,8 @@ export async function createController(ctx, animator = null) {
     const sp = Math.hypot(vel.x, vel.z); if (mag > 0.1) { const cap = Math.max(sp, 3.5); vel.x += wantDir.x * F.airAccel * mag * h; vel.z += wantDir.z * F.airAccel * mag * h; const s2 = Math.hypot(vel.x, vel.z); if (s2 > cap) { vel.x *= cap / s2; vel.z *= cap / s2; } yawRate = damp(yawRate, clamp(wrapAngle(Math.atan2(wantDir.x, wantDir.z) - yaw) * 4, -2.2, 2.2), 8, h); } else yawRate = damp(yawRate, 0, 6, h);
     yaw = wrapAngle(yaw + yawRate * h); fwd.set(Math.sin(yaw), 0, Math.cos(yaw)); pos.addScaledVector(vel, h); collide(h);
     pitch = dampAngle(pitch, clamp(Math.atan2(vel.y, Math.max(sp, 4)) * 0.62, -0.75, 0.6), 8, h); roll = dampAngle(roll, 0, 8, h); state.sliding = damp(state.sliding, 0, 8, h);
-    if (mag > 0.3 && wall.s?.climbable && wall.s.ref !== noLatch && (wall.s.tag !== 'limb' || (wall.s.r > 0.07 && grip.steep(wall.s))) && wall.s.bb.max.y - pos.y > 0.7 && headOn(wall.s, wall.n)) return startClimb(wall.s, Math.max(sp, 1), Math.max(0, -vel.y));
-    if (mag > 0.3 && noLatch !== rock.cliff.ref && rock.grab(pos, wantDir)) return startClimb(rock.cliff, Math.max(sp, 1));
+    if (!ctx.jaws?.wanting && mag > 0.3 && wall.s?.climbable && wall.s.ref !== noLatch && (wall.s.tag !== 'limb' || (wall.s.r > 0.07 && grip.steep(wall.s))) && wall.s.bb.max.y - pos.y > 0.7 && headOn(wall.s, wall.n)) return startClimb(wall.s, Math.max(sp, 1), Math.max(0, -vel.y));
+    if (!ctx.jaws?.wanting && mag > 0.3 && noLatch !== rock.cliff.ref && rock.grab(pos, wantDir)) return startClimb(rock.cliff, Math.max(sp, 1));
     const wl = ph.waterAt(pos.x, pos.z), vy = vel.y; ph.groundAt(pos.x, pos.z, pos.y, vy > 0 ? 0.05 : 0.38 - Math.min(0, vy * h), gC, grip.slipping ? notSlip : undefined); state.waterDepth = Math.max(0, wl - gC.y);
     if (pos.y < wl - 0.5 && wl - gC.y > 0.6) { splash(clamp(-vy / 14, 0.15, 1.2)); vel.x *= 0.55; vel.z *= 0.55; vel.y *= 0.45; setMode('swim'); return; }
     if (pos.y < gC.y + 0.01) {
@@ -409,6 +410,8 @@ export async function createController(ctx, animator = null) {
     setFound(has) { goals.clear(); L.SHARDS.forEach((q, i) => { if (q.where.startsWith('tree:') && !has(i)) goals.add(i); }); },
     /** A blow: knocks her along x,z and, with y > 0, off her feet. She lets go of whatever she climbs. */
     shove(x, y, z) { if (mode === 'hang') { grip.shaken(); setMode('air'); airT = 0; } else if (mode === 'climb') { noLatch = climb?.ref || null; noLatchT = 0.8; setMode('air'); airT = 0; } vel.x += x; vel.z += z; if (y > 0 && mode !== 'swim') { if (mode === 'ground') { setMode('air'); airT = 0; coyote = 0; pos.y += 0.03; startBlend(0.08); } jumping = false; vel.y = Math.max(vel.y, y); } landing = Math.max(landing, 0.5); buffer = 0; },
+    /** Off the ground at exactly this speed, a leap somebody else aimed (sneak.js). */
+    pounce(x, y, z) { if (mode !== 'ground' || ride) return false; yaw = Math.atan2(x, z); yawRate = 0; if (support?.dyn) kick(support, pos.x, pos.y, pos.z, 0, -F.mass * 2, 0); setMode('air'); support = null; jumping = true; leap = 1; airT = 0; coyote = 0; buffer = 0; lockT = 0; pos.y += 0.02; vel.set(x, y, z); ev.emit('leap', { pos: shown, stage: 1, of: 1, ambush: true }); return true; },
     roar() { animator?.roar?.(); ev.emit('roar', { pos: shown }); },
     update(dt, input = NOIN) {
       dt = Math.min(dt, 0.066); if (dt <= 0) return; if (!api.enabled) input = NOIN;

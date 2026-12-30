@@ -31,21 +31,27 @@ import { createPose } from './game/pose.js';
 import { createCarry } from './game/carry.js';
 import { createCatapult } from './game/catapult.js';
 import { createFight } from './game/fight.js';
+import { createSneak } from './game/sneak.js';
 import { createVines } from './game/vines.js';
+import { createJaws } from './game/jaws.js';
+import { createGlow } from './game/glow.js';
 import { createTreasures } from './life/treasures.js';
 import { createStory } from './story/story.js';
 
 const q = new URLSearchParams(location.search), manual = q.has('manual');   // manual: tests step the game by hand
 const breathe = () => new Promise((r) => setTimeout(r));                      // let the loading screen paint
 
+const savedGraphics = () => { try { return JSON.parse(localStorage.getItem('panther-island-settings') || '{}').gfx; } catch { return null; } };
+
 async function boot() {
   const canvas = document.getElementById('view'), fixed = q.get('tier'), tier = TIERS[fixed] ? fixed : null; // ?tier=low|medium|high|ultra pins it
-  const ctx = createCtx(canvas, tier || 'medium'); if (!tier && ctx.perf.gpu.guess !== 'medium') ctx.setQuality(ctx.perf.gpu.guess);
+  const picked = tier || manual ? null : { medium: 'medium', high: 'high', ultra: 'high' }[savedGraphics()]; // a player's own pick is there from the first plant on
+  const ctx = createCtx(canvas, tier || picked || 'medium'); if (picked === 'high' && !ctx.perf.gpu.touch) ctx.setQuality('ultra'); if (!tier && !picked) { const k = (!manual && ctx.perf.remembered) || ctx.perf.gpu.guess; if (k !== 'medium') ctx.setQuality(k); }
   ctx.asset = async (n) => { const inline = document.getElementById('asset:' + n); if (inline) return Uint8Array.from(atob(inline.textContent.trim()), (c) => c.charCodeAt(0)).buffer; // single-file build
     const r = await fetch(new URL('../assets/' + n, import.meta.url)); if (!r.ok) throw new Error(n + ' did not load'); return r.arrayBuffer(); };
   window.ctx = ctx;
   const counts = (window.counts = {}); for (const k of ['jump', 'land', 'climbStart', 'climbEnd', 'splash', 'treeShake', 'impact', 'gate', 'perch', 'skid', 'roar']) ctx.events.on(k, () => (counts[k] = (counts[k] || 0) + 1));
-  const hud = await createHud(ctx), times = (window.bootTimes = {}); let done = 0; const total = 23;
+  const hud = await createHud(ctx), times = (window.bootTimes = {}); let done = 0; const total = 24;
   const part = async (key, words, make) => { hud.progress(done / total, words); await breathe(); const t = performance.now(), m = await make(); times[key] = Math.round(performance.now() - t); done++; return m; };
 
   const weather = (ctx.weather = await part('weather', 'Painting the sky', () => createWeather(ctx)));
@@ -69,9 +75,10 @@ async function boot() {
   const props = await part('props', 'Stacking crates', () => createProps(ctx));
   const controller = await part('controller', 'Finding footing', () => createController(ctx, animator));
   const camera = await part('camera', 'Framing the view', () => createCamera(ctx, controller));
-  const pose = createPose(ctx, { bones: model.bones, group: model.group }), carry = await createCarry(ctx), fight = await createFight(ctx), catapult = await createCatapult(ctx), stones = await createStones(ctx), critters = await part('critters', 'Waking the rabbits', () => createCritters(ctx)); createFoley(ctx);
+  const pose = createPose(ctx, { bones: model.bones, group: model.group }), carry = await createCarry(ctx), fight = await createFight(ctx), sneak = createSneak(ctx), catapult = await createCatapult(ctx), stones = await createStones(ctx), critters = await part('critters', 'Waking the rabbits', () => createCritters(ctx)); createFoley(ctx);
   const wild = await part('wild', 'Calling the wild ones', () => createWild(ctx));
   const vines = await part('vines', 'Hanging the vines', () => createVines(ctx, { trees: plants.trees }));
+  const jaws = await part('knobs', 'Breaking off a few branches', () => createJaws(ctx, { trees: plants.trees })), glow = await createGlow(ctx);
   const treasures = await part('treasures', 'Hiding old treasures', () => createTreasures(ctx));
   const audio = await part('audio', 'Tuning the surf', () => createAudio(ctx));
   const soundtrack = await createSoundtrack(ctx, { saved: hud.settings.music || {} });
@@ -86,11 +93,11 @@ async function boot() {
   const update = (dt) => {
     tick(ctx, dt); const input = window.botInput || hud.input, P = ctx.player;
     plants.update(dt); saplings.update(dt); hud.update(dt); const aboard = story.update(dt, input); // aboard: Coral sits in the plane, or the closing scene runs
-    if (!aboard) { catapult.before(dt, input); controller.update(dt, input); }
+    sneak.before(dt, input, !!aboard); if (!aboard) { catapult.before(dt, input); controller.update(dt, input); sneak.update(dt); }
     if (P.mode === 'swim') { wetFor += dt; dryAt = -1; } else if (wetFor > 1) { wetFor = 0; dryAt = 0.5; }
     if (dryAt > 0 && (dryAt -= dt) <= 0 && P.speed < 4) { animator.shake(); fur?.shake(); }
     if (aboard) story.pose(dt, animator); else animator.update(dt, controller.state); pose.update(dt); if (!aboard) { fight.update(dt, input); carry.update(dt, input); catapult.update(dt, input); } stones.update(dt); critters.update(dt); P.mouthPos = animator.info.mouthPos;
-    props.update(dt); fort.update(dt); vines.update(dt); treasures.update(dt); if (!story.camera(dt, input)) camera.update(dt, input); face.update(dt, controller.state);
+    props.update(dt); fort.update(dt); vines.update(dt); if (!aboard) jaws.update(dt, input); treasures.update(dt); glow.update(dt, !aboard); if (!story.camera(dt, input)) camera.update(dt, input); face.update(dt, controller.state);
     // the skin under a grown coat needs no detail unless the face fills the screen
     model.setLOD(camera.mode === 'play' && camera.arm > (fur?.grown > 0.95 ? 1.9 : 9) ? 1 : 0); model.update(dt); fur?.update(dt);
     weather.update(dt); terrain.update(dt); rocks.update(dt); ocean.update(dt); deep.update(dt); reef.update(dt); shards.update(dt); life.update(dt); wild.update(dt); audio.update(dt);
@@ -103,7 +110,7 @@ async function boot() {
   await Promise.race([ctx.renderer.compileAsync(ctx.scene, ctx.camera).catch(() => {}), new Promise((r) => setTimeout(r, 25000))]);
   hud.progress(0.98, 'Almost there'); await breathe();
   ctx.setFx({}); ctx.step(1); await breathe(); ctx.step(1);           // compiles every shader behind the title
-  if (!tier && !manual) await ctx.perf.calibrate(() => ctx.step(1, 1 / 60), () => hud.progress(0.99, 'Finding the best picture')); // draws the real scene a few times and picks the effects this GPU can hold
+  if (!tier && !picked && !manual) await ctx.perf.calibrate(() => ctx.step(1, 1 / 60), () => hud.progress(0.99, 'Finding the best picture')); // draws the real scene a few times and picks the effects this GPU can hold
   hud.ready({ controller, camera, weather, shards, animator, audio, soundtrack, tier }); if (!manual) soundtrack.begin();   // music from the title screen on
   if (q.has('bot')) hud.start(true);
   if (!manual) {

@@ -68,6 +68,14 @@ vec3 shadeHit(vec3 p,int m){ vec3 n,q=(p-uV0)/X0;
   if(n.y>.4) A=mix(A,vec3(.8),uSnow*step(.1,p.y)); float s=shadowAt(p+n*.2); if(s<0.) s=.8; float k=m==6?.55:max(dot(n,uSunDir),0.); return A*(uSunRad*k*s+uAmb*(.55+.35*n.y)); }
 `;
 
+/** Leaf crowns as soft ellipsoids [x, y, z, rx, ry, rz, density]: climbing trees from the blueprint, forest trees from plants.js. Also used by core/sunmaps.js. */
+export function crowns(ctx) { if (ctx.plants?.crowns) return ctx.plants.crowns; // the baked trees know where their leaves are
+ 
+  const out = []; for (const t of CLIMB_TREES) { const y = height(t.x, t.z); if (t.kind === 'elder') out.push([t.x + 0.3, y + t.h * 0.66, t.z, 9.5, 5.6, 9.5, 0.55]); else if (t.kind === 'palm') out.push([t.x + t.h * t.lean, y + t.h * 0.97, t.z, 2.7, 1.1, 2.7, 0.45]); else if (t.kind === 'giant') { const d = t.deck ?? y + t.h * 0.6; out.push([t.x, (d + y + t.h) / 2 + 1, t.z, 8.5, (y + t.h - d) * 0.55, 8.5, 0.5]); } else out.push([t.x + t.h * t.lean * 0.7, y + t.h * 0.78, t.z, t.h * 0.36, t.h * 0.24, t.h * 0.36, 0.62]); }
+  for (const s of ctx.physics.statics) if (s.crown) out.push(s.crown); // forest trees: plants.js hangs [x, y, z, rx, ry, rz, density] on the lowest piece of each trunk
+  return out;
+}
+
 export class RayTracer {
   constructor(ctx, pipe) {
     this.ctx = ctx; this.pipe = pipe; this.frame = 0; this.level = 0; const T = ctx.terrainMaps, P = pipe.uniforms, U = ctx.uniforms; const v3 = () => new THREE.Vector3(), HF = { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false }; this.HF = HF;
@@ -171,12 +179,7 @@ export class RayTracer {
   dispose() { this.free(); this.w = 0; for (const v of this.vol) { v.rt.forEach((t) => t.dispose()); v.ready = false; v.slice = -1; v.at.x = 1e9; } this.uH.uHas.value = 0; }
 
   // ---------------------------------------------------------------- volumes
-  /** Leaf crowns as soft ellipsoids: climbing trees from the blueprint, forest trees from their trunk colliders. */
-  _crowns() {
-    const out = [], n = this.ctx.physics.statics.length; if (this.ctx.plants?.crowns) { this._crownN = n; return (this.crowns = this.ctx.plants.crowns); } for (const t of CLIMB_TREES) { const y = height(t.x, t.z); if (t.kind === 'elder') out.push([t.x + 0.3, y + t.h * 0.66, t.z, 9.5, 5.6, 9.5, 0.55]); else if (t.kind === 'palm') out.push([t.x + t.h * t.lean, y + t.h * 0.97, t.z, 2.7, 1.1, 2.7, 0.45]); else if (t.kind === 'giant') { const d = t.deck ?? y + t.h * 0.6; out.push([t.x, (d + y + t.h) / 2 + 1, t.z, 8.5, (y + t.h - d) * 0.55, 8.5, 0.5]); } else out.push([t.x + t.h * t.lean * 0.7, y + t.h * 0.78, t.z, t.h * 0.36, t.h * 0.24, t.h * 0.36, 0.62]); }
-    for (const s of this.ctx.physics.statics) if (s.crown) out.push(s.crown); // forest trees: plants.js hangs [x, y, z, rx, ry, rz, density] on the lowest piece of each trunk
-    this._crownN = n; return (this.crowns = out);
-  }
+  _crowns() { this._crownN = this.ctx.physics.statics.length; return (this.crowns = crowns(this.ctx)); }
   /** Pack the colliders near one volume into its data texture: cell heads, primitives, index lists. */
   _pack(l, o) {
     const [nx, ny, nz, vx, cs, far] = DIM[l], C = [nx, ny, nz].map((n) => (n * vx) / cs), a = this.data[l].image.data, nc = C[0] * C[1] * C[2], cap = LW * LH[l]; if (!this.crowns || Math.abs(this._crownN - this.ctx.physics.statics.length) > 40) this._crowns();

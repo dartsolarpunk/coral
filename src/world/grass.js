@@ -7,7 +7,7 @@ import { patch, WIND, NOISE } from '../core/shaderlib.js';
 import { LEAF } from './flora/leaftex.js';
 
 const TS = 4, MAP = 232, MR = 384;          // tile size (m), covered area (m), mask resolution
-const PATCH = [[620, 2], [300, 1], [110, 1]]; // tufts per tile, segments per tuft
+const PATCH = [[900, 2], [620, 1], [250, 1]]; // tufts per tile, segments per tuft
 const NEAR = 6, MIDD = 14, KEEP = 7;    // distance (m) of the patch switches, density falloff length
 
 /** Ground map: r = height, g = density 0..1, b = blade length factor, a = dryness (dune grass near sand). */
@@ -50,12 +50,22 @@ void blade(){
   vec3 tg=normalize(vec3(2.*bend.x*t,up*(1.-.36*t),2.*bend.y*t)); vec3 fn=normalize(cross(vec3(sd.x,0.,sd.y),tg)); if(dot(fn.xz,vd)<0.) fn=-fn; gN=normalize(fn*.45+vec3(sd.x,0.,sd.y)*position.x*.28+vec3(0.,.95,0.));
   vGu=vec3(h1>.5?position.x*.5+.5:.5-position.x*.5,t,h2+m.a*.5+vnoise(b*.23)*.4>.95?1.:0.); vG=vec4(t,h1,m.a,clump); vGt=vec2(vnoise(b*.11+3.),h2);
 }`;
+/** The tufts once more, seen from the sun: writes depth only. `cameraPosition` is the sun's here, so the blades take the player's camera from uEye and stand exactly as they are drawn. */
+function caster(ctx, uni, lists, map, camera) {
+  const uEye = { value: new THREE.Vector3() }, m = patch(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, colorWrite: false }), 'grassSun', { ...uni, uEye }, (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${NOISE}\nuniform vec3 uEye;\n${VS.replaceAll('cameraPosition', 'uEye')}`).replace('void main() {', 'void main() {\nblade();').replace('#include <begin_vertex>', 'vec3 transformed=gP;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGu; uniform mediump sampler2DArray uLeafC;').replace('#include <map_fragment>', 'if(texture(uLeafC,vec3(vGu.xy,vGu.z>.5?14.:13.)).a<.42) discard;'); });
+  return lists.slice(0, 2).map((l, i) => { const g = new THREE.InstancedBufferGeometry(), at = new THREE.InstancedBufferAttribute(new Float32Array(4 * 64), 4); at.setUsage(THREE.DynamicDrawUsage); for (const k of ['position', 'aBlade']) g.setAttribute(k, l.g.attributes[k]); g.setIndex(l.g.index); g.setAttribute('aTile', at); g.boundingSphere = l.g.boundingSphere; const mesh = new THREE.Mesh(g, m); mesh.name = 'grass-sun-' + i;
+    return { mesh, update(c, R) { const a = at.array, hn = map.n / 2, e = camera.position; uEye.value.copy(e); g.setDrawRange(0, l.g.drawRange.count); let n = 0; for (let j = Math.floor((c.z - R) / TS); j <= Math.floor((c.z + R) / TS); j++) for (let k = Math.floor((c.x - R) / TS); k <= Math.floor((c.x + R) / TS); k++) { const x = k * TS, z = j * TS, ti = k + hn, tj = j + hn; if (n > 63 || ti < 0 || tj < 0 || ti >= map.n || tj >= map.n || !map.any[tj * map.n + ti] || Math.hypot(Math.max(x - c.x, 0, c.x - x - TS), Math.max(z - c.z, 0, c.z - z - TS)) > R) continue; const d = Math.hypot(Math.max(x - e.x, 0, e.x - x - TS), Math.max(z - e.z, 0, e.z - z - TS)); if ((d < NEAR ? 0 : 1) !== i) continue; a.set([x, z, (k * 7 + j * 13) & 3, 0], n++ * 4); }
+      g.instanceCount = n; mesh.visible = n > 0; if (n) { at.clearUpdateRanges(); at.addUpdateRange(0, n * 4); at.needsUpdate = true; } } }; });
+}
 export async function createGrass(ctx, { root, trees, tex, forest = () => 0 }) {
   const { uniforms: U, camera } = ctx; let q = ctx.quality; const map = await groundMap(ctx, trees, forest); const r = rng(33);
   // blue-noise-ish order: every prefix of the list covers the tile evenly (R2 sequence + jitter)
   const pts = []; for (let i = 0; i < PATCH[0][0]; i++) pts.push([(0.5 + i * 0.7548776662 + r() * 0.03) % 1, (0.5 + i * 0.5698402909 + r() * 0.03) % 1, r()]);
-  const uGrass = { value: new THREE.Vector3(1, 32, 1) }; const setQ = () => { const g = q.grass; uGrass.value.set(clamp(0.2 + 1.14 * g, 0.4, 1.15), lerp(20, 40, clamp(g)), lerp(1.45, 1.0, clamp(g))); }; setQ();
-  const mat = patch(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.75 }), 'grass', { uTime: U.uTime, uWind: U.uWind, uGust: U.uGust, uPlayer: U.uPlayer, uTemp: U.uTemp, uMap: { value: map.t }, uGrass, uLeafC: { value: tex.color }, uLeafS: { value: tex.size } }, (s) => {
+  const uGrass = { value: new THREE.Vector3(1, 32, 1) }; const setQ = () => { const g = q.grass; uGrass.value.set(Math.max(0.24, 1.2 * Math.pow(clamp(g), 1.4)), lerp(20, 48, clamp(g)), lerp(1.45, 0.94, clamp(g))); }; setQ();
+  const uni = { uTime: U.uTime, uWind: U.uWind, uGust: U.uGust, uPlayer: U.uPlayer, uTemp: U.uTemp, uMap: { value: map.t }, uGrass, uLeafC: { value: tex.color }, uLeafS: { value: tex.size } };
+  const mat = patch(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.75 }), 'grass', uni, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${NOISE}\n${VS}`).replace('void main() {', 'void main() {\nblade();').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=gN;').replace('#include <begin_vertex>', 'vec3 transformed=gP;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vG; varying vec2 vGt; varying vec3 vGu; uniform float uTemp,uLeafS; uniform mediump sampler2DArray uLeafC;')
       .replace('#include <map_fragment>', /* glsl */`float t=vG.x; vec4 gt=texture(uLeafC,vec3(vGu.xy,vGu.z>.5?14.:13.)); vec2 gq=fwidth(vGu.xy)*uLeafS; if(gt.a*(1.+.16*max(0.,log2(max(max(gq.x,gq.y),1e-3))))<.5) discard;
@@ -66,9 +76,9 @@ export async function createGrass(ctx, { root, trees, tex, forest = () => 0 }) {
         { float thru=pow(saturate(dot(geometryViewDir,-normalize(directLight.direction+normal*.2))),5.)*2.4; reflectedLight.directDiffuse+=directLight.color*diffuseColor.rgb*vec3(1.2,1.15,.45)*thru*t*RECIPROCAL_PI*(1.-wxSnow); }
         #endif`); });
   ctx.weatherize(mat, { snow: 0.5, wet: 0.7 });
-  const LISTS = PATCH.map(([n, seg], i) => { const g = patchGeo(n, seg, PATCH[0][0], pts), at = new THREE.InstancedBufferAttribute(new Float32Array(4 * 340), 4); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aTile', at); g.instanceCount = 0; const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = i < 2; m.name = `grass-lod${i}`; root.add(m); return { g, at, a: at.array, m, n: 0, tris: g.userData.tris, blades: n }; });
+  const LISTS = PATCH.map(([n, seg], i) => { const g = patchGeo(n, seg, PATCH[0][0], pts), at = new THREE.InstancedBufferAttribute(new Float32Array(4 * 340), 4); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aTile', at); g.instanceCount = 0; const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; m.name = `grass-lod${i}`; root.add(m); return { g, at, a: at.array, m, n: 0, tris: g.userData.tris, blades: n }; });
+  for (const c of caster(ctx, uni, LISTS, map, camera)) ctx.sunmaps?.near.add(c);
   const trim = () => { for (const l of LISTS) { const k = Math.min(1, uGrass.value.x * 1.02), per = l.g.index.count / l.blades; l.use = Math.ceil(l.blades * k); l.g.setDrawRange(0, l.use * per); } }; trim(); // blades are sorted by rank: lower density = shorter draw
-  // receiveShadow differs per LOD only on the CPU side; three reads it from the object
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(new THREE.Vector3(), 3.3); ctx.events.on('quality', (n) => { q = n; setQ(); trim(); });
   /** Plants shade out the grass at their feet: list of {x, z, R, H}. */
   const clearing = (list) => { const D = map.t.image.data, hf = THREE.DataUtils.toHalfFloat, un = THREE.DataUtils.fromHalfFloat, e = MAP / MR; for (const p of list) { const r = p.R * 0.95 + 0.2, k = clamp(p.H / 0.9, 0.25, 1), i0 = Math.max(0, Math.floor((p.x - r + MAP / 2) / e)), i1 = Math.min(MR - 1, Math.ceil((p.x + r + MAP / 2) / e)), j0 = Math.max(0, Math.floor((p.z - r + MAP / 2) / e)), j1 = Math.min(MR - 1, Math.ceil((p.z + r + MAP / 2) / e)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const f = 1 - smoothstep(0.35, 1.05, Math.hypot((i + 0.5) * e - MAP / 2 - p.x, (j + 0.5) * e - MAP / 2 - p.z) / r); if (f <= 0) continue; const o = (j * MR + i) * 4; D[o + 1] = hf(un(D[o + 1]) * (1 - 0.55 * f * k)); D[o + 2] = hf(Math.max(0.25, un(D[o + 2]) * (1 - 0.5 * f * k))); } } map.t.needsUpdate = true; };
