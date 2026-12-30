@@ -30,21 +30,23 @@ export function createPerf(ctx) {
   function drain() { const bad = gl.getParameter(tq.GPU_DISJOINT_EXT); while (waiting.length && gl.getQueryParameter(waiting[0].q, gl.QUERY_RESULT_AVAILABLE)) { const q = waiting.shift(); if (!bad) { const v = gl.getQueryParameter(q.q, gl.QUERY_RESULT) / 1e6; gms[q.name] = gms[q.name] === undefined ? v : gms[q.name] * 0.9 + v * 0.1; } free.push(q); } }
   const flush = () => { ctx.renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; // waits until the GPU is really done
   /** Average ms of fn drawn flat out, no matter what the screen refresh is. Warms up first, because phones raise their clocks slowly. */
-  function flatOut(fn, budget = 220, warm = 60) { fn(); flush(); const t0 = performance.now(); let n = 0, best = 1e9, sum = 0, k = 0; do { const a = performance.now(); fn(); flush(); const d = performance.now() - a; n++; if (a - t0 > warm || n > 2) { best = Math.min(best, d); sum += d; k++; } } while (performance.now() - t0 < budget && n < 60 || k < 2); return (sum / k + best) / 2 / cheat; }
+  function flatOut(fn, budget = 220, warm = 60) { fn(); flush(); const t0 = performance.now(); let n = 0, best = 1e9, sum = 0, cpu = 0, k = 0; do { const a = performance.now(); fn(); const b = performance.now(); flush(); const d = performance.now() - a; n++; if (a - t0 > warm || n > 2) { best = Math.min(best, d); sum += d; cpu += b - a; k++; } } while (performance.now() - t0 < budget && n < 60 || k < 2); const ms = (sum / k + best) / 2 / cheat; flat = { ms, cpu: cpu / k / cheat }; return ms; }
+  let flat = { ms: 0, cpu: 0 }; /** The frame time to expect in play: processor and GPU work side by side there, while the test above adds them up. A tenth on top for what overlaps badly. */ const expect = () => Math.max(flat.cpu, flat.ms - flat.cpu) * 1.1;
 
   // ---- the ladder
   let base = 0, rung = 1, slow = 0, good = 0, T = 0, cool = 6, trial = 0, busy = false; const barred = new Map();
   const apply = (i) => { rung = i; const [t, rt, vol, ms] = LADDER[i]; const F = ctx.fx, u = ctx.fxUser || {}; F.rt = u.rt ?? rt; F.vol = u.vol ?? vol; if (ctx.quality.key !== t) ctx.setQuality(t); else ctx.setFx({}); ctx.quality.minScale = ms; if (i > 1) ctx.quality.targetFps = Math.max(ctx.quality.targetFps, i > 2 ? 53 : 46); slow = good = T = 0; cool = 5; clear(); };
   /** Change rung without a stall: new shaders are compiled first, off the main thread where the browser can. */
   async function go(i) { if (busy) return; busy = true; const [t, rt, vol] = LADDER[i], u = ctx.fxUser || {}; await quietly(() => pipe.prepare({ rt: u.rt ?? rt, vol: u.vol ?? vol })); apply(i); busy = false; remember(); }
-  const remember = () => { if (!manual) quietly(() => localStorage.setItem(KEY, JSON.stringify({ gpu: gpu.name, rung, v: 3, t: Date.now() }))); };
-  const known = () => { const k = quietly(() => JSON.parse(localStorage.getItem(KEY) || 'null')); return k && k.v === 3 && k.gpu === gpu.name && Date.now() - k.t < 1728e5 && LADDER[k.rung] ? k.rung : null; };
+  const remember = () => { if (!manual) quietly(() => localStorage.setItem(KEY, JSON.stringify({ gpu: gpu.name, rung, v: 4, t: Date.now() }))); };
+  const known = () => { const k = quietly(() => JSON.parse(localStorage.getItem(KEY) || 'null')); return k && k.v === 4 && k.gpu === gpu.name && Date.now() - k.t < 1728e5 && LADDER[k.rung] ? k.rung : null; };
   const top = () => (gpu.touch ? 4 : 5);
 
   const api = {
     /** the quality Auto found on this GPU in the last two days, or null */ get remembered() { const k = known(); return k === null ? null : LADDER[k][0]; }, /** true once Auto has measured this GPU, or remembers it */ measured: false, gpu, stats, gpuMs: gms, ladder: LADDER, get rung() { return rung; }, mark, measure, flatOut, apply, go, clear, info: '',
     get timing() { return timing; }, set timing(v) { timing = v && !!tq; },
     /** One animation frame happened at time t (ms). */
+    /** What our own code took of the last frame, ms, smoothed. */ busyMs: 0, spent(ms) { api.busyMs += (ms - api.busyMs) * 0.05; },
     frame(t) { if (lastT) { const d = t - lastT; if (d < 400) { ring[head] = d; head = (head + 1) % N; count = Math.min(N, count + 1); } } lastT = t; },
     /** Runs behind the loading screen, or remembers the last two days' answer. draw() must update and render one frame. */
     async calibrate(draw, progress) {
@@ -52,21 +54,21 @@ export function createPerf(ctx) {
       if (old !== null && Math.abs(old - i0) < 9 && !(old > 0 && i0 === 0)) { await quietly(() => pipe.prepare({ rt: LADDER[old][1], vol: LADDER[old][2] })); apply(old); api.info = `rung ${old}, remembered`; return rung; }
       if (gpu.guess === 'low') { apply(0); const m = flatOut(draw); api.info = `small GPU ${m.toFixed(1)}`; if (m > 9 || gpu.soft) return rung; } // a small GPU by its name still gets its chance when it is quick
       // time budget per frame with the GPU waited for: update + draw. 15 ms leaves room for 60 fps on a phone that also has to run the browser
-      const good = 14.5, okay = 24; apply(1); let ms = flatOut(draw); log.push('1:' + ms.toFixed(1)); if (ms > 30) { apply(0); api.info = log.join(' ') + ' -> 0'; remember(); return rung; }
-      let i = 1; for (let k = 2; k <= top(); k++) { if (ms > (k <= 3 ? good * 0.9 : good * 0.62)) break; progress?.(k); await rest(); await quietly(() => pipe.prepare({ rt: LADDER[k][1], vol: LADDER[k][2] })); apply(k); draw(); await rest(); const m = flatOut(draw); log.push(k + ':' + m.toFixed(1)); if (m > (k <= 3 && gpu.touch ? Math.min(okay, good * 1.2) : good)) { apply(i); break; } i = k; ms = m; }
+      const good = 14.5, okay = 24; apply(1); let ms = flatOut(draw); log.push('1:' + ms.toFixed(1) + '/' + flat.cpu.toFixed(1)); if (ms > 38 || expect() > 30) { apply(0); api.info = log.join(' ') + ' -> 0'; remember(); return rung; }
+      let i = 1; for (let k = 2; k <= top(); k++) { if (gpu.touch ? expect() > (k <= 3 ? 13 : 10.5) || ms > (k <= 3 ? 21 : 16) : ms > (k <= 3 ? good * 0.9 : good * 0.62)) break; progress?.(k); await rest(); await quietly(() => pipe.prepare({ rt: LADDER[k][1], vol: LADDER[k][2] })); apply(k); draw(); await rest(); const m = flatOut(draw); log.push(k + ':' + m.toFixed(1) + '/' + flat.cpu.toFixed(1)); if (gpu.touch ? expect() > 15.5 || m > (k <= 3 ? okay : 20) : m > good) { apply(i); break; } i = k; ms = m; }
       api.info = log.join(' ') + ' -> ' + rung; remember(); return rung;
     },
     /** Every played frame while Graphics is on Auto. Resolution moves first (pipeline.adapt), then a rung. */
     watch(dt) {
       if (busy || manual || document.hidden) return; if (pipe.refused === 'low' && rung === 0) { base = 1; apply(1); remember(); return; } if ((cool -= dt) > 0) return; T += dt; if (T < 1) return; T = 0; const s = measure(), q = ctx.quality, low = LADDER[rung][3]; if (count < 60) return;
-      const floor = gpu.touch ? (rung >= 3 ? 46 : 34) : 48; const bad = s.fps < floor && pipe.scale <= low + 0.04; slow = bad ? slow + 1 : Math.max(0, slow - 1);
+      const floor = gpu.touch ? (rung >= 3 ? 46 : 34) : 48; const held = s.fps > 28.5 && s.fps < 31 && s.low1 > 24; /* a steady 30: the phone's battery saver holds it there, a lighter picture would not help */ const bad = s.fps < floor && !held && pipe.scale <= low + 0.04; slow = bad ? slow + 1 : Math.max(0, slow - 1);
       if (trial > 0) { trial--; if (s.fps < 52) { slow = 99; } else if (!trial) remember(); }
       if (slow > 3 && rung > base) { barred.set(rung, performance.now() + (trial > 0 || slow > 90 ? 9e8 : 24e4)); trial = 0; go(rung - 1); return; }
       const hz = s.fps > 57 && s.low1 > 40 && pipe.scale > 0.98; good = hz ? good + 1 : 0; const next = rung + 1, gpuSum = gms.scene ? gms.scene + (gms.light || 0) + (gms.fog || 0) + (gms.water || 0) + (gms.post || 0) : 0;
       // up only after a long smooth stretch, and on phones only for effects, never a whole tier in the middle of play
       if (good > 25 && next <= top() && !(gpu.touch && LADDER[next][0] !== q.key) && (barred.get(next) || 0) < performance.now() && !(gpuSum > 11)) { trial = 8; go(next); }
     },
-    text() { const s = measure(), q = ctx.quality, w = pipe.rtB.width, h = pipe.rtB.height, rays = pipe.rtOn ? (q.rt > 1 ? 4 : 3) : 0; const g = Object.keys(gms).length && timing ? '\ngpu ' + Object.entries(gms).map(([k, v]) => `${k} ${v.toFixed(1)}`).join('  ') : ''; return `${s.fps.toFixed(0)} fps  ${s.ms.toFixed(1)} ms  1% low ${s.low1.toFixed(0)}\n${q.key}  ${w}x${h} (${Math.round(pipe.scale * 100)}%)\nrays ${rays ? (rays / 4).toFixed(2) + ' per pixel' : 'off'}  fog ${pipe.volOn ? (q.vol > 1 ? 16 : 10) + ' steps' : 'off'}\n${gpu.name.slice(0, 46)}${api.info ? '\ntest ' + api.info : ''}${g}`; },
+    text() { const s = measure(), q = ctx.quality, w = pipe.rtB.width, h = pipe.rtB.height, rays = pipe.rtOn ? (q.rt > 1 ? 4 : 3) : 0; const g = Object.keys(gms).length && timing ? '\ngpu ' + Object.entries(gms).map(([k, v]) => `${k} ${v.toFixed(1)}`).join('  ') : ''; return `${s.fps.toFixed(0)} fps  ${s.ms.toFixed(1)} ms  1% low ${s.low1.toFixed(0)}  code ${api.busyMs.toFixed(1)}\n${q.key}  ${w}x${h} (${Math.round(pipe.scale * 100)}%)\nrays ${rays ? (rays / 4).toFixed(2) + ' per pixel' : 'off'}  fog ${pipe.volOn ? (q.vol > 1 ? 16 : 10) + ' steps' : 'off'}\n${gpu.name.slice(0, 46)}${api.info ? '\ntest ' + api.info : ''}${g}`; },
     bench: (draw) => runBench(ctx, api, draw),
   };
   return api;

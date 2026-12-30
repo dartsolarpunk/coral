@@ -72,7 +72,7 @@ async function boot() {
   ctx.scene.add(model.group); ctx.player.group = model.group;
   const animator = await part('motion', 'Stretching', () => createAnimator(ctx, { bones: model.bones, group: model.group }));
   const face = createFace(ctx, { bones: model.bones, group: model.group, model, animator });
-  const fur = await part('fur', 'Brushing the coat', () => (q.get('fur') === '0' ? null : createFur(ctx, { ...model, map: model.material.map })));
+  const fur = await part('fur', 'Brushing the coat', () => (q.get('fur') === '0' ? null : createFur(ctx, { ...model, map: model.material.map, hair: model.hair })));
   const props = await part('props', 'Stacking crates', () => createProps(ctx));
   const controller = await part('controller', 'Finding footing', () => createController(ctx, animator));
   const camera = await part('camera', 'Framing the view', () => createCamera(ctx, controller));
@@ -117,7 +117,7 @@ async function boot() {
   if (q.has('bot')) hud.start(true);
   if (!manual) {
     let last = performance.now();
-    const loop = (t) => { requestAnimationFrame(loop); const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000)); last = t; if (document.hidden || ctx.benching) return; ctx.perf.frame(t); update(dt); ctx.pipeline.render(dt); };
+    const loop = (t) => { requestAnimationFrame(loop); const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000)); last = t; if (document.hidden || ctx.benching) return; ctx.perf.frame(t); const t0 = performance.now(); update(dt); ctx.pipeline.render(dt); ctx.perf.spent(performance.now() - t0); };
     requestAnimationFrame(loop);
   }
   window.__ready = true;

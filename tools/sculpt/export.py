@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Turns the sculpt into the game's maps:  python3 tools/sculpt/export.py [sculpt dir] [out dir] [relief=1]
 coral-coat-<size>.webp   sRGB coat with the hairs, shading in the hollows
-coral-relief-<size>.jpg  R,G = tangent-space normal xy, B = roughness.   Same UV layout as assets/panther-color.webp."""
+coral-relief-<size>.jpg  R,G = tangent-space normal xy, B = roughness.
+coral-hair-1024.webp     her blues alone, for the strands of the fur.   Same UV layout as assets/panther-color.webp."""
 import sys, os, ctypes, numpy as np
 from PIL import Image
 D = sys.argv[1] if len(sys.argv) > 1 else '/tmp/coral-sculpt'; OUT = sys.argv[2] if len(sys.argv) > 2 else D; RELIEF = float(sys.argv[3]) if len(sys.argv) > 3 else 1.; HAIR = .42
@@ -42,3 +43,4 @@ for s in (1024, 2048, 4096):  # what the game loads
     if s > 1024: Image.open(f'{OUT}/coat-{s}.png').save(f'{OUT}/coral-coat-{s}.webp', quality=86, method=6)
     Image.open(f'{OUT}/relief-{s}.png').save(f'{OUT}/coral-relief-{s}.jpg', quality=86, subsampling=0, optimize=True)
 print('maps in', OUT)
+Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../assets/panther-color.webp')).convert('RGB').resize((1024, 1024), Image.LANCZOS).save(f'{OUT}/coral-hair-1024.webp', quality=90, method=6)

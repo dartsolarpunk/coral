@@ -5,7 +5,7 @@ import { patch } from '../core/shaderlib.js';
 import { createWhiskers } from './whiskers.js';
 import { createEyes, LID } from './eyes.js';
 import { createTongue, JOINTS } from './tongue.js';
-import { loadCoat, coatShader } from './coat.js';
+import { loadCoat, coatShader, SKIN } from './coat.js';
 
 function parse(buf) {
   if (ArrayBuffer.isView(buf)) buf = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
@@ -54,16 +54,16 @@ export async function createPantherModel(ctx) {
   const fur = furNormal(ctx.rng ? ctx.rng(77) : Math.random); 
 
   /** Tunables shared with the shaders. */
-  const uni = { uRim: { value: new THREE.Color(0.10, 0.55, 1.0) }, uRimPow: { value: 0.55 }, uGlow: { value: 0.0 }, uFurTex: { value: fur }, uNight: U.uNight, uSunDirP: U.uSunDir };
+  const uni = { uRim: { value: new THREE.Color(0.10, 0.55, 1.0) }, uRimPow: { value: 0.55 }, uGlow: { value: 0.0 }, uFurTex: { value: fur }, uUnder: { value: 0 }, uSkin: { value: SKIN }, uNight: U.uNight, uSunDirP: U.uSunDir };
   // --- coat
   const material = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, map, normalMap: look.relief, normalScale: new THREE.Vector2(1, 1), roughness: 0.54, metalness: 0, sheen: 0.55, sheenRoughness: 0.42, sheenColor: new THREE.Color(0.10, 0.42, 0.85), clearcoat: 0.16, clearcoatRoughness: 0.42, envMapIntensity: 1 });
   patch(material, 'pantherCoat', uni, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBake; varying float vBake;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBake=aBake;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBake; uniform vec3 uRim; uniform float uRimPow,uGlow,uNight; uniform sampler2D uFurTex;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBake; uniform vec3 uRim; uniform float uRimPow,uGlow,uNight,uUnder; uniform vec3 uSkin; uniform sampler2D uFurTex;')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         { float ao=vBake; reflectedLight.indirectDiffuse*=ao; reflectedLight.directDiffuse*=mix(1.,ao,.35); float nv=saturate(dot(normal,normalize(vViewPosition))); float so=saturate(pow(nv+ao,exp2(-16.*roughnessFactor-1.))-1.+ao); reflectedLight.indirectSpecular*=so; reflectedLight.directSpecular*=mix(1.,ao,.6); clearcoatSpecularIndirect*=so*ao; clearcoatSpecularDirect*=ao; sheenSpecularIndirect*=ao;
           // blue edge light: keeps the silhouette readable at dusk, fades in full sun
-          vec3 wn=inverseTransformDirection(normal,viewMatrix); float fr=pow(1.-nv,3.2)*(.55+.45*wn.y); totalEmissiveRadiance+=uRim*fr*ao*uRimPow*(.22+.85*uNight)+diffuseColor.rgb*(uGlow+.11*uNight); }`);
+          vec3 wn=inverseTransformDirection(normal,viewMatrix); float fr=pow(1.-nv,3.2)*(.55+.45*wn.y); totalEmissiveRadiance+=uRim*fr*ao*uRimPow*(.22+.85*uNight)*(1.-.6*bareSkin)+diffuseColor.rgb*(uGlow+.11*uNight); }`);
     coatShader(s);
   });
   ctx.weatherize?.(material, { snow: 0.25 });
@@ -81,7 +81,7 @@ export async function createPantherModel(ctx) {
   const sh = mk('shadow', sg, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), true); sh.receiveShadow = false; sh.onBeforeShadow = () => sg.setDrawRange(0, Infinity); sh.onAfterShadow = () => sg.setDrawRange(0, 0);
   let lod = -1; const LODS = [G.lod0, G.lod1, G.lod2];
   const setLOD = (i) => { i = Math.max(0, Math.min(2, i | 0)); if (i === lod) return; lod = i; meshes.body.geometry = LODS[i]; meshes.parts.visible = i < 2; }; setLOD(0);
-  return { group, bones, skeleton, meshes, material, eyes, tongue, whiskers, uniforms: uni, geometries: G, setLOD, get lod() { return lod; },
+  return { group, bones, skeleton, meshes, material, eyes, tongue, whiskers, uniforms: uni, geometries: G, hair: look.hair, setLOD, get lod() { return lod; },
     /** Lid angles that fully close the eye: bones.lidUpL/R.rotation.x = LID_CLOSE.up * k, lidLoL/R.rotation.x = LID_CLOSE.lo * k. */
     LID_CLOSE: { up: LID.closeUp, lo: LID.closeLo },
     update(dt) { if (ctx.camera) whiskers.update(dt); } };
