@@ -291,16 +291,16 @@ export async function createController(ctx, animator = null) {
     const fromAir = mode === 'air' || mode === 'hang', tree = s.type === 'capsule', limb = s.tag === 'limb' ? s.ref : null; const lift = (fromAir ? (fall ? 0.2 : 0.35) : 0.62) + clamp((speed - 2) / 6, 0, 1.1) * (tree ? 0.75 : 0.45) * (fall ? 0 : 1);
     const cl = newClimb(s); cl.limb = limb; cl.v = fall > 1.5 ? -Math.min(5.5, fall * 0.5) : Math.min(speed * 0.35, 2.4); cl.slide = tree && fall > 1.5 ? 1 : 0;
     if (tree) {
-      trunkPoint(cl, 0, a); trunkPoint(cl, 1, b); cl.len = Math.max(limb ? 0.3 : 1, limb ? limb.len : a.distanceTo(b)); cl.top = limb ? limbTop(limb) : cl.ref.topH ?? 0.8; const y = Math.max(pos.y + lift, ph.groundY(a.x, a.z) + 0.6);
-      if (limb) { a.copy(pos); a.y = y; cl.h = clamp(limb.near(a), Math.min(0.02, cl.top), cl.top); } else { let lo = 0, hi = 1; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (trunkPoint(cl, m, a).y < y) lo = m; else hi = m; } cl.above = !!cl.ref.fort && (lo - cl.top) * cl.len > 0.8; if (cl.above) cl.top = Math.min(lo, 0.96); /* caught above the climbable part (over the fort): hold on right there and climb down onto the boards */ cl.h = Math.min(lo, cl.top); }
+      trunkPoint(cl, 0, a); trunkPoint(cl, 1, b); cl.len = Math.max(limb ? 0.3 : 1, limb ? limb.len : a.distanceTo(b)); if (limb) limbRun(cl, limb); else cl.top = cl.ref.topH ?? 0.8; const y = Math.max(pos.y + lift, ph.groundY(a.x, a.z) + 0.6);
+      if (limb) { a.copy(pos); a.y = y; cl.h = clamp(limb.near(a), Math.min(cl.low + 0.02, cl.top), cl.top); } else { let lo = 0, hi = 1; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (trunkPoint(cl, m, a).y < y) lo = m; else hi = m; } cl.above = !!cl.ref.fort && (lo - cl.top) * cl.len > 0.8; if (cl.above) cl.top = Math.min(lo, 0.96); /* caught above the climbable part (over the fort): hold on right there and climb down onto the boards */ cl.h = Math.min(lo, cl.top); }
       trunkPoint(cl, cl.h, a); cl.ang = Math.atan2(pos.x - a.x, pos.z - a.z); needRelease = cl.h >= cl.top - 0.12 && !limb;
       const t = limb ? limb.tree : cl.ref; shakeTree(t, -Math.sin(cl.ang), -Math.cos(cl.ang), 0.22 + speed * 0.11 + fall * 0.05);
     } else { const r = rock.begin(cl, s, pos, s === rock.cliff ? lift * 0.6 : lift); needRelease = false;
       if (r === 'no') { noLatch = cl.ref; noLatchT = 0.3; latchT = 0; return; } if (r === 'walk') { pos.copy(cl.p); vel.y = 0; latchT = 0; setMode('ground'); startBlend(0.26, 0.12); return; } } // low enough to scramble straight on
     const lng = shown.distanceTo(tree ? a : cl.p); enterClimb(cl, clamp(0.16 + lng * 0.09, 0.18, fall ? 0.24 : 0.36), speed > 3 && !fall ? 0.18 : 0.05); landing = Math.max(landing, clamp(Math.max(speed, fall) / 14));
   }
-  /** A steep limb is climbed up to where it gets thin or bends over. */
-  const limbTop = (l) => { let t = 0; for (let i = 1; i <= 20; i++) { l.dirAt(i / 20, a); if (l.radiusAt(i / 20) < 0.05 || a.y < 0.66) break; t = i / 20; } return t; };
+  /** The steep stretch of a limb around where she took hold: from cl.low, where it levels out or ends, up to cl.top, where it gets thin or bends over. */
+  function limbRun(cl, l) { const n = 24, ok = (i) => l.dirAt(i / n, a).y >= 0.66 && l.radiusAt(i / n) >= 0.05; let m = Math.round(l.near(pos) * n); for (let k = 1; !ok(m) && k < 8; k++) { if (m - k >= 0 && ok(m - k)) m -= k; else if (m + k <= n && ok(m + k)) m += k; } let lo = m, hi = m; while (lo > 0 && ok(lo - 1)) lo--; while (hi < n && ok(hi + 1)) hi++; cl.low = lo / n; cl.top = hi / n; }
   /** Writes pos and qT from climb. Body +Z up the trunk, +Y away from the bark. The body line runs along the bark between shoulders and hips, so a flaring root or a bent palm never enters the belly. */
   function climbPose() {
     const cl = climb; if (cl.kind === 'tree') {
@@ -359,7 +359,8 @@ export async function createController(ctx, animator = null) {
   /** On a steep limb: up to where it bends over (then it stands on it), down to the limb or trunk it grows from. */
   function climbLimb(cl, h, up) {
     const l = cl.limb; if (cl.h >= cl.top) { cl.h = cl.top; cl.v = Math.min(cl.v, 0); if (up > 0.25 && l.stand && l.stand[1] > cl.top) return grip.mount(l, clamp(cl.top + 0.7 / l.len, l.stand[0], l.stand[1])); }
-    if (cl.h * l.len < 0.15) { cl.h = 0.15 / l.len; if (cl.v < -0.1 || cl.slide) { const p = l.parent; if (p?.stand) return grip.mount(p, clamp(p.near(pos), p.stand[0], p.stand[1])); const s = p ? p.caps.find((q) => grip.steep(q)) : trunkOf(l.tree); if (s) { const v = cl.v, sl = cl.slide; startClimb(s, 0); if (climb) { climb.v = v; climb.slide = sl; } return; } cl.v = 0; } }
+    if ((cl.h - cl.low) * l.len < 0.15) { cl.h = Math.min(cl.top, cl.low + 0.15 / l.len); if (cl.v < -0.1 || cl.slide) { if (cl.low > 0.03) { if (l.stand && l.stand[0] < cl.low) return grip.mount(l, clamp(cl.low - 0.5 / l.len, l.stand[0], l.stand[1])); noLatch = l; noLatchT = 0.5; vel.set(R.x, -0.5, R.z); return setMode('air'); } // it levels out below: onto that, or let go
+      const p = l.parent; if (p?.stand) return grip.mount(p, clamp(p.near(pos), p.stand[0], p.stand[1])); const s = p ? p.caps.find((q) => grip.steep(q)) : trunkOf(l.tree); if (s && ph.sdf(s, pos) < 1.2) { const v = cl.v, sl = cl.slide; startClimb(s, 0); if (climb) { climb.v = v; climb.slide = sl; } return; } cl.v = 0; } }
     climbPose(); clearBody(cl, h, cl.v > 0.15 ? 1 : cl.v < -0.15 ? -1 : 0);
   }
   const trunkOf = (ref) => { let r = null, e = 1e9; for (const s of ph.near(ref.x, ref.z)) if (s.ref === ref && s.tag === 'tree' && s.climbable) { const q = Math.max(s.a.y - pos.y, pos.y - s.b.y, 0); if (q < e) { e = q; r = s; } } return r; };

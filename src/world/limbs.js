@@ -51,7 +51,7 @@ export function registerLimbs(ctx, treeRef, limbs, bendPoint, { range = 13 } = {
     for (const p of rp) reach = Math.max(reach, Math.hypot(p.x - treeRef.x, p.z - treeRef.z)); out.push(ref); rest.push(rp);
   });
   // who grows from whom: given, or the limb whose axis passes the first point; null = the trunk
-  for (const l of out) { if (l._k != null) l.parent = map.get(l._k) || null; else for (const o of out) { if (o === l || o.r[0] < l.r[0]) continue; const t = o.near(l.pts[0]); if (o.curve(t, v).distanceTo(l.pts[0]) < o.radiusAt(t) + 0.03 && t > 0.04) { l.parent = o; break; } } delete l._k; }
+  for (const l of out) { if (l._k != null) l.parent = map.get(l._k) || null; else { let gap = 0.15; for (const o of out) { if (o === l || (o.r[0] < l.r[0] * 0.98 && o.index > l.index)) continue; const t = o.near(l.pts[0]), g = o.curve(t, v).distanceTo(l.pts[0]) - o.radiusAt(t); if (g < gap && t > 0.04) { gap = g; l.parent = o; } } } delete l._k; }
   treeRef.limbs = out; const api = { limbs: out, reach, live: false,
     /** Follow the bend. Free while the player is far away. */
     update(force) { const P = ctx.player.pos, dx = P.x - treeRef.x, dz = P.z - treeRef.z, d = reach + range; if (!force && dx * dx + dz * dz > d * d) { api.live = false; return; } const all = force || !api.live; api.live = true; tick++;
