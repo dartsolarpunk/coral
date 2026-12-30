@@ -58,7 +58,7 @@ export async function createSoundtrack(ctx, { base = new URL('../../assets/music
   function card(t) { const m = globalThis.navigator?.mediaSession; if (!m || typeof MediaMetadata === 'undefined') return; try { m.metadata = new MediaMetadata({ title: t.title, artist: t.artist || '', album: data.album || 'Coral', artwork: t.art ? [{ src: t.art, sizes: '320x320', type: 'image/jpeg' }] : [] }); m.setActionHandler('nexttrack', () => api.next()); m.setActionHandler('previoustrack', () => api.prev()); m.setActionHandler('play', () => api.pause(false)); m.setActionHandler('pause', () => api.pause(true)); } catch { /* old browser */ } }
 
   if (tracks.length) {
-    for (const t of TAP) addEventListener(t, () => { if (live() && (el?.paused !== false || (wired && !A().running))) { A()?.wake?.(); run(); } }, { capture: true, passive: true });
+    for (const t of TAP) addEventListener(t, (e) => { if (e.target?.closest?.('.mbox')) return; /* the player's own buttons decide for themselves */ if (live() && (el?.paused !== false || (wired && !A().running))) { A()?.wake?.(); run(); } }, { capture: true, passive: true });
     document.addEventListener('visibilitychange', sync); ctx.events.on('play', () => { st.title = false; level(2.5); });
     ctx.events.on('sound', (e) => { const b = e.on !== false && (e.volume ?? 1) > 0; if (b !== st.sound) { st.sound = b; sync(); } });
   }
