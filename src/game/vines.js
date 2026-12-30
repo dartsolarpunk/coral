@@ -89,18 +89,20 @@ export async function createVines(ctx, { trees = [] } = {}) {
   }
   const G0 = { y: 0, n: V(), s: null }, solid = (s) => !s.vine && !s.dyn && !api.riding?.skip.has(s.ref);
 
+  // its tree was cut down (laser): the vine goes with it
+  ev.on('treeCut', (e) => { if (e.trunk) for (const v of vines) if (v.t === e.ref && !v.gone && v.base0.y > e.pos.y) { if (v.ride) drop(v.ride); v.gone = true; if (v.cap) v.cap.enabled = false; for (const q of [...v.p, ...v.l, ...v.live]) q.y = -900; skin(v); for (const k of ['position', 'normal', 'uv']) g.attributes[k].needsUpdate = true; leaves.instanceMatrix.needsUpdate = true; } });
   const api = { vines, riding: null, group,
     update(dt) {
       const ctl = ctx.controller; if (!ctl) return; const inAir = ctl.mode === 'air' && !ctl.riding && !ctx.carry?.held; if (P.mouthPos && api.riding) { a.copy(P.mouthPos); const gq = P.group; if (gq) { b.copy(a).sub(gq.position).applyQuaternion(q4.copy(gq.quaternion).invert()); if (b.lengthSq() < 3) mouthL.lerp(b, 1 - Math.exp(-10 * dt)); } }
-      let best = null, bd = S.reach, bl = 0; for (const v of vines) {
+      let best = null, bd = S.reach, bl = 0; for (const v of vines) { if (v.gone) continue;
         v.cool = Math.max(0, v.cool - dt); const t = v.t.curve(v.from, a); v.bend.subVectors(t, v.base0); v.A.copy(v.rest).add(v.bend); for (let i = 0; i <= NL; i++) v.live[i].copy(v.limb[i]).add(v.bend);
         const d = Math.hypot(v.A.x - P.pos.x, v.A.z - P.pos.z); v.d = d; if (v.cap) { v.cap.b.copy(v.A); if (d < 14) ph.moveStatic(v.cap, NO); }
         if (inAir && !v.cool && d < 12) { // the nearest bit of rope to her teeth, now and a moment ahead
           const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw); for (const ah of [0, 0.07]) { c.set(P.pos.x + sy * 0.8 + ctl.vel.x * ah, P.pos.y + 0.72 + ctl.vel.y * ah, P.pos.z + cy * 0.8 + ctl.vel.z * ah); for (let i = 2; i <= N; i++) { const q = v.p[i], dy = q.y - c.y; if (Math.abs(dy) > v.step * 0.75 && !(i === N && dy > 0 && dy < 1)) continue; const e = Math.hypot(q.x - c.x, dy * 0.4, q.z - c.z); if (e < bd) { bd = e; best = v; bl = clamp(i * v.step, v.len * 0.36, v.len - 0.25); hit.copy(q); } } } } }
       if (best) grab(best, bl, hit);
-      else if (inAir ) { let v = null, vd = 5.5; for (const q of vines) if (!q.cool && q.d < vd) { vd = q.d; v = q; } const sp = Math.hypot(ctl.vel.x, ctl.vel.z); // a leap that is nearly right bends toward the vine
+      else if (inAir ) { let v = null, vd = 5.5; for (const q of vines) if (!q.gone && !q.cool && q.d < vd) { vd = q.d; v = q; } const sp = Math.hypot(ctl.vel.x, ctl.vel.z); // a leap that is nearly right bends toward the vine
         if (v && sp > 2) { const q = v.p[Math.round(N * 0.7)], e = wrapAngle(Math.atan2(q.x - P.pos.x, q.z - P.pos.z) - Math.atan2(ctl.vel.x, ctl.vel.z)); if (Math.abs(e) < 0.7 && P.pos.y + 0.7 > v.p[N].y - 0.4 && P.pos.y + 0.7 < v.A.y - v.len * 0.3) { const an = Math.atan2(ctl.vel.x, ctl.vel.z) + clamp(e, -3 * dt, 3 * dt), s2 = sp < 5.5 ? Math.min(5.5, sp + 9 * dt) : sp; ctl.vel.x = Math.sin(an) * s2; ctl.vel.z = Math.cos(an) * s2; } } }
-      let any = false; for (const v of vines) { const see = v.d < 60; if (!see && v.done) continue; if (v.ride) { v.ride.bite.copy(P.mouthPos || v.ride.g); if (v.ride.bite.distanceToSquared(v.ride.g) > 0.6) v.ride.bite.copy(v.ride.g); } rope(v, dt); skin(v); v.done = !see; any = true; } if (any) { for (const k of ['position', 'normal', 'uv']) g.attributes[k].needsUpdate = true; leaves.instanceMatrix.needsUpdate = true; }
+      let any = false; for (const v of vines) { if (v.gone) continue; const see = v.d < 60; if (!see && v.done) continue; if (v.ride) { v.ride.bite.copy(P.mouthPos || v.ride.g); if (v.ride.bite.distanceToSquared(v.ride.g) > 0.6) v.ride.bite.copy(v.ride.g); } rope(v, dt); skin(v); v.done = !see; any = true; } if (any) { for (const k of ['position', 'normal', 'uv']) g.attributes[k].needsUpdate = true; leaves.instanceMatrix.needsUpdate = true; }
     } };
   const NO = {}; vines.forEach((v, i) => { v.vi2 = i; v.live = v.limb.map((q) => q.clone()); v.d = 0; for (let k = 0; k < 30; k++) rope(v, 0.03); skin(v); }); ctx.vines = api; return api;
 }

@@ -69,7 +69,7 @@ void foliage(){
 `;
 const IGN = `float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }`;
 const FOLIAGE_FS = /* glsl */`
-uniform mediump sampler2DArray uFol; uniform float uFolS,uCold,uHeat; varying vec3 vFuv; varying vec4 vFtint; flat varying float vFade; flat varying float vLh; varying float vOcc;
+uniform mediump sampler2DArray uFol; uniform float uFolS,uCold,uHeat; float gLeafHot; varying vec3 vFuv; varying vec4 vFtint; flat varying float vFade; flat varying float vLh; varying float vOcc;
 ${IGN}
 #ifdef CARDS
 vec4 folTex(){ if(vOcc>.02&&ign(gl_FragCoord.xy+7.)<vOcc) discard; float d=vLh*.78+ign(gl_FragCoord.xy)*.22; if(vFade>=0.?d>vFade:d<-vFade) discard; vec4 t=texture(uFol,vFuv); vec2 q=fwidth(vFuv.xy)*uFolS; t.a*=1.+.2*max(0.,log2(max(max(q.x,q.y),1e-3))); if(t.a<.46) discard; return t; }
@@ -193,7 +193,9 @@ export async function createPlants(ctx) {
       #endif
       { float t=clamp(tn+(vFtint.z-.5)*.6,-1.,1.); lc*=t<0.?mix(vec3(1.),vec3(.70,.86,.72),-t):mix(vec3(1.),vec3(1.34,1.10,.68),t); if(tn<-1.2) lc=mix(lc,vec3(.36,.25,.11),.75);
         if(vFtint.z>.972&&vFuv.z<2.5) lc=mix(lc,vec3(.44,.27,.06),.7); float g=dot(lc,vec3(.3,.59,.11)); lc=mix(lc,vec3(g*1.05,g*.95,g*.72),uCold*.62); lc=mix(lc,vec3(g*1.35,g*1.12,g*.5),uHeat*.4); }
+      gLeafHot=0.; if(tn<-3.){ float b=(-tn-3.)*.3333, e=b*1.35-fract(vFuv.x*3.1+vFuv.y*2.3+vFtint.z*5.)*.35; lc=mix(lc*vec3(1.,.72,.45),vec3(.012,.010,.009),smoothstep(.0,.55,e)); gLeafHot=smoothstep(.12,.3,e)*smoothstep(.75,.4,e); } // on fire (laser/green.js)
       diffuseColor.rgb=lc*vFtint.y*1.12;`)
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=vec3(1.,.22,.03)*gLeafHot*3.;')
     .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal=normalize(vNormal); nonPerturbedNormal=normal;')
     .replace('#include <lights_fragment_begin>', /* glsl */`#include <lights_fragment_begin>
       #if NUM_DIR_LIGHTS > 0

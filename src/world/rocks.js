@@ -96,6 +96,8 @@ export async function createRocks(ctx) {
 
   const sea = await createSeaRocks(ctx, mat); // tall islets offshore
 
-  return { boulders, stones, sea, timing: { total: performance.now() - t0 }, stats: () => ({ stones: list.length }),
+  // what breaks under the laser (laser/stone.js)
+  const removeBoulder = (b) => { b.gone = true; b.m.visible = false; scene.remove(b.m); boulders.splice(boulders.indexOf(b), 1); }, removeStone = (e) => { const i = list.indexOf(e); if (i >= 0) list.splice(i, 1); stones.p.set(1e9, 0, 0); }, scattered = (x, z) => list.find((e) => Math.abs(e.x - x) < 0.01 && Math.abs(e.z - z) < 0.01), pebble = (p) => { let k = null, bd = 1e9; for (const e of list) { const d = Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z); if (d < e.s * 0.7 && d < bd) { bd = d; k = e; } } return k; };
+  return { removeBoulder, removeStone, scattered, pebble, boulders, stones, sea, timing: { total: performance.now() - t0 }, stats: () => ({ stones: list.length }),
     update() { const c = camera.position, f = ctx.quality.far; for (const b of boulders) { const d = c.distanceTo(b.m.position) - b.R, l = d < 13 * f ? 0 : d < 42 * f ? 1 : 2; if (l !== b.l) { b.l = l; b.m.geometry = b.lods[l]; } } stones.update(); shells.update(); wood.update(); sea.update(); } };
 }
