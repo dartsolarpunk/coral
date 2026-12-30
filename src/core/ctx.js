@@ -33,7 +33,8 @@ export function createCtx(canvas, tier = 'medium') {
   /** Shared uniform objects. Pass the object itself (uTime: ctx.uniforms.uTime), never copy .value. */
   ctx.uniforms = { uTime: { value: 0 }, uWind: { value: new THREE.Vector2(2, 1) }, uGust: { value: 0.2 }, uWet: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uTemp: { value: 26 }, uCloudShadow: { value: 0.3 }, uCloudOfs: { value: new THREE.Vector2() }, uNight: { value: 0 }, uSunDir: { value: ctx.env.sunDir }, uSunColor: { value: ctx.env.sunColor }, uPlayer: { value: ctx.player.pos }, uFogColor: { value: new THREE.Color(0.62, 0.75, 0.88) }, uFogDensity: { value: 0.0035 },
     /* written by weather.js for the ray tracer and the fog march: sky light as radiance, sunlight (or moon, or lightning) / pi, mist (density at the ground, height, extra in hollows, everywhere), its drift, shaft strength in clear air */
-    uAmbient: { value: new THREE.Color(0.4, 0.5, 0.62) }, uSunRad: { value: new THREE.Color(1.1, 1, 0.85) }, uVol: { value: new THREE.Vector4(0, 2, 0, 0) }, uVolOfs: { value: new THREE.Vector3() }, uShaft: { value: 1.5 } };
+    uAmbient: { value: new THREE.Color(0.4, 0.5, 0.62) }, uSunRad: { value: new THREE.Color(1.1, 1, 0.85) }, uVol: { value: new THREE.Vector4(0, 2, 0, 0) }, uVolOfs: { value: new THREE.Vector3() }, uShaft: { value: 1.5 },
+    /* uTraced: 1 while core/rt.js lights the scene. uAmbDown: what the materials already get from below, as a share of uAmbient (the traced light replaces it) */ uTraced: { value: 0 }, uAmbDown: { value: new THREE.Color(0.4, 0.4, 0.4) } };
   ctx.weatherize = (mat, o) => weatherize(mat, ctx.uniforms, o);
   ctx.physics = new Physics(ctx); ctx.touch = new Touch(ctx); /* fine contact surfaces: call ctx.touch.addMesh / addBatch for anything solid you draw */ ctx.pipeline = new Pipeline(ctx); ctx.perf = createPerf(ctx);
   /** Settings on top of the tier: {rt: null|0|1|2, vol: null|0|1|2}, null = whatever the tier says. */

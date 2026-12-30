@@ -42,7 +42,7 @@ export function patch(mat, key, uniforms, fn) {
 }
 /** Give any MeshStandard/Physical material rain wetness, snow and cloud shadow. Call ctx.weatherize(mat,{snow:1,wet:1}). */
 export function weatherize(mat, U, { snow = 1, wet = 1 } = {}) {
-  return patch(mat, `wx${snow},${wet}`, { uWet: U.uWet, uSnow: U.uSnow, uCloudShadow: U.uCloudShadow, uCloudOfs: U.uCloudOfs }, (s) => {
+  return patch(mat, `wx${snow},${wet}`, { uWet: U.uWet, uSnow: U.uSnow, uCloudShadow: U.uCloudShadow, uCloudOfs: U.uCloudOfs, uTraced: U.uTraced }, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWxPos;').replace('#include <project_vertex>', `#include <project_vertex>
       { vec4 wxp=vec4(transformed,1.);
       #ifdef USE_BATCHING
@@ -52,14 +52,16 @@ export function weatherize(mat, U, { snow = 1, wet = 1 } = {}) {
         wxp=instanceMatrix*wxp;
       #endif
       vWxPos=(modelMatrix*wxp).xyz; }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}\nvarying vec3 vWxPos; uniform float uWet,uSnow,uCloudShadow; uniform vec2 uCloudOfs; float wxSnow;`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}\nvarying vec3 vWxPos; uniform float uWet,uSnow,uCloudShadow,uTraced; uniform vec2 uCloudOfs; float wxSnow;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec3 wn=inverseTransformDirection(normal,viewMatrix); float up=smoothstep(.35,.8,wn.y+ .25*(vnoise(vWxPos.xz*2.3)-.5));
         wxSnow=clamp(uSnow*up*float(${snow.toFixed(2)}),0.,1.)*step(.15,vWxPos.y);
         float w=uWet*float(${wet.toFixed(2)}); diffuseColor.rgb*=mix(1.,.62,w*.8*(1.-metalness)); roughnessFactor=mix(roughnessFactor,.16,w*(.35+.5*up));
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.9,.97),wxSnow); roughnessFactor=mix(roughnessFactor,.75,wxSnow); }`.replace(/metalness/g, 'metalnessFactor'))
       .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
-      { float cs=smoothstep(.35,.75,fbm(vWxPos.xz*.012-uCloudOfs)); reflectedLight.directDiffuse*=1.-uCloudShadow*cs*.75; reflectedLight.directSpecular*=1.-uCloudShadow*cs*.75; }`);
+      { float cs=smoothstep(.35,.75,fbm(vWxPos.xz*.012-uCloudOfs)); reflectedLight.directDiffuse*=1.-uCloudShadow*cs*.75; reflectedLight.directSpecular*=1.-uCloudShadow*cs*.75; }`)
+      // with traced light on, the baked sky visibility and the made-up bounce of the ground and rock shaders step aside (they would count twice)
+      .replace('sk=gSky*gAO', 'sk=mix(gSky,1.,uTraced)*gAO').replaceAll('diffuseColor.rgb*uSunC*max(uSunR.y,0.)', '(1.-uTraced)*diffuseColor.rgb*uSunC*max(uSunR.y,0.)');
   });
 }
 /** Distance + height haze with sun glow. The pipeline applies it to all layer-0 pixels; water, glass and FX shaders must call it themselves.

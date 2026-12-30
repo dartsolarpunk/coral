@@ -87,6 +87,7 @@ export async function createWeather(ctx) {
   const volOfs = U.uVolOfs.value;
   function air(dt) {
     const n = env.night, y = sunD.y, eI = scene.environmentIntensity, low = smoothstep(0.45, 0.08, Math.abs(y)) * smoothstep(-0.12, 0.0, y); const A = U.uAmbient.value; A.copy(zen).multiplyScalar(0.55).add(tmpC.copy(fogClean).multiplyScalar(0.45)).multiplyScalar(eI).add(tmpC.copy(hemi.color).multiplyScalar(hemi.intensity * 0.27)); A.r = Math.max(A.r, 0.004); A.g = Math.max(A.g, 0.005); A.b = Math.max(A.b, 0.007);
+    { const g = sky.u.uGround.value, h = hemi.groundColor, k = hemi.intensity * 0.27, D = U.uAmbDown.value; D.setRGB(clamp((g.r * eI + h.r * k) / A.r, 0.12, 1.2), clamp((g.g * eI + h.g * k) / A.g, 0.12, 1.2), clamp((g.b * eI + h.b * k) / A.b, 0.12, 1.2)); }
     U.uSunRad.value.copy(sun.color).multiplyScalar(sun.intensity / Math.PI);
     const calm = clamp(1 - env.wind.length() / 9), dawn = smoothstep(4.4, 5.9, S.hour) * smoothstep(8.8, 7.0, S.hour), dusk = smoothstep(17.2, 18.6, S.hour) * smoothstep(21.5, 19.6, S.hour), dry = S.t > 5 ? 0.3 : 1; const m = clamp((S.fog - 0.008) / 0.01) * clamp(1 - S.rain * 1.2) * (1 - S.snow);
     // x at the ground, y its height, z extra in the hollows (pond, grove, Fern Hollow, Glass Garden), w everywhere
@@ -97,9 +98,9 @@ export async function createWeather(ctx) {
   const morning = (h) => smoothstep(4.6, 6, h) * smoothstep(8.6, 6.6, h), starM = new THREE.Matrix4(), starAx = V3(0, 0.45, -0.89).normalize();
 
   function grade() {
-    const g = ctx.pipeline.grade, y = sunD.y, low = smoothstep(0.42, 0.06, y) * smoothstep(-0.2, 0.0, y), n = env.night, ov = S.over; let e = lerp(1.06, 0.92, low); e = lerp(e, 2.1, smoothstep(0.17, -0.2, y)); e *= lerp(1, 1.4, ov * (1 - n)) * lerp(1, 1.12, ov * n); ctx.pipeline.exposure = damp(ctx.pipeline.exposure, e, force ? 1e3 : 2, ctx.time.dt || 0.016);
-    const cold = clamp((6 - env.temperature) / 12), hot = clamp((env.temperature - 31) / 6) * (1 - n); g.tint.set(1 + 0.045 * low * (1 - ov) + 0.03 * hot - 0.05 * n - 0.03 * cold, 1 - 0.005 * low, 1 - 0.05 * low * (1 - ov) - 0.05 * hot + 0.07 * n + 0.04 * cold);
-    g.sat = (S.sat + 0.14 * low * (1 - ov)) * lerp(1, 0.92, n); g.contrast = lerp(1.06, 1.03, n) + 0.02 * low - 0.02 * env.fog; g.vignette = lerp(0.2, 0.3, Math.max(n, S.storm)); g.heat = S.heat; g.flash = S.flash * 0.10;
+    const g = ctx.pipeline.grade, y = sunD.y, low = smoothstep(0.42, 0.06, y) * smoothstep(-0.2, 0.0, y), n = env.night, ov = S.over; let e = lerp(1.06, 0.92, low); e = lerp(e, 1.12, smoothstep(0.17, -0.2, y)); e *= lerp(1, 1.4, ov * (1 - n)) * lerp(1, 1.12, ov * n); ctx.pipeline.exposure = damp(ctx.pipeline.exposure, e, force ? 1e3 : 2, ctx.time.dt || 0.016);
+    const cold = clamp((6 - env.temperature) / 12), hot = clamp((env.temperature - 31) / 6) * (1 - n); g.tint.set(1 + 0.045 * low * (1 - ov) + 0.03 * hot - 0.12 * n - 0.03 * cold, 1 - 0.005 * low, 1 - 0.05 * low * (1 - ov) - 0.05 * hot + 0.16 * n + 0.04 * cold);
+    g.sat = (S.sat + 0.14 * low * (1 - ov)) * lerp(1, 0.92, n); g.contrast = lerp(1.06, 1.03, n) + 0.02 * low - 0.02 * env.fog; g.vignette = lerp(0.2, 0.3, Math.max(n, S.storm)); g.heat = S.heat; g.flash = S.flash * 0.10; g.local = lerp(0.27, 0.16, n);
   }
 
   // ---- shadow camera: follows the player, centre pushed along the view, snapped to texels, sun steps in tiny increments
