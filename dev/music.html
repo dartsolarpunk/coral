@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Coral: the Music part of Settings</title><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<!-- The music player alone, without the 3D game, with the real tracks. music.html shows it at phone sizes side by side; music.html?one=1 fills the window. Add &t=pixels to scroll down. -->
+<style>html,body{margin:0;min-height:100%;background:#0b2036;color:#cfe9ff;font:14px system-ui,sans-serif}main{display:flex;flex-wrap:wrap;gap:18px;padding:14px}iframe{border:0;border-radius:18px;display:block}body.one{background:linear-gradient(#5fb1e8,#bfe3f5 45%,#2b9bb0 46%,#d9c190 75%);overflow:hidden;height:100vh}</style></head><body><script type="module">
+import { CSS, ICON } from '../src/game/hud.css.js'; import { createMusicBox, MUSIC_CSS } from '../src/game/musicbox.js'; import { createSoundtrack } from '../src/life/soundtrack.js';
+const p = new URLSearchParams(location.search);
+if (!p.has('one')) { const m = document.body.appendChild(document.createElement('main')); for (const [w, h, t] of [[393, 852, 0], [393, 852, 620], [852, 393, 0]]) m.insertAdjacentHTML('beforeend', `<iframe width="${w}" height="${h}" allow="autoplay" src="?one=1&t=${t}"></iframe>`); }
+else {
+  document.body.className = 'one'; document.head.appendChild(document.createElement('style')).textContent = CSS + MUSIC_CSS; const hud = document.body.appendChild(document.createElement('div')); hud.id = 'hud'; hud.innerHTML = `<div class="sheet open"><header><h2>Settings</h2><button class="close">${ICON.close}</button></header></div>`;
+  const L = {}, ctx = window.ctx = { events: { on: (k, f) => (L[k] ||= []).push(f), emit: (k, e) => (L[k] || []).forEach((f) => f(e)) } }, box = createMusicBox(hud.querySelector('.sheet'), { say: (t) => (document.title = t) });
+  const s = await createSoundtrack(ctx, { saved: { off: ['sunken-reef', 'misty-ridge'] } }); box.show(s); box.open(); ctx.events.on('track', () => box.paint()); s.begin(); setTimeout(() => (hud.querySelector('.sheet').scrollTop = +p.get('t') || 0), 900);
+}
+</script></body></html>
