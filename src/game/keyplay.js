@@ -16,8 +16,8 @@ const LIST = [
   IPHONE ? [kb('Hold and move'), 'Look, with the mouse button down'] : [kb('Mouse'), 'Look'], [kb('←', '→', '↑', '↓'), 'Look, without a mouse'],
   ...(IPHONE ? [] : [[kb('Wheel'), 'Camera closer or farther']]),
   [kb('Shift'), 'Hold to sprint'], [kb('Z'), 'Run, Walk or Sneak'], [kb('Space'), 'Jump. Twice to leap far. Up, under water'], [kb('X'), 'Hold to dive'],
-  [or('F', IPHONE ? 'Click' : 'Left button'), 'Attack. Ambush while sneaking'], [IPHONE ? kb('G') : or('G', 'Right button'), 'Bite'],
-  [IPHONE ? kb('C') : or('C', 'Wheel button'), 'Pick up, set down, grab, launch'], [IPHONE ? kb('T') : or('T', 'Right button'), 'Laser: hold, once she wears it'], [kb('R'), 'Roar'],
+  [or('F', IPHONE ? 'Click' : 'Left click'), 'Attack. Ambush while sneaking'], [IPHONE ? kb('G') : or('G', 'Right click'), 'Bite'],
+  [IPHONE ? kb('C') : or('C', 'Wheel click'), 'Pick up, set down, grab, launch'], [IPHONE ? kb('T') : or('T', 'Right click'), 'Laser: hold, once she wears it'], [kb('R'), 'Roar'],
   [kb('V', 'B'), 'What the screen offers: fly, get off'], [kb('Shift', 'Space'), 'In the plane: faster, slower'], [kb('H'), 'Show or hide these keys'], [or('Esc', 'Tab'), 'Settings'],
 ];
 export const keyRows = () => LIST.map(([k, t]) => `<li><span>${k}</span><em>${t}</em></li>`).join('');
@@ -35,7 +35,7 @@ export const KEYPLAY_CSS = /* css */`
 `;
 const sv = (b) => `<svg viewBox="0 0 48 40" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${b}</svg>`;
 export const SETUP_ICON = {
-  touch: sv('<rect x="5" y="7" width="38" height="26" rx="5"/><circle cx="14.500" cy="23" r="4.500"/><circle cx="33.500" cy="23" r="4.500"/><circle cx="33.500" cy="13.500" r="1.600" fill="currentColor"/><circle cx="39" cy="16.500" r="1.200" fill="currentColor"/>'),
+  touch: sv('<rect x="5" y="7" width="38" height="26" rx="5"/><circle cx="14.500" cy="24" r="4"/><circle cx="33.500" cy="24" r="4"/><path d="M33.500 13.500h.1" stroke-width="4"/>'),
   keys: sv('<rect x="2" y="11" width="29" height="19" rx="4"/><path d="M8 17h.1M13.500 17h.1M19 17h.1M24.500 17h.1M10 24.500h13" stroke-width="3.400"/><rect x="35" y="11" width="11" height="19" rx="5.500"/><path d="M40.500 15.500v3.500"/>'),
 };
 
