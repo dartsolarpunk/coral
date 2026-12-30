@@ -30,6 +30,22 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
     vec2 w0 = 3. - 2. * s, w1 = 1. + 2. * s, a0 = ( b + ( 2. - s ) / w0 - 1. ) / size, a1 = ( b + s / w1 + 1. ) / size; float z = c.z + bias;
     return mix( 1., ( w0.x * w0.y * texture( m, vec3( a0, z ) ) + w1.x * w0.y * texture( m, vec3( a1.x, a0.y, z ) ) + w0.x * w1.y * texture( m, vec3( a0.x, a1.y, z ) ) + w1.x * w1.y * texture( m, vec3( a1, z ) ) ) / 16., intensity ); }
   float getShadow( sampler2D shadowMap`);
+// Bending a body by its bones: the bones are blended while they are read, four numbers a row, and a bone with no say is not read at all. (three.js holds four whole matrices at once, more than a phone GPU keeps at hand.)
+THREE.ShaderChunk.skinbase_vertex = `#ifdef USE_SKINNING
+  mat4 skinMatrix; { int bw = textureSize( boneTexture, 0 ).x; vec4 r0 = vec4( 0. ), r1 = r0, r2 = r0, r3 = r0; ivec4 bi = ivec4( skinIndex + .5 ) * 4;
+    #define BONE( k ) if( skinWeight[ k ] > 0. ) { ivec2 q = ivec2( bi[ k ] % bw, bi[ k ] / bw ); float w = skinWeight[ k ]; r0.xyz += w * texelFetch( boneTexture, q, 0 ).xyz; r1.xyz += w * texelFetch( boneTexture, q + ivec2( 1, 0 ), 0 ).xyz; r2.xyz += w * texelFetch( boneTexture, q + ivec2( 2, 0 ), 0 ).xyz; r3 += w * texelFetch( boneTexture, q + ivec2( 3, 0 ), 0 ); }
+    BONE( 0 ) BONE( 1 ) BONE( 2 ) BONE( 3 )
+    skinMatrix = bindMatrixInverse * mat4( r0, r1, r2, r3 ) * bindMatrix; }
+#endif`;
+THREE.ShaderChunk.skinnormal_vertex = `#ifdef USE_SKINNING
+  objectNormal = mat3( skinMatrix ) * objectNormal;
+  #ifdef USE_TANGENT
+    objectTangent = mat3( skinMatrix ) * objectTangent;
+  #endif
+#endif`;
+THREE.ShaderChunk.skinning_vertex = `#ifdef USE_SKINNING
+  transformed = ( skinMatrix * vec4( transformed, 1. ) ).xyz;
+#endif`;
 // The sky's light: the direction is turned into a place on the map once, not once for each of the two blur levels.
 { const C = THREE.ShaderChunk.cube_uv_reflection_fragment, a = C.indexOf('vec4 textureCubeUV('); THREE.ShaderChunk.cube_uv_reflection_fragment = C.slice(0, a) + `vec3 cubeAt( sampler2D m, vec2 uv, float face, float mip ) { float k = max( 4. - mip, 0. ), F = exp2( max( mip, 4. ) ), up = step( 2.5, face ); uv = uv * ( F - 2. ) + 1.; uv += vec2( ( face - 3. * up ) * F + k * 48., up * F + 4. * ( exp2( CUBEUV_MAX_MIP ) - F ) ); return texture2DGradEXT( m, uv * vec2( CUBEUV_TEXEL_WIDTH, CUBEUV_TEXEL_HEIGHT ), vec2( 0. ), vec2( 0. ) ).rgb; }
   vec4 textureCubeUV( sampler2D m, vec3 d, float roughness ) {
