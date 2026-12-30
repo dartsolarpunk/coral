@@ -22,6 +22,7 @@ import { createStones } from './world/stones.js';
 import { createPantherModel } from './panther/model.js';
 import { createFur } from './panther/fur.js';
 import { createAnimator } from './panther/animator.js';
+import { createFace } from './panther/face.js';
 import { createController } from './game/controller.js';
 import { createCamera } from './game/camera.js';
 import { createProps } from './game/props.js';
@@ -62,6 +63,7 @@ async function boot() {
   const model = await part('panther', 'Waking the panther', () => createPantherModel(ctx));
   ctx.scene.add(model.group); ctx.player.group = model.group;
   const animator = await part('motion', 'Stretching', () => createAnimator(ctx, { bones: model.bones, group: model.group }));
+  const face = createFace(ctx, { bones: model.bones, group: model.group, model, animator });
   const fur = await part('fur', 'Brushing the coat', () => (q.get('fur') === '0' ? null : createFur(ctx, { ...model, map: model.material.map })));
   const props = await part('props', 'Stacking crates', () => createProps(ctx));
   const controller = await part('controller', 'Finding footing', () => createController(ctx, animator));
@@ -71,7 +73,7 @@ async function boot() {
   const vines = await part('vines', 'Hanging the vines', () => createVines(ctx, { trees: plants.trees }));
   const treasures = await part('treasures', 'Hiding old treasures', () => createTreasures(ctx));
   const audio = await part('audio', 'Tuning the surf', () => createAudio(ctx));
-  Object.assign(ctx, { deep, controller, cam: camera, props, fort, hud, animator, model, fur, audio });
+  Object.assign(ctx, { deep, controller, cam: camera, props, fort, hud, animator, model, face, fur, audio });
   const story = await part('story', 'Dusting off an old secret', () => createStory(ctx));
   if (q.has('rt')) ctx.fx.rt = +q.get('rt'); if (q.has('vol')) ctx.fx.vol = +q.get('vol'); if (q.has('rt') || q.has('vol')) ctx.fxUser = { ...ctx.fx };
 
@@ -86,7 +88,7 @@ async function boot() {
     if (P.mode === 'swim') { wetFor += dt; dryAt = -1; } else if (wetFor > 1) { wetFor = 0; dryAt = 0.5; }
     if (dryAt > 0 && (dryAt -= dt) <= 0 && P.speed < 4) { animator.shake(); fur?.shake(); }
     if (aboard) story.pose(dt, animator); else animator.update(dt, controller.state); pose.update(dt); if (!aboard) { fight.update(dt, input); carry.update(dt, input); catapult.update(dt, input); } stones.update(dt); critters.update(dt); P.mouthPos = animator.info.mouthPos;
-    props.update(dt); fort.update(dt); vines.update(dt); treasures.update(dt); if (!story.camera(dt, input)) camera.update(dt, input);
+    props.update(dt); fort.update(dt); vines.update(dt); treasures.update(dt); if (!story.camera(dt, input)) camera.update(dt, input); face.update(dt, controller.state);
     // the skin under a grown coat needs no detail unless the face fills the screen
     model.setLOD(camera.mode === 'play' && camera.arm > (fur?.grown > 0.95 ? 1.9 : 9) ? 1 : 0); model.update(dt); fur?.update(dt);
     weather.update(dt); terrain.update(dt); rocks.update(dt); ocean.update(dt); deep.update(dt); reef.update(dt); shards.update(dt); life.update(dt); wild.update(dt); audio.update(dt);

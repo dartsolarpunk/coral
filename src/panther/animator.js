@@ -31,10 +31,10 @@ export function createAnimator(ctx, { bones, group }) {
   const w = [1, 0, 0, 0]; let mode = 'ground', T = 0, phi = 0, gaitI = 0, wT = 0, wG = 0, moving = false, still = 0, first = true, airT = 0, sq = 0, sqV = 0, lastVy = 0, drop = 0, dropT = 0, lookY = 0, lookP = 0, headLP = 0.68, exert = 0, breath = 0, slowT = 0, terrP = 0, terrR = 0, terrY = 0, wPitch = 0, wRoll = 0, accZ = 0, turnS = 0, climbPh = 0, pushOff = 0;
   const gp = V3(), pp = V3(), vel = V3(), nv = V3(); let gyaw = 0, pyaw = 0, om = 0, prevY = 0;
   // face + idle state
-  const face = { blink: 1, nextBlink: 2, sx: 0, sy: 0, nextSac: 1, earL: 0, earR: 0, twL: 0, twR: 0, nextTw: 2, sndX: 0, sndZ: 0, sndT: 0, lx: 0, ly: 0, nextLook: 2, licks: 0 };
+  const face = { earL: 0, earR: 0, twL: 0, twR: 0, nextTw: 2, sndX: 0, sndZ: 0, sndT: 0, lx: 0, ly: 0, nextLook: 2, licks: 0 };
   const idle = { stretch: 0, sit: 0, lie: 0, groom: 0 }; const iw = { stretch: 0, sit: 0, lie: 0, groom: 0 };
   let roarT = -1, shakeT = -1, lookAt = null, flick = 0, flickSide = 1, nextFlick = 3;
-  const info = { gait: 'stand', phase: 0, freq: 0, duty: 0, exertion: 0, breath: 0, speed: 0, legs, pose: B, tail, stretchMax: 0, roaring: false, headPos: V3(), mouthPos: V3(), weights: w, idle: iw };
+  const mood = {}, info = { gait: 'stand', phase: 0, freq: 0, duty: 0, exertion: 0, breath: 0, speed: 0, legs, pose: B, tail, stretchMax: 0, roaring: false, headPos: V3(), mouthPos: V3(), weights: w, idle: iw, mood, glance: null };
   for (const e of ['splash', 'impact', 'lightning', 'shard', 'land', 'treeShake']) ctx.events?.on?.(e, (d) => { const p = d && (d.pos || d.tree); if (!p || e === 'land') return; face.sndX = p.x; face.sndZ = p.z; face.sndT = 1.6; });
 
   // ---------- helpers ----------
@@ -282,19 +282,18 @@ export function createAnimator(ctx, { bones, group }) {
   }
 
   // ---------- face ----------
-  const eyeS = ['L', 'R'], BO = {}; for (const s of eyeS) for (const n of ['eye', 'lidUp', 'lidLo', 'brow', 'lip', 'ear', 'earTip']) BO[n + s] = I[n + s];
+  const eyeS = ['L', 'R'], BO = {}; for (const s of eyeS) for (const n of ['brow', 'lip', 'ear', 'earTip']) BO[n + s] = I[n + s];
   function faceSolve(dt, st, br, sh) {
-    const F = face; F.nextBlink -= dt; if (F.nextBlink < 0) { F.blink = 0; F.nextBlink = rnd() < 0.18 ? 0.25 : 2 + rnd() * 4.5; } F.blink = Math.min(1, F.blink + dt * (iw.lie > 0.6 || iw.sit > 0.6 ? 2.2 : 6)); const bl = F.blink < 1 ? Math.sin(Math.PI * F.blink) : 0;
-    F.nextSac -= dt; if (F.nextSac < 0) { F.nextSac = 0.35 + rnd() * 1.8; F.tx = (rnd() - 0.5) * 0.34; F.ty = (rnd() - 0.5) * 0.14; } F.sx += ((F.tx || 0) - F.sx) * ease(55, dt); F.sy += ((F.ty || 0) - F.sy) * ease(55, dt);
-    const droop = Math.max(0.3 * iw.lie * (0.6 + 0.4 * Math.sin(T * 0.3)), (st.sleep || 0) * iw.lie) + 0.45 * iw.groom, squint = sat(Math.max(bl, droop, B[BROW] * 0.35)), eyeYaw = cl((lookAt ? 0 : (st.lookYaw || 0) * 0.12) + F.sx, -0.4, 0.4), ep = cl(-F.sy, -0.25, 0.25);
-    for (const s of eyeS) { const k = s === 'L' ? 1 : -1; setL(BO['eye' + s], qYPR(q1, eyeYaw, ep, 0)); setL(BO['lidUp' + s], qX(q1, 0.72 * squint + ep * 0.5)); setL(BO['lidLo' + s], qX(q1, -0.36 * squint));
-      const b = bone[BO['brow' + s]]; b.position.copy(OFF[BO['brow' + s]]); b.position.y += -0.007 * B[BROW]; b.position.x -= k * 0.004 * B[BROW]; const lp = bone[BO['lip' + s]]; lp.position.copy(OFF[BO['lip' + s]]); lp.position.y += 0.014 * B[LIP]; lp.position.z -= 0.006 * B[LIP]; setL(BO['lip' + s], qX(q1, -0.3 * B[LIP]));
+    const F = face;
+    for (const s of eyeS) { const k = s === 'L' ? 1 : -1; const b = bone[BO['brow' + s]]; b.position.copy(OFF[BO['brow' + s]]); b.position.y += -0.007 * B[BROW]; b.position.x -= k * 0.004 * B[BROW]; const lp = bone[BO['lip' + s]]; lp.position.copy(OFF[BO['lip' + s]]); lp.position.y += 0.014 * B[LIP]; lp.position.z -= 0.006 * B[LIP]; setL(BO['lip' + s], qX(q1, -0.3 * B[LIP]));
       // ears: swivel to sounds, twitch, fold back
       let e = 0.12 * Math.sin(T * 0.5 + k) + cl(-lookY * 0.25 * k, -0.25, 0.25); if (F.sndT > 0) { v1.set(F.sndX, gp.y, F.sndZ).applyMatrix4(Gi); const a = Math.atan2(v1.x, v1.z) - lookY; e = cl(k * wrapA(a), -0.5, 1.9) * (0.75) * sat(F.sndT * 2); }
       const E = 'ear' + s; F[E] += (e - F[E]) * ease(14, dt); const tw = F['tw' + s] = Math.max(0, F['tw' + s] - dt * 5.5), twk = Math.sin(tw * PI2) * tw, back = B[EARS]; setL(BO[E], qYPR(q1, k * (F[E] + 0.9 * back), -0.75 * back - 0.05 * twk, -k * (0.55 * back + 0.35 * twk) + sh(-0.6, 0.55))); setL(BO['earTip' + s], qYPR(q1, 0, -0.25 * back, -k * (0.35 * twk + 0.15 * back) + sh(-1.4, 0.7))); }
     F.sndT = Math.max(0, F.sndT - dt); F.nextTw -= dt; if (F.nextTw < 0) { F.nextTw = 1 + rnd() * 5; if (rnd() < 0.5) F.twL = 1; else F.twR = 1; }
-    const pant = sstep(0.42, 0.85, exert) * (mode === 'ground' && roarT < 0 ? 1 : 0), jaw = B[JAW] + pant * (0.24 + 0.05 * br) + 0.012 * sat(br), to = Math.max(B[TONGUE], pant * 0.8);
-    setL(I.jaw, qX(q1, cl(jaw - 0.04, -0.045, 0.95) /* the mesh rests with parted lips; -0.04 closes them */)); const t1b = bone[I.tongue1]; t1b.position.copy(OFF[I.tongue1]); t1b.position.z += 0.035 * to; t1b.position.y += 0.006 * to; setL(I.tongue1, qX(q1, 0.18 * to - 0.35 * B[TONGUE] * (iw.groom > 0.3 ? 1 : 0) - 0.12 * (roarT >= 0 ? 1 : 0))); setL(I.tongue2, qX(q1, 0.5 * to * (iw.groom > 0.3 ? -0.8 : 1) + 0.1 * br * pant));
+    const pant = sstep(0.42, 0.85, exert) * (mode === 'ground' && roarT < 0 ? 1 : 0), jaw = B[JAW] + pant * (0.24 + 0.05 * br) + 0.012 * sat(br);
+    setL(I.jaw, qX(q1, cl(jaw - 0.04, -0.045, 0.95) /* the mesh rests with parted lips; -0.04 closes them */));
+    // what face.js needs to know for eyes, lids and tongue
+    const M = mood; M.squint = sat(Math.max(0.3 * iw.lie * (0.6 + 0.4 * Math.sin(T * 0.3)) + 0.45 * iw.groom, B[BROW] * 0.35)); M.sleep = (st.sleep || 0) * iw.lie; M.shut = M.sleep; M.pant = pant; M.groom = iw.groom; M.lickPhase = frac(1.7 * T); M.roar = roarT >= 0 ? sat(B[TONGUE] / 0.35) : 0; M.look = lookAt;
   }
 
   // ---------- one-shots on top ----------
@@ -316,7 +315,8 @@ export function createAnimator(ctx, { bones, group }) {
     const l = legs[1]; if (idle.groom > 0.02 && (gr || l.lifted)) { if (!l.lifted) { l.lifted = true; l.stance = false; l.p = 0; } const li = Math.sin(PI2 * 1.7 * T); v1.set(mouth.x - 0.012, mouth.y - 0.035 + 0.012 * li, mouth.z + 0.015); v2.set(l.nx, l.g.padY, l.nz); const e = iw.groom; v2.lerp(v1, e); v2.z += 0.07 * Math.sin(Math.PI * e); l.L.lerp(v2, ease(18, dt)); l.Lq.slerp(qYPR(q1, 0.35 * e, -0.25 * e, 0.5 * e), ease(18, dt)); l.foldT = 0.0; if (!gr && idle.groom < 0.05) { l.lifted = false; l.gyW = gp.y; beginSwing(l, 8); l.lift = 0.01; } }
     else if (l.lifted) { l.lifted = false; l.gyW = gp.y; beginSwing(l, 8); l.lift = 0.01; }
     // looking around when nobody steers the camera
-    face.nextLook -= dt; if (busy) { face.txl = 0; face.tyl = 0; if (face.nextLook < 0.8) face.nextLook = 0.8; } else if (face.nextLook < 0) { face.nextLook = 1.4 + rnd() * 3.4; const c = rnd() < 0.3; face.txl = c ? 0 : (rnd() - 0.5) * 1.7; face.tyl = c ? 0 : (rnd() - 0.45) * 0.35; } const k = ease(busy ? 8 : 5, dt); face.lx += ((face.txl || 0) - face.lx) * k; face.ly += ((face.tyl || 0) - face.ly) * k;
+    face.nextLook -= dt; if (busy) { face.txl = 0; face.tyl = 0; if (face.nextLook < 0.8) face.nextLook = 0.8; } else if (info.glance) { v1.copy(info.glance.point).applyMatrix4(Gi).sub(P[I.neck2]); const gy = Math.atan2(v1.x, v1.z), ly = Math.abs(wrapA(st.lookYaw || 0)) > 2.3 ? 0 : st.lookYaw || 0; if (Math.abs(gy) < 2 && Math.abs(wrapA(gy - lookY)) > 0.22) { face.txl = cl(gy, -1.15, 1.15) * 0.86 - ly; face.tyl = cl(Math.atan2(v1.y - 0.05, Math.hypot(v1.x, v1.z)), -0.5, 0.5) * 0.8 - (st.lookPitch || 0); } } // small looks are for the eyes alone, for wider ones the head comes after them
+    else if (face.nextLook < 0) { face.nextLook = 1.4 + rnd() * 3.4; const c = rnd() < 0.3; face.txl = c ? 0 : (rnd() - 0.5) * 1.7; face.tyl = c ? 0 : (rnd() - 0.45) * 0.35; } const k = ease(busy ? 8 : 5, dt); face.lx += ((face.txl || 0) - face.lx) * k; face.ly += ((face.tyl || 0) - face.ly) * k;
   }
 
   return { update, roar() { if (roarT < 0) roarT = 0; }, shake() { if (shakeT < 0) shakeT = 0; }, setLook(p) { lookAt = p || null; }, footPos, info };
