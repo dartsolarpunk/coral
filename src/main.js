@@ -41,9 +41,12 @@ import { createStory } from './story/story.js';
 const q = new URLSearchParams(location.search), manual = q.has('manual');   // manual: tests step the game by hand
 const breathe = () => new Promise((r) => setTimeout(r));                      // let the loading screen paint
 
+const savedGraphics = () => { try { return JSON.parse(localStorage.getItem('panther-island-settings') || '{}').gfx; } catch { return null; } };
+
 async function boot() {
   const canvas = document.getElementById('view'), fixed = q.get('tier'), tier = TIERS[fixed] ? fixed : null; // ?tier=low|medium|high|ultra pins it
-  const ctx = createCtx(canvas, tier || 'medium'); if (!tier && ctx.perf.gpu.guess !== 'medium') ctx.setQuality(ctx.perf.gpu.guess);
+  const picked = tier || manual ? null : { medium: 'medium', high: 'high', ultra: 'high' }[savedGraphics()]; // a player's own pick is there from the first plant on
+  const ctx = createCtx(canvas, tier || picked || 'medium'); if (picked === 'high' && !ctx.perf.gpu.touch) ctx.setQuality('ultra'); if (!tier && !picked) { const k = (!manual && ctx.perf.remembered) || ctx.perf.gpu.guess; if (k !== 'medium') ctx.setQuality(k); }
   ctx.asset = async (n) => { const inline = document.getElementById('asset:' + n); if (inline) return Uint8Array.from(atob(inline.textContent.trim()), (c) => c.charCodeAt(0)).buffer; // single-file build
     const r = await fetch(new URL('../assets/' + n, import.meta.url)); if (!r.ok) throw new Error(n + ' did not load'); return r.arrayBuffer(); };
   window.ctx = ctx;
@@ -107,7 +110,7 @@ async function boot() {
   await Promise.race([ctx.renderer.compileAsync(ctx.scene, ctx.camera).catch(() => {}), new Promise((r) => setTimeout(r, 25000))]);
   hud.progress(0.98, 'Almost there'); await breathe();
   ctx.setFx({}); ctx.step(1); await breathe(); ctx.step(1);           // compiles every shader behind the title
-  if (!tier && !manual) await ctx.perf.calibrate(() => ctx.step(1, 1 / 60), () => hud.progress(0.99, 'Finding the best picture')); // draws the real scene a few times and picks the effects this GPU can hold
+  if (!tier && !picked && !manual) await ctx.perf.calibrate(() => ctx.step(1, 1 / 60), () => hud.progress(0.99, 'Finding the best picture')); // draws the real scene a few times and picks the effects this GPU can hold
   hud.ready({ controller, camera, weather, shards, animator, audio, soundtrack, tier }); if (!manual) soundtrack.begin();   // music from the title screen on
   if (q.has('bot')) hud.start(true);
   if (!manual) {

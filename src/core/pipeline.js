@@ -96,7 +96,7 @@ export class Pipeline {
   /** Call at the start of every frame: follows the canvas's real size. Resize events are no use here, an installed web app on iOS can send them before the new size is there. */
   fit() { const c = this.ctx.renderer.domElement; if ((c.clientWidth || innerWidth) !== this.w0 || (c.clientHeight || innerHeight) !== this.h0 || window.devicePixelRatio !== this.dpr) this.resize(); }
   resize() {
-    const { renderer: r, quality: q, camera } = this.ctx; const c = r.domElement, w0 = this.w0 = c.clientWidth || innerWidth, h0 = this.h0 = c.clientHeight || innerHeight; this.dpr = window.devicePixelRatio; const pr = Math.min(this.dpr || 1, q.maxPixelRatio);
+    const { renderer: r, quality: q, camera } = this.ctx; const c = r.domElement, w0 = this.w0 = c.clientWidth || innerWidth, h0 = this.h0 = c.clientHeight || innerHeight; this.dpr = window.devicePixelRatio; const pr = Math.min(this.dpr || 1, q.maxPixelRatio, Math.sqrt((q.maxPixels || 1e9) / (w0 * h0)));
     r.setPixelRatio(1); const W = Math.max(2, Math.round(w0 * pr)), H = Math.max(2, Math.round(h0 * pr)); r.setSize(W, H, false); r.domElement.style.width = '100%'; r.domElement.style.height = '100%';
     camera.aspect = w0 / h0; camera.updateProjectionMatrix(); this.W = W; this.H = H; this._targets();
   }
@@ -123,6 +123,12 @@ export class Pipeline {
     if (this.fps < q.targetFps - 6) { this._t = 0; this._down = 0; this.scale = Math.max(q.minScale, s - 0.1); } else if ((this.fps > q.targetFps + 8 || this.fps > 57) && this._down > 14 && this._t > 4) { this._t = 0; this.scale = Math.min(1, s + 0.1); }
     if (Math.abs(s - this.scale) > 0.01) this._targets();
   }
+  /** Texture quality: Medium reads the ground, bark and leaf textures at half size and blurs them sooner at a slant, High reads them in full. Works on the live textures, so nothing is painted or loaded again. */
+  _sharp() {
+    const { renderer: r, scene, quality: q, time } = this.ctx, n = r.info.programs.length; if (this._tq === q.key && (time.frame % 90 || n === this._tn)) return; this._tq = q.key; this._tn = n; const gl = r.getContext(), an = gl.getExtension('EXT_texture_filter_anisotropic'), done = new Set(), max = r.capabilities.getMaxAnisotropy();
+    scene.traverse((o) => { for (const m of [o.material].flat()) { if (!m?.isMeshStandardMaterial || done.has(m)) continue; done.add(m); const u = r.properties.get(m).uniforms; if (u) for (const k in u) { const t = u[k]?.value; if (!t?.isDataArrayTexture || t.minFilter !== THREE.LinearMipmapLinearFilter || done.has(t)) continue; done.add(t); const h = r.properties.get(t).__webglTexture; if (!h) continue;
+      r.state.activeTexture(gl.TEXTURE0); r.state.bindTexture(gl.TEXTURE_2D_ARRAY, h); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_BASE_LEVEL, q.tex < 1 && t.image.width >= 512 ? 1 : 0); if (an) gl.texParameterf(gl.TEXTURE_2D_ARRAY, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(q.aniso, max)); } } });
+  }
   /** Compile what an effect set needs before it is switched on, without blocking where the browser can. */
   async prepare({ rt, vol }) {
     const { renderer: r, terrainMaps: T, weather: W } = this.ctx; if (!T || !W) return; const kept = (this._warm ||= new Map()), list = []; if (rt) { this._ground(); this.rt ||= new RayTracer(this.ctx, this); const R = this.rt; if (!this.rtOn) R.setLevel(rt); list.push(...R.mSlice, R.mG, R.mTrace, R.mBlur, R.mRefl); } if (vol) { this.vol ||= new Volumetrics(this.ctx, this); if (!this.volOn) { this.vol.setLevel(vol); if (rt) this.vol.mat.defines.TRACED = 1; else delete this.vol.mat.defines.TRACED; this.vol.mat.needsUpdate = true; } list.push(this.vol.mat); }
@@ -132,7 +138,7 @@ export class Pipeline {
   render(dt) {
     const { renderer: r, scene, camera, quality: q, env, uniforms: U } = this.ctx, u = this.uniforms; r.info.reset(); this.adapt(dt); if (this._broken) { this._broken = false; this._fx(this.rtA.width, this.rtA.height); }
     camera.updateMatrixWorld(); u.uNear.value = camera.near; u.uFar.value = camera.far; u.uProj.value.copy(camera.projectionMatrix); u.uInvProj.value.copy(camera.projectionMatrixInverse); u.uView.value.copy(camera.matrixWorldInverse); u.uInvView.value.copy(camera.matrixWorld);
-    this.ctx.perf?.mark('scene'); camera.layers.set(LAYER.OPAQUE); r.setRenderTarget(this.rtA); r.clear(); r.shadowMap.autoUpdate = true; r.render(scene, camera); r.shadowMap.autoUpdate = false;
+    this.ctx.perf?.mark('scene'); this.ctx.sunmaps?.render(); this._sharp(); camera.layers.set(LAYER.OPAQUE); r.setRenderTarget(this.rtA); r.clear(); r.shadowMap.autoUpdate = true; r.render(scene, camera); r.shadowMap.autoUpdate = false;
     this.ctx.mirror?.render(dt); // world/mirror.js: mirror pictures for the water and the glass
     const P = this.ctx.perf, C = this.mCopy.uniforms, ao = q.ssao && !this.rtOn; P?.mark('light'); if (this.rtOn) { this.rt.render(dt); C.tGI.value = this.rt.out.tGI.value; C.tRG.value = this.rt.out.tRG.value; C.tRefl.value = this.rt.out.tRefl.value; } else if (ao) this._pass(this.mAO, this.rtAO);
     P?.mark('fog'); if (this.volOn && !this.ctx.underwater) this.vol.render(this.rtOn ? this.rt : null); P?.mark('water'); C.uAO.value = ao ? 1 : 0; this._pass(this.mCopy, this.rtB, true);
