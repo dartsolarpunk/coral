@@ -16,8 +16,8 @@ const LIST = [
   IPHONE ? [kb('Hold and move'), 'Look, with the mouse button down'] : [kb('Mouse'), 'Look'], [kb('←', '→', '↑', '↓'), 'Look, without a mouse'],
   ...(IPHONE ? [] : [[kb('Wheel'), 'Camera closer or farther']]),
   [kb('Shift'), 'Hold to sprint'], [kb('Z'), 'Run, Walk or Sneak'], [kb('Space'), 'Jump. Twice to leap far. Up, under water'], [kb('X'), 'Hold to dive'],
-  [or('F', IPHONE ? 'Click' : 'Left button'), 'Attack. Ambush while sneaking'], [IPHONE ? kb('G') : or('G', 'Right button'), 'Bite'],
-  [IPHONE ? kb('C') : or('C', 'Wheel button'), 'Pick up, set down, grab, launch'], [IPHONE ? kb('T') : or('T', 'Right button'), 'Laser: hold, once she wears it'], [kb('R'), 'Roar'],
+  [or('F', IPHONE ? 'Click' : 'Left click'), 'Attack. Ambush while sneaking'], [IPHONE ? kb('G') : or('G', 'Right click'), 'Bite'],
+  [IPHONE ? kb('C') : or('C', 'Wheel click'), 'Pick up, set down, grab, launch'], [IPHONE ? kb('T') : or('T', 'Right click'), 'Laser: hold, once she wears it'], [kb('R'), 'Roar'],
   [kb('V', 'B'), 'What the screen offers: fly, get off'], [kb('Shift', 'Space'), 'In the plane: faster, slower'], [kb('H'), 'Show or hide these keys'], [or('Esc', 'Tab'), 'Settings'],
 ];
 export const keyRows = () => LIST.map(([k, t]) => `<li><span>${k}</span><em>${t}</em></li>`).join('');
@@ -25,9 +25,9 @@ export const keyRows = () => LIST.map(([k, t]) => `<li><span>${k}</span><em>${t}
 export const KEYPLAY_CSS = /* css */`
 #hud:not(.bykeys) .keys-only,#hud.bykeys .touch-only{display:none!important}
 #hud kbd{display:inline-block;min-width:26px;padding:3px 7px;border-radius:7px 7px 7px 3px;text-align:center;font:700 12.5px/1.35 "Avenir Next","Segoe UI",Roboto,"Noto Sans",system-ui,sans-serif;color:#fff;background:linear-gradient(165deg,rgba(0,122,240,.95),rgba(0,58,140,.95));box-shadow:inset 0 1px 0 rgba(190,244,255,.6),0 2px 0 rgba(0,14,52,.55);white-space:nowrap}
-#hud .setup{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 8px}#hud .setup button{display:grid;justify-items:center;align-content:center;gap:8px;min-height:104px;padding:12px 8px;border-radius:24px 24px 24px 8px;background:rgba(0,14,50,.55);font-size:15px;font-weight:600;line-height:1.2;color:var(--pale)}#hud .setup svg{width:44px}#hud .setup button.on{background:linear-gradient(120deg,#1fd2ff,#0083ff);color:#fff;box-shadow:inset 0 2px 1px rgba(255,255,255,.55)}
+#hud .sheet{z-index:5}/* buttons other parts add come later in the page and would lie on top of Settings */#hud .setup{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 8px}#hud .setup button{display:grid;justify-items:center;align-content:center;gap:8px;min-height:104px;padding:12px 8px;border-radius:24px 24px 24px 8px;background:rgba(0,14,50,.55);font-size:15px;font-weight:600;line-height:1.2;color:var(--pale)}#hud .setup svg{width:44px}#hud .setup button.on{background:linear-gradient(120deg,#1fd2ff,#0083ff);color:#fff;box-shadow:inset 0 2px 1px rgba(255,255,255,.55)}
 #hud .keyrows{list-style:none;margin:8px 0 4px;padding:0}#hud .keyrows li{display:flex;gap:12px;align-items:center;min-height:36px;padding:3px 0;break-inside:avoid}#hud .keyrows span{flex:none;width:46%;color:var(--pale);font-size:12.5px;line-height:1.9}#hud .keyrows em{font-style:normal;font-size:14px;line-height:1.3;color:#e4f8ff}
-#hud .keylist{position:absolute;left:50%;top:50%;width:min(860px,calc(100vw - 24px));max-height:calc(100% - 24px);overflow:hidden;transform:translate(-50%,-48%);padding:14px 22px;border-radius:34px 34px 34px 12px;background:linear-gradient(200deg,rgba(0,74,168,.93),rgba(0,24,74,.95));opacity:0;visibility:hidden;transition:opacity .2s,transform .2s,visibility 0s .2s;pointer-events:none;z-index:4}#hud .keylist.open{opacity:1;visibility:visible;transform:translate(-50%,-50%);transition:opacity .2s,transform .2s}#hud .keylist .keyrows{columns:240px;column-gap:26px;margin:0}
+#hud .keylist{position:absolute;left:50%;top:50%;width:min(860px,calc(100vw - 24px));max-height:calc(100% - 24px);overflow:hidden;transform:translate(-50%,-48%);padding:14px 22px;border-radius:34px 34px 34px 12px;background:linear-gradient(200deg,rgba(0,74,168,.93),rgba(0,24,74,.95));opacity:0;visibility:hidden;transition:opacity .2s,transform .2s,visibility 0s .2s;pointer-events:none;z-index:4}#hud .keylist.open{opacity:1;visibility:visible;transform:translate(-50%,-50%);transition:opacity .2s,transform .2s}#hud .keylist .keyrows{columns:240px;column-gap:26px;margin:0}#hud .keylist .keyrows span{width:128px}
 #hud .prompts{position:absolute;right:calc(18px + var(--sar));bottom:calc(20px + var(--sab));max-width:calc(50vw - 130px);display:none;flex-wrap:wrap-reverse;justify-content:flex-end;gap:8px;pointer-events:none;z-index:2}#hud.bykeys .prompts{display:flex}#hud.won .prompts{display:none}
 #hud .prompts div{display:flex;gap:8px;align-items:center;padding:6px 14px 6px 7px;border-radius:18px 18px 18px 7px;background:linear-gradient(100deg,rgba(0,65,150,.8),rgba(0,34,96,.64));font-size:14px;font-weight:600;white-space:nowrap}#hud .prompts div.lit{background:linear-gradient(110deg,#27deff,#0093ff 60%,#0062e0);box-shadow:0 0 0 3px rgba(0,217,255,.28)}
 @media (orientation:portrait),(max-width:560px){#hud .prompts{max-width:calc(100vw - 24px);right:calc(12px + var(--sar))}}
@@ -35,7 +35,7 @@ export const KEYPLAY_CSS = /* css */`
 `;
 const sv = (b) => `<svg viewBox="0 0 48 40" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${b}</svg>`;
 export const SETUP_ICON = {
-  touch: sv('<rect x="5" y="7" width="38" height="26" rx="5"/><circle cx="14.500" cy="23" r="4.500"/><circle cx="33.500" cy="23" r="4.500"/><circle cx="33.500" cy="13.500" r="1.600" fill="currentColor"/><circle cx="39" cy="16.500" r="1.200" fill="currentColor"/>'),
+  touch: sv('<rect x="5" y="7" width="38" height="26" rx="5"/><circle cx="14.500" cy="24" r="4"/><circle cx="33.500" cy="24" r="4"/><path d="M33.500 13.500h.1" stroke-width="4"/>'),
   keys: sv('<rect x="2" y="11" width="29" height="19" rx="4"/><path d="M8 17h.1M13.500 17h.1M19 17h.1M24.500 17h.1M10 24.500h13" stroke-width="3.400"/><rect x="35" y="11" width="11" height="19" rx="5.500"/><path d="M40.500 15.500v3.500"/>'),
 };
 
