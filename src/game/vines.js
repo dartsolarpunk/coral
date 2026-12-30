@@ -1,5 +1,5 @@
 // Lianas she can catch in her mouth and swing on. createVines(ctx, {trees}) -> {update(dt), vines, riding}
-// A leap that passes close to one is enough: she takes it in her teeth, and from then on she is a weight on a rope. Her speed goes into the
+// In a leap the Pick up button turns into Grab (game/jaws.js): she takes the vine in her teeth, and from then on she is a weight on a rope. Her speed goes into the
 // swing, pushing the stick in time with it pumps it higher, Jump lets go and she leaves with the speed she has.
 // Each vine hangs from its own limb, grown from the trunk of `tree` (id in CLIMB_TREES) to the point x,y,z, so it does not care how the tree is built.
 import * as THREE from 'three';
@@ -89,16 +89,23 @@ export async function createVines(ctx, { trees = [] } = {}) {
   }
   const G0 = { y: 0, n: V(), s: null }, solid = (s) => s.tag !== 'limb' && !s.dyn;
 
-  const api = { vines, riding: null, group,
+  const near = { v: null, d: 0, len: 0, p: V() };
+  const api = { vines, riding: null, group, near,
+    /** Catch the vine `near` points at, right now. */
+    take() { if (!near.v) return false; hit.copy(near.p); grab(near.v, near.len, hit); near.v = null; return true; },
+    /** Open her jaws: she drops off with the speed she has. */
+    letGo() { const R = api.riding; if (!R) return; const vel = R.vel.clone(); drop(R); ctx.controller.dismount({ mode: 'air', yaw: R.yaw, vel, dur: 0.24, arc: 0 }); ev.emit('vine', { pos: R.g.clone(), grab: false }); },
+    /** The part of the mesh that is one liana, for an outline (game/glow.js). */
+    skin: (v) => (v.hull ||= (() => { const q = new THREE.BufferGeometry(); for (const k of ['position', 'normal']) q.setAttribute(k, g.attributes[k]); q.setIndex(g.index); q.setDrawRange(v.vi2 * (N * SV + NL * SL) * 6, N * SV * 6); q.boundingSphere = g.boundingSphere; return new THREE.Mesh(q); })()),
     update(dt) {
       const ctl = ctx.controller; if (!ctl) return; const inAir = ctl.mode === 'air' && !ctl.riding && !ctx.carry?.held; if (P.mouthPos && api.riding) { a.copy(P.mouthPos); const gq = P.group; if (gq) { b.copy(a).sub(gq.position).applyQuaternion(q4.copy(gq.quaternion).invert()); if (b.lengthSq() < 3) mouthL.lerp(b, 1 - Math.exp(-10 * dt)); } }
-      let best = null, bd = S.reach, bl = 0; for (const v of vines) {
+      let best = null, bd = 6, bl = 0; for (const v of vines) {
         v.cool = Math.max(0, v.cool - dt); const t = v.t.curve(v.from, a); v.bend.subVectors(t, v.base0); v.A.copy(v.rest).add(v.bend); for (let i = 0; i <= NL; i++) v.live[i].copy(v.limb[i]).add(v.bend);
         const d = Math.hypot(v.A.x - P.pos.x, v.A.z - P.pos.z); v.d = d; if (v.cap) { v.cap.b.copy(v.A); if (d < 14) ph.moveStatic(v.cap, NO); }
         if (inAir && !v.cool && d < 12) { // the nearest bit of rope to her teeth, now and a moment ahead
-          const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw); for (const ah of [0, 0.07]) { c.set(P.pos.x + sy * 0.8 + ctl.vel.x * ah, P.pos.y + 0.72 + ctl.vel.y * ah, P.pos.z + cy * 0.8 + ctl.vel.z * ah); for (let i = 2; i <= N; i++) { const q = v.p[i], dy = q.y - c.y; if (Math.abs(dy) > v.step * 0.75 && !(i === N && dy > 0 && dy < 1)) continue; const e = Math.hypot(q.x - c.x, dy * 0.4, q.z - c.z); if (e < bd) { bd = e; best = v; bl = clamp(i * v.step, v.len * 0.36, v.len - 0.25); hit.copy(q); } } } } }
-      if (best) grab(best, bl, hit);
-      else if (inAir ) { let v = null, vd = 5.5; for (const q of vines) if (!q.cool && q.d < vd) { vd = q.d; v = q; } const sp = Math.hypot(ctl.vel.x, ctl.vel.z); // a leap that is nearly right bends toward the vine
+          const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw); for (const ah of [0]) { c.set(P.pos.x + sy * 0.8 + ctl.vel.x * ah, P.pos.y + 0.72 + ctl.vel.y * ah, P.pos.z + cy * 0.8 + ctl.vel.z * ah); for (let i = 2; i <= N; i++) { const q = v.p[i], dy = q.y - c.y; if ((i < N || dy < 0) && Math.abs(dy) > v.step * 0.75 && (i > 2 || dy > 0)) continue; const e = Math.hypot(q.x - c.x, dy * 0.6, q.z - c.z); if (e < bd) { bd = e; best = v; bl = clamp(i * v.step, v.len * 0.36, v.len - 0.25); hit.copy(q); } } } } }
+      near.v = best; if (best) { near.d = bd; near.len = bl; near.p.copy(hit); }
+      if (inAir) { let v = null, vd = 5.5; for (const q of vines) if (!q.cool && q.d < vd) { vd = q.d; v = q; } const sp = Math.hypot(ctl.vel.x, ctl.vel.z); // a leap that is nearly right bends toward the vine
         if (v && sp > 2) { const q = v.p[Math.round(N * 0.7)], e = wrapAngle(Math.atan2(q.x - P.pos.x, q.z - P.pos.z) - Math.atan2(ctl.vel.x, ctl.vel.z)); if (Math.abs(e) < 0.7 && P.pos.y + 0.7 > v.p[N].y - 0.4 && P.pos.y + 0.7 < v.A.y - v.len * 0.3) { const an = Math.atan2(ctl.vel.x, ctl.vel.z) + clamp(e, -3 * dt, 3 * dt), s2 = sp < 5.5 ? Math.min(5.5, sp + 9 * dt) : sp; ctl.vel.x = Math.sin(an) * s2; ctl.vel.z = Math.cos(an) * s2; } } }
       let any = false; for (const v of vines) { const see = v.d < 60; if (!see && v.done) continue; if (v.ride) { v.ride.bite.copy(P.mouthPos || v.ride.g); if (v.ride.bite.distanceToSquared(v.ride.g) > 0.6) v.ride.bite.copy(v.ride.g); } rope(v, dt); skin(v); v.done = !see; any = true; } if (any) { for (const k of ['position', 'normal', 'uv']) g.attributes[k].needsUpdate = true; leaves.instanceMatrix.needsUpdate = true; }
     } };

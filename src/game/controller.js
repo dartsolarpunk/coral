@@ -118,6 +118,7 @@ export async function createController(ctx, animator = null) {
     if (input.walk) vt = Math.min(vt, F.stroll); // Run is switched off
     vt *= 1 - 0.38 * clamp(Math.sin(tilt) / 0.7) - 0.4 * clamp((depth - 0.12) / 0.5);
     if (lockT > 0) vt = 0;
+    if (P.load > 0) vt *= 1 - 0.4 * P.load; // something heavy in her mouth (game/carry.js)
     if (P.hurt > 0) vt *= 1 - 0.38 * P.hurt; // hurt by a wild animal: slower until it heals (wild/wild.js)
     let vF = vel.x * fwd.x + vel.z * fwd.z, vS = vel.x * fwd.z - vel.z * fwd.x; const err = vt > 0 ? wrapAngle(Math.atan2(wantDir.x, wantDir.z) - yaw) : 0, ae = Math.abs(err);
     // hard reversal: dig in, slide, then whip round
