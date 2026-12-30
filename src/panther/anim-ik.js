@@ -15,7 +15,7 @@ export const restPos = (n) => { const b = BONES[BONE_INDEX[n]]; return V3(b[2], 
 export function qYPR(o, y, p, r) { const a = Math.cos(y / 2), b = Math.sin(y / 2), c = Math.cos(p / 2), d = Math.sin(p / 2), e = Math.cos(r / 2), f = Math.sin(r / 2); return o.set(a * d * e + b * c * f, b * c * e - a * d * f, a * c * f - b * d * e, a * c * e + b * d * f); }
 export const qX = (o, a) => o.set(Math.sin(a / 2), 0, 0, Math.cos(a / 2));
 /** Quaternion from orthonormal axes X, Y, Z given as components. */
-function qAxes(o, a, b, c, d, e, f, g, h, i) { // columns X=(a,b,c) Y=(d,e,f) Z=(g,h,i)
+export function qAxes(o, a, b, c, d, e, f, g, h, i) { // columns X=(a,b,c) Y=(d,e,f) Z=(g,h,i)
   const t = a + e + i; let s; if (t > 0) { s = 0.5 / Math.sqrt(t + 1); return o.set((f - h) * s, (g - c) * s, (b - d) * s, 0.25 / s); }
   if (a > e && a > i) { s = 2 * Math.sqrt(1 + a - e - i); return o.set(0.25 * s, (d + b) / s, (g + c) / s, (f - h) / s); }
   if (e > i) { s = 2 * Math.sqrt(1 + e - a - i); return o.set((d + b) / s, 0.25 * s, (h + f) / s, (g - c) / s); }
