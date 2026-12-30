@@ -278,7 +278,11 @@ Whoever adds or changes a button on the play screen goes by this.
 - Scatter: stands with their own mix (slow noise), 7 old oaks, 8 masts, 11 wind-bent trees along the shore, 4 dead ones, young trees crowding round the old. `keepOut` keeps trees off the plane, cans, treasures.
 - The Elder's lantern burns at dusk and in storms and swings from its limb.
 - Cost against main without them (software rendering, 640x360, 6 views): triangles +4 to +17% on medium, -2 to +26% on low (the beach is the worst view), draw calls +0 to +10, script time per step 3.6-4.7 ms against 3.3-4.0 on medium and 3.2-4.4 against 3.0-3.8 on low, 8,500 more static capsules. Building the plants takes as long as before (8.4 and 8.6 s on medium, 3.9 and 3.8 s on low).
-- Gaps: far crowns are cards; limbs of far trees do not sway one by one; the swinging vines' own limbs are still separate tubes; not run on a real phone or tablet.
+- Vines hang from limbs baked for them (`vines=[(x, y, z, height on the trunk)]` in tools/bake-trees-species.py, `VINES` for the giants; local coordinates). vines.js looks for the limb nearest to its point and follows it; a laser cut that takes that limb takes the vine.
+- Bark under a fork: a limb's own bark coordinates smear where the surface faces along that limb, so there the other limb of the pair draws (`headon` in bake-trees.py).
+- Forks: controller.js `clearBody` adds up all pushes before it moves her (opposite ones cancel). Before, she answered them one by one and shook: 2.6% of climbing frames reversed direction twice in a row, now 0.2% (47 trees, 3 sides, 14 s each, 60 steps a second, in node). Probe: `controller._climb()`.
+- main.js picks the leaves again when the view jumps by more than 20 degrees or 3 m in one frame.
+- Gaps: far crowns are cards; limbs of far trees do not sway one by one; in random leaping she can still brush a few cm through a crossing branch while she hangs (4 moments in 16 minutes); not run on a real phone or tablet.
 
 ## Laser headset: what it is and what others can rely on (src/laser/)
 - The headset lies in the plane's stow box (`ctx.story.plane.stow`), is taken with Grab or by sitting down in the plane, straps itself on, and is remembered (`coral-headset` in localStorage: found, worn). Switch "Wear the laser headset" in Settings once found. Button Laser / key T through `hud.addButton`; a thumb on the button also turns the view.
