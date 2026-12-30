@@ -71,7 +71,7 @@ async function boot() {
   ctx.scene.add(model.group); ctx.player.group = model.group;
   const animator = await part('motion', 'Stretching', () => createAnimator(ctx, { bones: model.bones, group: model.group }));
   const face = createFace(ctx, { bones: model.bones, group: model.group, model, animator });
-  const fur = await part('fur', 'Brushing the coat', () => (q.get('fur') === '0' ? null : createFur(ctx, { ...model, map: model.material.map })));
+  const fur = await part('fur', 'Brushing the coat', () => (q.get('fur') === '0' ? null : createFur(ctx, { ...model, map: model.material.map, hair: model.hair })));
   const props = await part('props', 'Stacking crates', () => createProps(ctx));
   const controller = await part('controller', 'Finding footing', () => createController(ctx, animator));
   const camera = await part('camera', 'Framing the view', () => createCamera(ctx, controller));

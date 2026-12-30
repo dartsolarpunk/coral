@@ -1,19 +1,24 @@
 // The panther's coat: short, dense, silky fur with physics.
 //  - GUIDES: a few hundred strands of 24 segments, simulated in fur-sim.js.
 //  - CHILDREN: every drawn hair follows its three nearest guides and is pushed out of whatever touches the coat. The coat's outer surface is drawn
-//    once; for each pixel the shader walks from the hair tips down to the skin in up to 24 steps, one per segment, finds the hairs in the way and
+//    once; for each pixel the shader walks from the hair tips down to the skin in up to 18 steps, finds the hairs in the way and
 //    lights the result once. The skin is drawn after it, so the depth test hides nearly all of it. A real hair is about 0.06 mm wide, far under a pixel, so hairs are blended by how much of a pixel they cover. At the
 //    outline the walk leaves the coat again without meeting skin, which gives the soft see-through fringe.
-//  - GUARD HAIRS: single longer hairs drawn as thin ribbons of 24 segments, for close-ups and the outline.
+//  - COLOUR: the hair carries it. Each strand takes the blue of the spot it grows from (coral-hair-1024.webp), a shade of its own, dark at the root
+//    and paler at the tip. Under it lies one solid dark skin (coat.js, SKIN), which shows where the coat parts, thins out or hangs together wet.
+//  - STRANDS: real hair curves on top of that, ribbons of 24 segments. Each has its own length, lean, curl and lock, follows its three nearest guides, and
+//    is drawn where it shows: all of them up close, the long ones along the outline from further away, never less than a pixel wide.
 import * as THREE from 'three';
 import { patch } from '../core/shaderlib.js';
 import { keepAlpha } from './whiskers.js';
+import { SKIN } from './coat.js';
 import { BONES, BONE_INDEX, TIPS } from './skeleton.js';
 import { clamp, smoothstep } from '../core/util.js';
 import { createSim, partOf, PART, SEG, REST_H, REST_T } from './fur-sim.js';
 
-const LEVELS = { // guides simulated, most steps per hair, contacts per vertex, guard hairs, body mesh
-  low: { guides: 130, steps: 12, near: 5, guard: 0, lod: 1 }, medium: { guides: 260, steps: 24, near: 8, guard: 1000, lod: 0 }, high: { guides: 400, steps: 24, near: 12, guard: 3000, lod: 0 } };
+const LEVELS = { // guides simulated, most steps of the base layer, contacts per vertex, real strands (24 segments each; for speed their number changes, never the segments), body mesh
+  low: { guides: 130, steps: 12, near: 5, strands: 0, lod: 1 }, medium: { guides: 260, steps: 14, near: 8, strands: 2600, lod: 0 }, high: { guides: 400, steps: 18, near: 12, strands: 7000, lod: 0 } };
+const COMPUTER = 16000; // strands on High where there is a mouse and no touch screen
 const FAR = 15, TILE_U = 0.06, TILE_V = 0.021; // metres; size of the strand map on the skin, along and across the hair
 
 /** Hair length in metres by bone, short like a panther's. */
@@ -32,7 +37,8 @@ function unmirror(geo) {
 function findLeather(geo, map, eyes) {
   const at = [], nose = [0, 0, 0], P = geo.attributes.position, U = geo.attributes.uv, si = geo.attributes.skinIndex, S = 1024; let n = 0; try {
     const cv = document.createElement('canvas'); cv.width = cv.height = S; const c2 = cv.getContext('2d', { willReadFrequently: true }); c2.drawImage(map.image, 0, 0, S, S); const D = c2.getImageData(0, 0, S, S).data, seen = new Set(), px = (u) => Math.min(S - 1, Math.max(0, Math.floor((u - Math.floor(u)) * S)));
-    for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (z < 0.6 || partOf(si.getX(i)) !== PART.head) continue; const o = (px(U.getY(i)) * S + px(U.getX(i))) * 4, R = D[o], G = D[o + 1], B = D[o + 2]; if (!(B < 112 && B - G < 36) && !(R > B * 0.8 && R > 60)) continue;
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (z < 0.6 || (z < 0.78 && y > 0.775) || partOf(si.getX(i)) !== PART.head) continue; // the hollow of the ear is dark blue, but not bare
+      const o = (px(U.getY(i)) * S + px(U.getX(i))) * 4, R = D[o], G = D[o + 1], B = D[o + 2]; if (!(B < 112 && B - G < 36) && !(R > B * 0.8 && R > 60)) continue;
       const k = `${Math.round(x * 400)},${Math.round(y * 400)},${Math.round(z * 400)}`; if (seen.has(k)) continue; seen.add(k); at.push(x, y, z); if (Math.abs(x) < 0.03 && R < B && !eyes.some((e) => Math.hypot(Math.abs(x) - e[0], y - e[1], z - e[2]) < 0.04)) { nose[0] += x; nose[1] += y; nose[2] = Math.max(nose[2], z); n++; } } // one point per 2.5 mm
   } catch (e) { console.warn('fur: coat colours not readable', e); }
   return { at: new Float32Array(at), nose: n > 8 ? [0, nose[1] / n, nose[2]] : [TIPS.nose[0], TIPS.nose[1], TIPS.nose[2] - 0.02] };
@@ -90,11 +96,20 @@ const VERT_SHELL = /* glsl */`
   vec3 a=hairAt(p0,8,vLen), b=hairAt(p0,16,vLen), c=hairAt(p0,24,vLen); vKnotA=vec4(dot(a,U),dot(a,W),dot(b,U),dot(b,W)); float top=max(dot(c,furN),dot(b,furN)); vKnotB=vec3(dot(c,U),dot(c,W),max(top,1e-5)); vWet=gBend.w;
   transformed+=furN*(top+.0003); vStrand=normalize(normalMatrix*(c-a+(furT+furN*.2)*1e-4)); vTan.xyz=normalize(normalMatrix*vTan.xyz); }`;
 const VERT_RIBBON = /* glsl */`
-{ float s=aSeg.x/${SEG}.; vLen=aFur.w*uFurLen; furN=normalize(objectNormal); furT=normalize((skinMatrix*vec4(aFur.xyz,0.)).xyz); float stray=fract(aGw.x*91.7); transformed+=hairAt(transformed,int(aSeg.x+.5),vLen)+furN*vLen*gRest.x*stray*stray*1.5; vWet=gBend.w; float an=.88-.7*pow(s,.55); vStrand=normalize(normalMatrix*(furT*cos(an)+furN*sin(an)*(1.-.5*vWet)+gBend.xyz*1.25)); vRib.z=s; }`;
+{ float s=aSeg.x/${SEG}.; furN=normalize(objectNormal); furT=normalize((skinMatrix*vec4(aFur.xyz,0.)).xyz); vRib.w=dot(normalize(normalMatrix*furN),normalize(-(modelViewMatrix*vec4(transformed,1.)).xyz)); hidden=vRib.w<-.35; vWet=0.; vLen=0.; vStrand=furT; // on the far side of her
+  if(!hidden){ vLen=aFur.w*uFurLen; float id=aLock.w, id2=fract(id*57.3), id3=fract(id*131.7), s2=s*s; vec3 side=cross(furN,furT), lock=(skinMatrix*vec4(aLock.xyz,0.)).xyz;
+    vec3 off=hairAt(transformed,int(aSeg.x+.5),vLen); vWet=gBend.w; float dry=1.-.75*vWet, up=gRest.x*vLen;
+    off+=furN*up*(.35+.35*id2+1.1*pow(id2,9.))*dry; // most lie just over the coat, a few stand up
+    off+=side*vLen*((id3-.5)*.34*s+sin(s*(3.+3.*id2)+id*6.28)*.045*smoothstep(0.,.4,s))*dry; // each leans and curls its own way
+    off+=lock*s2*mix(.55,.95,gBend.w); // tips gather in locks, more so when wet
+    transformed+=off+furN*.0004; float an=.88-.7*pow(s,.55); vStrand=normalize(normalMatrix*(furT*cos(an)+furN*sin(an)*(1.-.5*vWet)+side*(id3-.5)*.34+lock*(2.*s/max(vLen,.002))*.55+gBend.xyz*1.25)); } vRib.z=s; }`;
 const FRAG_HEAD = /* glsl */`
+uniform vec3 uSkin; uniform float uUnder;
+/** One strand's colour: the region's blue in its own shade, id 0..1. */
+vec3 strandBlue(vec3 c,float id){ float k=clamp(id,0.,1.); return c*mix(vec3(.46,.43,.58),vec3(1.52,1.58,1.44),k)+vec3(.014,.034,.044)*k*k; }
 varying float vLen,vWet; varying vec3 vStrand; uniform vec3 uRim; uniform float uRimPow,uGlow,uNight; vec3 hairTint,hairT,hairN; float hairId,hairAo,hairS,hairK; // hairK: 0 = bare skin, 1 = full coat, so the coat ends without an edge
 #ifdef FUR_RIBBON
-varying vec3 vRib;
+varying vec4 vRib;
 #else
 varying vec4 vTan,vKnotA; varying vec3 vKnotB,vCurv; uniform sampler2D uStrand;
 #ifdef FUR_RELIEF
@@ -104,9 +119,9 @@ uniform vec2 uStrandTile; uniform int uSteps;
 #endif`;
 const FRAG_HAIR = /* glsl */`
 #ifdef FUR_RIBBON
-  hairK=1.; hairS=vRib.z; hairId=vRib.y; diffuseColor.a=vRib.x*smoothstep(1.,.8,hairS)*smoothstep(.1,.4,hairS)*smoothstep(.62,.25,dot(normalize(vNormal),normalize(vViewPosition)));
-  #include <map_fragment>
-  hairAo=1.05;
+  hairK=1.; hairS=vRib.z; hairId=vRib.y; diffuseColor.a=vRib.x*smoothstep(1.,.72,hairS)*smoothstep(.04,.30,hairS)*mix(1.,.62,smoothstep(.2,.7,vRib.w)); // soft at both ends, denser along the outline
+  { vec3 c=strandBlue(texture2D(map,vMapUv).rgb,.12+.86*hairId); diffuseColor.rgb*=mix(mix(c,uSkin,.8*uUnder),c+vec3(.008,.018,.022)*hairS,smoothstep(.05,.5,hairS)); }
+  hairAo=mix(.62,1.12,sqrt(hairS));
 #else
   if(vLen<.0005) discard; hairK=smoothstep(.0004,.005,vLen);
   { vec3 V=normalize(vViewPosition), Nn=normalize(vNormal), Tt=normalize(vTan.xyz-Nn*dot(vTan.xyz,Nn)), Bb=cross(Nn,Tt)*sign(vTan.w); float c=max(max(dot(V,Nn),.8*dot(V,normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))))-.2),.015), m=1./max(abs(vTan.w),.5), top=max(vKnotB.z,2e-5);
@@ -118,22 +133,30 @@ const FRAG_HAIR = /* glsl */`
     vec2 k1=vKnotA.xy*3., k2=vKnotA.zw*1.5, k3=vKnotB.xy, c1=3.*k1-3.*k2+k3, c2=(-5.*k1+8.*k2-3.*k3)*1.5, c3=(k1-2.*k2+k3)*4.5;
     vec2 tile=m*uStrandTile, base=vMapUv*uStrandTile, gx=dFdx(base)*512., gy=dFdy(base)*512.; float fa=length(gx), fb=length(gy), fine=min(fa,fb), lod=log2(max(mix(fine,max(fa,fb),.25)*.8,1e-3)), soft=mix(.05,.34,smoothstep(.7,5.,fine));
     vec2 cl=(textureLod(uStrand,base,max(lod-1.,0.)).ba-.5)*.25; float tuft=length(cl)*9., pull=mix(.22,1.25,vWet);
-    int n=uSteps; float dt=end/float(n), a=0., aS=0., aT=0., aI=0., aA=0.; vec2 aO=vec2(0.);
+    int n=uSteps; float dt=end/float(n), a=0., aS=0., aT=0., aI=0., aA=0., aC=0.; vec2 aO=vec2(0.);
     for(int i=0;i<${SEG};i++){ if(i>=n||a>.97) break; float t=(float(i)+.5)*dt, z=top-c*t+.5*bow*t*t, q=clamp(z/top,0.,1.), s=q*(.55+.45*q); vec2 o=s*(c1+s*(c2+s*c3)); vec4 st=textureLod(uStrand,base+(lat*t-o)*tile+cl*pull*s*s,lod);
-      float hair=st.r*1.14-tuft*vWet*.30*s, w=smoothstep(s-soft,s+soft,hair)*(1.-exp(-dt*mix(5200.,700.,s)))*(1.-a); a+=w; aS+=w*s; aT+=w*t; aI+=w*st.g; aO+=w*o; aA+=w*pow(s,.7); }
+      float hair=st.r*1.14-tuft*vWet*.42*s, w=smoothstep(s-soft,s+soft,hair)*(1.-exp(-dt*mix(5200.,700.,s)))*(1.-a); a+=w; aS+=w*s; aT+=w*t; aI+=w*st.g; aO+=w*o; aA+=w*pow(s,.7); aC+=w*smoothstep(.04,.58,s); }
+    float thin=smoothstep(.38,.12,c)*(1.-smoothstep(.1,.6,a)); // a glancing look that met no hair yet still sees tips, not the root
     if(disc>0.&&end<.0449){ float w=1.-a; aI+=w*.4; aT+=w*end; a=1.; } float r=1./max(a,1e-4);
   #ifdef FUR_FRINGE
-    if(a>=.2||a<.02||c>=.06) discard;
+    if(a>=.1||a<.02||c>=.06) discard;
   #else
-    if(a<.2&&c<.06) discard; a=1.; // only the outline is see-through, not a crease
+    if(a<.1&&c<.06) discard; a=1.; // only the outline is see-through, not a crease
   #endif
      hairS=aS*r; hairId=aI*r;
-    vec2 root=vMapUv+(lat*aT*r-aO*r*.8)*m; vec4 tex=textureGrad(map,root,dFdx(vMapUv),dFdy(vMapUv)); diffuseColor*=tex;
-    float eye=length(vViewPosition); if(eye<.2&&fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>smoothstep(.10,.2,eye)) discard; diffuseColor.a=a; { vec4 mac=textureLod(uStrand,base*vec2(.23,.19),max(lod-2.,0.)); hairId=mix(.5,clamp(hairId+(mac.g-.45)*.34,0.,1.),hairK); }
-    hairAo=mix(1.,mix(.34,1.14,aA*r)*(1.-.10*min(tuft,1.)),hairK); }
+    vec2 root=vMapUv+(lat*aT*r-aO*r*.8)*m; root.x-=(hairId-.45)*.010*hairK*m; vec3 blue=textureGrad(map,root,dFdx(vMapUv),dFdy(vMapUv)).rgb; // hairs of one lock start further up or down, so regions meet in strands, not along a line
+    float eye=length(vViewPosition); if(eye<.2&&fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>smoothstep(.10,.2,eye)) discard; diffuseColor.a=a; { /* from further off single hairs melt together: the locks carry the pattern then */ vec4 mac=textureLod(uStrand,base*vec2(.23,.19),max(lod-2.,0.)); hairId=mix(.5,clamp(hairId+(mac.g-.45)*mix(.34,.95,smoothstep(1.5,6.,fine)),0.,1.),hairK); }
+    { vec3 under=mix(blue,uSkin,uUnder), hair=mix(blue*(.60+.80*hairId),strandBlue(blue,hairId),uUnder); float grows=mix(hairK,smoothstep(.0004,.0024,vLen*(.55+.9*hairId)),uUnder); if(uUnder>.9&&grows<.35) discard; hairTint=diffuseColor.rgb*mix(under,hair,grows*mix(1.,mix(1.,aC*r,smoothstep(.03,.14,c)*(1.-thin)),.9*uUnder)); }
+    hairAo=mix(1.,mix(.34,1.14,mix(aA*r,.8,thin))*(1.-.10*min(tuft,1.)),hairK); }
 #endif
-  hairTint=diffuseColor.rgb; diffuseColor.rgb=(diffuseColor.rgb*mix(.9,1.05,hairK)+vec3(.002,.012,.020)*hairK)*hairAo*(.60+.80*hairId)*(1.-.30*vWet);`;
+#ifdef FUR_RIBBON
+  hairTint=diffuseColor.rgb;
+#endif
+  diffuseColor.rgb=hairTint*mix(.9,1.05,hairK)*hairAo*(1.-.30*vWet);`;
 const FRAG_NORMAL = /* glsl */`#include <normal_fragment_maps>
+  #ifdef FUR_RIBBON
+  normal=normalize(vNormal); // lit like the coat it grows from, whichever way the ribbon faces
+  #endif
   #ifdef FUR_RELIEF
   { vec3 T=normalize(vTan.xyz-normal*dot(vTan.xyz,normal)), B=cross(normal,T)*sign(vTan.w); vec2 q=texture2D(uRelief,vMapUv,1.5).xy*2.-1.; normal=normalize(normal+(T*q.x+B*q.y)*.85); } // folds and muscles of a sculpted coat show through the fur
   #endif
@@ -145,7 +168,10 @@ const FRAG_LIGHT = /* glsl */`#include <lights_fragment_end>
     float full=max(dot(BRDF_Lambert(diffuseColor.rgb)*lc*max(dot(normal,l),0.),vec3(1.)),1e-5), lit=clamp(dot(reflectedLight.directDiffuse,vec3(1.))/full,0.,1.)*smoothstep(-.02,.30,ndl);
     float a=dot(normalize(hairT+hairN*.06),hh), b=dot(normalize(hairT-hairN*.16),hh), s1=pow(max(1.-a*a,0.),mix(46.,120.,vWet)), s2=pow(max(1.-b*b,0.),9.); float gl=.35+1.3*hairId*hairId;
     reflectedLight.directSpecular*=mix(.4,1.,vWet)+.6*(1.-hairK)*(1.-vWet); // the surface's own shine would look like plastic on dry hair
-    reflectedLight.directSpecular+=lc*lit*hairAo*((hairTint*.75+vec3(.10,.30,.38))*s1*gl*mix(.12,.45,vWet)*(1.-.6*pow(1.-saturate(dot(hairN,v)),3.))+(hairTint*.85+.015)*s2*.07*(.5+hairId));
+    reflectedLight.directSpecular+=lc*lit*hairAo*((hairTint*.75+vec3(.10,.30,.38))*s1*gl*mix(.2,.5,vWet)*(1.-.6*pow(1.-saturate(dot(hairN,v)),3.))+(hairTint*.85+.015)*s2*.07*(.5+hairId));
+    #ifdef FUR_RIBBON
+    reflectedLight.directSpecular*=.6;
+    #endif
     float back=pow(max(dot(-l,v),0.),5.)*pow(1.-abs(dot(hairN,v)),3.); reflectedLight.directDiffuse+=lc*hairTint*back*.5; } // sun through the tips
 #endif`;
 const FRAG_AO = /* glsl */`#include <aomap_fragment>
@@ -154,8 +180,8 @@ const FRAG_AO = /* glsl */`#include <aomap_fragment>
 /** Sky reflected by hair: the normal that a bundle of cylinders shows to the eye, so sky and ground run along the coat like on silk. */
 const SILK_ENV = THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'getIBLRadiance( geometryViewDir, normalize(mix(geometryNormal,geometryViewDir-hairT*dot(geometryViewDir,hairT),.45)), material.roughness )');
 
-export function createFur(ctx, { group, skeleton, bones, geometries: G, map, material: skin, uniforms: MU }) {
-  const rand = ctx.rng(4242), U = ctx.uniforms, eyes = [BONES[BONE_INDEX.eyeL].slice(2, 5)], uni = { uGuide: { value: null }, uStrand: { value: strandTexture(rand) }, uStrandTile: { value: new THREE.Vector2(1 / TILE_U, 1 / TILE_V) }, uFurLen: { value: 1 }, uSteps: { value: 6 }, uCapN: { value: 0 }, uPixel: { value: 0.001 }, uHairW: { value: 0.00007 }, uRelief: { value: null }, uRim: MU.uRim, uRimPow: MU.uRimPow, uGlow: MU.uGlow, uNight: U.uNight };
+export function createFur(ctx, { group, skeleton, bones, geometries: G, map, hair = map, material: skin, uniforms: MU }) {
+  const rand = ctx.rng(4242), U = ctx.uniforms, eyes = [BONES[BONE_INDEX.eyeL].slice(2, 5)], uni = { uGuide: { value: null }, uStrand: { value: strandTexture(rand) }, uStrandTile: { value: new THREE.Vector2(1 / TILE_U, 1 / TILE_V) }, uFurLen: { value: 1 }, uSteps: { value: 6 }, uCapN: { value: 0 }, uPixel: { value: 0.001 }, uHairW: { value: 0.0001 }, uHairN: { value: 1 }, uRelief: { value: null }, uRim: MU.uRim, uRimPow: MU.uRimPow, uGlow: MU.uGlow, uNight: U.uNight, uSkin: { value: SKIN }, uUnder: MU.uUnder ?? { value: 0 } };
   const relief = skin?.normalMap && skin.normalMap !== MU.uFurTex?.value ? (uni.uRelief.value = skin.normalMap) : null; // a baked relief of its own, not just the tiling hair map
   const lods = [], LODS = (l) => (lods[l] ??= unmirror(G['lod' + l])), grooms = [], bare = findLeather(G.lod0, map, eyes), groomed = (l) => (grooms[l] ??= groom(LODS(l), eyes, bare)), sim = createSim(ctx, { group, skeleton, bones, skin: G.lod1 }), coats = new Map(); let lvl = 'off', cfg = null, live = null, swap = null, amount = 0, on = true, mode = 'auto';
   // ---- guides: picked farthest first, so the first N are an even spread for any N
@@ -167,12 +193,12 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, mat
 
   // ---- material: the engine's standard surface (sun, shadows, sky and weather all come from it) with hair on top
   function material(kind, c) { const ribbon = kind === 'guard', soft = kind !== 'coat';
-    const m = new THREE.MeshStandardMaterial({ map, roughness: 0.5, metalness: 0, envMapIntensity: 1, transparent: soft, depthWrite: !soft, side: ribbon ? THREE.DoubleSide : THREE.FrontSide }); if (soft) keepAlpha(m); m.defines = { ...m.defines, FUR_NEAR: c.near }; if (ribbon) m.defines.FUR_RIBBON = 1; else if (relief) m.defines.FUR_RELIEF = 1; if (kind === 'fringe') m.defines.FUR_FRINGE = 1;
+    const m = new THREE.MeshStandardMaterial({ map: hair, roughness: 0.5, metalness: 0, envMapIntensity: 1, transparent: soft, depthWrite: !soft, side: ribbon ? THREE.DoubleSide : THREE.FrontSide, forceSinglePass: true }); if (soft) keepAlpha(m); m.defines = { ...m.defines, FUR_NEAR: c.near }; if (ribbon) m.defines.FUR_RIBBON = 1; else if (relief) m.defines.FUR_RELIEF = 1; if (kind === 'fringe') m.defines.FUR_FRINGE = 1;
     const caps = { uCapA: { value: Array.from({ length: c.near }, () => new THREE.Vector4()) }, uCapB: { value: Array.from({ length: c.near }, () => new THREE.Vector4()) }, uCapM: { value: new Array(c.near).fill(0) } }; m.userData.caps = caps;
     patch(m, `pantherFur${c.near}${kind}${relief ? 'r' : ''}`, { ...uni, ...caps }, (s) => {
-      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERT_HEAD}\nattribute float aBake; varying float vBake; varying vec3 vStrand;\n${ribbon ? 'attribute vec2 aSeg; uniform float uPixel,uHairW; varying vec3 vRib;' : 'attribute vec4 aTan; attribute vec3 aCurv; varying vec4 vTan,vKnotA; varying vec3 vKnotB,vCurv;'}`).replace('#include <skinning_vertex>', `#include <skinning_vertex>\nvBake=aBake;\n${ribbon ? VERT_RIBBON : VERT_SHELL}`);
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERT_HEAD}\nattribute float aBake; varying float vBake; varying vec3 vStrand;\n${ribbon ? 'attribute vec2 aSeg; attribute vec4 aLock; uniform float uPixel,uHairW,uHairN; varying vec4 vRib; bool hidden;' : 'attribute vec4 aTan; attribute vec3 aCurv; varying vec4 vTan,vKnotA; varying vec3 vKnotB,vCurv;'}`).replace('#include <skinning_vertex>', `#include <skinning_vertex>\nvBake=aBake;\n${ribbon ? VERT_RIBBON : VERT_SHELL}`);
       if (ribbon) s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-        { vec2 sd=normalize(vec2(-vStrand.y,vStrand.x)+1e-5); float w=uHairW*(1.-.75*vRib.z*vRib.z), pw=max(w,-mvPosition.z*uPixel*.55); mvPosition.xy+=sd*aSeg.y*pw; gl_Position=projectionMatrix*mvPosition; vRib.xy=vec2(w/pw,fract(aGw.x*57.3)); }`);
+        if(hidden){ gl_Position=vec4(0.,0.,2.,1.); vRib.xy=vec2(0.); } else { vec2 sd=normalize(vec2(-vStrand.y,vStrand.x)+1e-5); float w=uHairW*(1.-.75*vRib.z*vRib.z), pw=max(w,-mvPosition.z*uPixel*.62); mvPosition.xy+=sd*aSeg.y*pw; gl_Position=projectionMatrix*mvPosition; { vec4 f=projectionMatrix*vec4(mvPosition.xyz*(1.-1.3*vLen/max(-mvPosition.z,.05)),1.); gl_Position.z=f.z/f.w*gl_Position.w; } /* in front of the coat it grows out of */ vRib.xy=vec2(min(1.,w/pw*uHairN),fract(aLock.w*37.9)); }`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${FRAG_HEAD}\nvarying float vBake;`).replace('#include <map_fragment>', FRAG_HAIR).replace('#include <normal_fragment_maps>', FRAG_NORMAL).replace('#include <lights_fragment_maps>', SILK_ENV).replace('#include <lights_fragment_end>', FRAG_LIGHT).replace('#include <aomap_fragment>', FRAG_AO).replace('#include <opaque_fragment>', 'if(!(dot(outgoingLight,vec3(1.))<90.)) outgoingLight=hairTint*.4; // a stray edge sample must never bloom\n#include <opaque_fragment>');
     });
     ctx.weatherize(m, { snow: 0.45, wet: 0.2 }); return m;
@@ -191,15 +217,21 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, mat
     const geos = c.lod === 1 ? [surface(1)] : [surface(1), surface(c.lod)];
     const data = new Float32Array((SEG + 1) * (n + 1) * 4), tex = new THREE.DataTexture(data, SEG + 1, n + 1, THREE.RGBAFormat, THREE.FloatType); tex.minFilter = tex.magFilter = THREE.NearestFilter; for (let k = 0; k <= SEG; k++) { data[k * 4] = REST_H[k]; data[k * 4 + 1] = REST_T[k]; } tex.needsUpdate = true;
     const mats = [material('coat', c), material('fringe', c)], out = { c, st, tex, data, geos, shell: skinned(geos[0], mats[0], 'panther-fur', -1), fringe: skinned(geos[0], mats[1], 'panther-fur-fringe', 0), guard: null, mats };
-    if (c.guard) { mats.push(material('guard', c)); out.guard = skinned(guardGeometry(c.guard, n), mats[2], 'panther-guard-hair', 1); }
+    const count = c.strands && name === 'high' && !(globalThis.matchMedia?.('(pointer: coarse)').matches ?? true) ? COMPUTER : c.strands; out.count = count; if (count) { mats.push(material('guard', c)); out.guard = skinned(strandGeometry(count, n), mats[2], 'panther-strands', 1); }
     coats.set(name, out); return out;
   }
-  /** Guard hairs: scattered over the skin, more where they break the outline (spine, chest, belly, tail). */
-  function guardGeometry(count, guides) {
-    const { len, comb, part } = base, src = skin1, ix = src.index.array, nt = ix.length / 3, cum = new Float32Array(nt); let A = 0; for (let t = 0; t < nt; t++) { const a = ix[t * 3] * 3, b = ix[t * 3 + 1] * 3, c = ix[t * 3 + 2] * 3, x1 = Pa[b] - Pa[a], y1 = Pa[b + 1] - Pa[a + 1], z1 = Pa[b + 2] - Pa[a + 2], x2 = Pa[c] - Pa[a], y2 = Pa[c + 1] - Pa[a + 1], z2 = Pa[c + 2] - Pa[a + 2]; const ny = Na[a + 1], L = len[ix[t * 3]]; A += Math.hypot(y1 * z2 - z1 * y2, z1 * x2 - x1 * z2, x1 * y2 - y1 * x2) * (L < 0.004 ? 0 : (L / 0.012) * (1 + 1.6 * Math.abs(ny) + (part[ix[t * 3]] === PART.tail ? 1.5 : 0))); cum[t] = A; }
-    const at = { position: 3, normal: 3, uv: 2, skinIndex: 4, skinWeight: 4, aBake: 1 }, arr = {}; for (const k in at) arr[k] = new Float32Array(count * at[k]); const cb = new Float32Array(count * 3), ln = new Float32Array(count), pt = new Uint16Array(count);
-    for (let i = 0; i < count; i++) { const r = rand() * A; let lo = 0, hi = nt - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < r) lo = m + 1; else hi = m; } let u = rand(), v = rand(); if (u + v > 1) { u = 1 - u; v = 1 - v; } const a = ix[lo * 3], b = ix[lo * 3 + 1], c = ix[lo * 3 + 2], w = 1 - u - v; for (const k in at) { const s = at[k], q = src.attributes[k]; for (let e = 0; e < s; e++) arr[k][i * s + e] = k.startsWith('skin') ? q.getComponent(a, e) : q.getComponent(a, e) * w + q.getComponent(b, e) * u + q.getComponent(c, e) * v; } for (let e = 0; e < 3; e++) cb[i * 3 + e] = comb[a * 3 + e] * w + comb[b * 3 + e] * u + comb[c * 3 + e] * v; ln[i] = (len[a] * w + len[b] * u + len[c] * v) * (1.15 + 0.5 * rand()); pt[i] = part[a]; }
-    const g = new THREE.InstancedBufferGeometry(), sg = [], id = []; for (let k = 0; k <= SEG; k++) { sg.push(k, -1, k, 1); if (k < SEG) id.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2); } g.setIndex(id); g.setAttribute('aSeg', new THREE.BufferAttribute(new Float32Array(sg), 2)); for (const k in at) g.setAttribute(k, new THREE.InstancedBufferAttribute(arr[k], at[k])); strandAttrs(g, arr.position, arr.normal, cb, ln, pt, count, guides, true); g.instanceCount = count; g.boundingSphere = src.boundingSphere; return g;
+  /** Strands scattered over the skin, more and longer where they break the outline (spine, chest, belly, cheeks, tail). Any first part of the list is an even spread. */
+  function strandGeometry(count, guides) {
+    const { len, comb, part } = base, src = skin1, ix = src.index.array, nt = ix.length / 3, cum = new Float32Array(nt), rand = ctx.rng(777); let A = 0;
+    const extra = (v) => { const x = Pa[v * 3], y = Pa[v * 3 + 1], z = Pa[v * 3 + 2], ny = Na[v * 3 + 1], p = part[v]; let e = 1; if (p === PART.tail) e = 1.3; else if (Math.abs(z) < 0.42 && ny < -0.2 && y > 0.3) e = 1.35; else if (z > 0.3 && z < 0.64 && y < 0.66 && Na[v * 3 + 2] > 0) e = 1.3; else if (p === PART.head && Math.abs(x) > 0.05 && z < 0.8 && y < 0.76) e = 1.3; else if (p === PART.head || y < 0.12) e = 0.85; return e; }; // chest, belly, cheeks and tail are shaggier
+    for (let t = 0; t < nt; t++) { const i0 = ix[t * 3], a = i0 * 3, b = ix[t * 3 + 1] * 3, c = ix[t * 3 + 2] * 3, x1 = Pa[b] - Pa[a], y1 = Pa[b + 1] - Pa[a + 1], z1 = Pa[b + 2] - Pa[a + 2], x2 = Pa[c] - Pa[a], y2 = Pa[c + 1] - Pa[a + 1], z2 = Pa[c + 2] - Pa[a + 2], L = len[i0]; A += Math.hypot(y1 * z2 - z1 * y2, z1 * x2 - x1 * z2, x1 * y2 - y1 * x2) * (L < 0.003 ? 0 : (part[i0] === PART.head ? 2.2 : 1) * (1 + 0.5 * Math.abs(Na[a + 1])) * (0.4 + 0.6 * extra(i0))); cum[t] = A; }
+    const at = { position: 3, normal: 3, uv: 2, skinIndex: 4, skinWeight: 4, aBake: 1 }, arr = {}; for (const k in at) arr[k] = new Float32Array(count * at[k]); const cb = new Float32Array(count * 3), ln = new Float32Array(count), pt = new Uint16Array(count), lock = new Float32Array(count * 4);
+    for (let i = 0; i < count; i++) { const r = rand() * A; let lo = 0, hi = nt - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < r) lo = m + 1; else hi = m; } let u = rand(), v = rand(); if (u + v > 1) { u = 1 - u; v = 1 - v; } const a = ix[lo * 3], b = ix[lo * 3 + 1], c = ix[lo * 3 + 2], w = 1 - u - v; for (const k in at) { const s = at[k], q = src.attributes[k]; for (let e = 0; e < s; e++) arr[k][i * s + e] = k.startsWith('skin') ? q.getComponent(a, e) : q.getComponent(a, e) * w + q.getComponent(b, e) * u + q.getComponent(c, e) * v; } for (let e = 0; e < 3; e++) cb[i * 3 + e] = comb[a * 3 + e] * w + comb[b * 3 + e] * u + comb[c * 3 + e] * v; ln[i] = Math.min(0.034, (len[a] * w + len[b] * u + len[c] * v) * extra(a) * (0.95 + 0.25 * rand() + 0.6 * rand() ** 4)); pt[i] = part[a]; }
+    // locks: every seventh strand leads one; the others bend their tips toward the nearest leader
+    const cell = 0.02, grid = new Map(), P3 = arr.position, key = (x, y, z) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`; for (let i = 0; i < count; i += 7) { const k = key(P3[i * 3], P3[i * 3 + 1], P3[i * 3 + 2]); (grid.get(k) || grid.set(k, []).get(k)).push(i); }
+    for (let i = 0; i < count; i++) { const o = i * 3, x = P3[o], y = P3[o + 1], z = P3[o + 2]; let bd = cell * cell, bj = -1; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) { const l = grid.get(key(x + a * cell, y + b * cell, z + c * cell)); if (l) for (const j of l) { const d = (P3[j * 3] - x) ** 2 + (P3[j * 3 + 1] - y) ** 2 + (P3[j * 3 + 2] - z) ** 2; if (d < bd && arr.normal[o] * arr.normal[j * 3] + arr.normal[o + 1] * arr.normal[j * 3 + 1] + arr.normal[o + 2] * arr.normal[j * 3 + 2] > 0.6) { bd = d; bj = j; } } }
+      if (bj >= 0 && bj !== i) { let dx = P3[bj * 3] - x, dy = P3[bj * 3 + 1] - y, dz = P3[bj * 3 + 2] - z; const nx = arr.normal[o], ny = arr.normal[o + 1], nz = arr.normal[o + 2], d = dx * nx + dy * ny + dz * nz; dx -= d * nx; dy -= d * ny; dz -= d * nz; const l = Math.hypot(dx, dy, dz) || 1, m = Math.min(1, ln[i] * 0.4 / l); lock[i * 4] = dx * m; lock[i * 4 + 1] = dy * m; lock[i * 4 + 2] = dz * m; } lock[i * 4 + 3] = rand(); }
+    const g = new THREE.InstancedBufferGeometry(), sg = [], id = []; for (let k = 0; k <= SEG; k++) { sg.push(k, -1, k, 1); if (k < SEG) id.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2); } g.setIndex(id); g.setAttribute('aSeg', new THREE.BufferAttribute(new Float32Array(sg), 2)); for (const k in at) g.setAttribute(k, new THREE.InstancedBufferAttribute(arr[k], at[k])); g.setAttribute('aLock', new THREE.InstancedBufferAttribute(lock, 4)); strandAttrs(g, arr.position, arr.normal, cb, ln, pt, count, guides, true); g.instanceCount = count; g.boundingSphere = src.boundingSphere; return g;
   }
 
   // ---- levels
@@ -211,12 +243,14 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, mat
     while (drip > 1 && tries-- > 0) { const g = Math.floor(rand() * s.n), i = g * 3, a = i / 3 * (SEG + 1) * 3 + SEG * 3; if (s.wet[g] < 0.15 || (shakeT <= 0 && s.wn[i + 1] > 0.1)) continue; drip -= 1; const fling = shakeT > 0 ? 1 : 0, o = (0.6 + 1.6 * rand()) * fling; pt.spawn(pt.KIND.DROP, s.w[i] + s.q[a], s.w[i + 1] + s.q[a + 1], s.w[i + 2] + s.q[a + 2], s.v[i] * (0.4 + 0.5 * fling) + s.wn[i] * o, s.v[i + 1] * 0.5 + s.wn[i + 1] * o + 0.7 * fling, s.v[i + 2] * (0.4 + 0.5 * fling) + s.wn[i + 2] * o, 0.55 + 0.35 * rand(), 0.004 + 0.004 * rand(), 0.003, 1.1, 1.3, 1.45, 0.75); if (fling && rand() < 0.12) pt.spawn(pt.KIND.PUFF, s.w[i], s.w[i + 1], s.w[i + 2], s.wn[i] * 0.9, s.wn[i + 1] * 0.9 + 0.2, s.wn[i + 2] * 0.9, 0.5, 0.05, 0.26, 1, 1.1, 1.2, 0.16); }
   }
   ctx.events.on('footstep', (e) => { grassT = /grass|litter|fern/.test(e.surface || '') ? 0.7 : 0; });
+  /** The skin turns dark only under hair that already hides it, and back before the hair is gone. */
+  const grow = () => { uni.uFurLen.value = amount; uni.uUnder.value = smoothstep(0.5, 0.85, amount); };
   const levelOf = (tier) => (tier === 'ultra' ? 'high' : tier);
   ctx.events.on('quality', (q) => { if (mode !== 'off') api.setLevel(levelOf(q.tier)); });
   const api = {
     stats, sim, uniforms: uni, segments: SEG, levels: LEVELS, get level() { return swap ?? lvl; }, get mesh() { return live?.shell; }, get material() { return live?.mats[0]; }, get wet() { return sim.stats.wet; }, get grown() { return amount; },
     /** 'off' | 'low' | 'medium' | 'high'. The coat shortens to nothing, swaps and grows back within half a second. now = true: at once. */
-    setLevel(name, now) { if (name !== 'off' && !LEVELS[name]) return; if (now) { swap = null; show(name); amount = name === 'off' ? 0 : 1; uni.uFurLen.value = amount; return; } if (name !== (swap ?? lvl)) swap = name === lvl ? null : name; },
+    setLevel(name, now) { if (name !== 'off' && !LEVELS[name]) return; if (now) { swap = null; show(name); amount = name === 'off' ? 0 : 1; grow(); return; } if (name !== (swap ?? lvl)) swap = name === lvl ? null : name; },
     /** The settings row: 'auto' follows the graphics tier and the quality watcher, 'on' follows the tier but is never given up, 'off' hides it. */
     setMode(m) { mode = m; api.setLevel(m === 'off' ? 'off' : levelOf(ctx.quality.tier)); }, get mode() { return mode; },
     /** The cat shakes itself: water flies off for a second. */
@@ -226,14 +260,14 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, mat
     update(dt) {
       if (mode === 'auto' && lvl === 'low' && swap === null && ctx.quality.adaptive) { const p = ctx.pipeline; slow = p.fps < 22 && p.scale <= ctx.quality.minScale + 0.06 ? slow + dt : Math.max(0, slow - dt); if (slow > 7) { slow = 0; api.setLevel('off'); } } // the last thing to give up on a very slow device
       const cam = ctx.camera, dist = cam.position.distanceTo(ctx.player.pos), tan = Math.tan((cam.fov * Math.PI) / 360), reach = dist * tan / 0.554; // distance as seen through the usual lens
-      const goal = !on || swap !== null || lvl === 'off' ? 0 : smoothstep(FAR, FAR - 4, reach); amount += clamp(goal - amount, -dt * 5, dt * 4); if (swap !== null && amount <= 0.001) { show(swap); swap = null; } uni.uFurLen.value = amount;
+      const goal = !on || swap !== null || lvl === 'off' ? 0 : smoothstep(FAR, FAR - 4, reach); amount += clamp(goal - amount, -dt * 5, dt * 4); if (swap !== null && amount <= 0.001) { show(swap); swap = null; } grow();
       const vis = live && amount > 0.02; if (live) { live.shell.visible = vis; live.fringe.visible = false; if (live.guard) live.guard.visible = false; } stats.level = lvl; if (!vis) { sim.wake(); stats.steps = stats.triangles = stats.hairs = 0; return; }
-      const t0 = performance.now(); group.updateMatrixWorld(true); skeleton.update(); grassT -= dt; sim.gather(); sim.step(dt, { grass: grassT > 0, shaking: shakeT > 0, coupling: api.coupling }); shakeT -= dt; shed(dt); live.tex.needsUpdate = true;
+      const t0 = performance.now(); group.updateMatrixWorld(true); skeleton.update(); grassT -= dt; sim.gather(); sim.step(dt, { grass: grassT > 0, shaking: shakeT > 0, coupling: api.coupling, lite: uni.uUnder.value > 0.9 && steps < 9 }); shakeT -= dt; shed(dt); live.tex.needsUpdate = true;
       // the same contacts for the drawn hairs, in the panther's own space
       inv.copy(group.matrixWorld).invert(); const nc = Math.min(sim.contactCount, cfg.near); uni.uCapN.value = nc; for (const m of live.mats) { const u = m.userData.caps; for (let i = 0; i < nc; i++) { const c = sim.contacts[i]; v3.copy(c.A).applyMatrix4(inv); u.uCapA.value[i].set(v3.x, v3.y, v3.z, c.r); v3.copy(c.B).applyMatrix4(inv); u.uCapB.value[i].set(v3.x, v3.y, v3.z, c.r2); u.uCapM.value[i] = c.mask; } }
       // steps along each hair: as many as the screen can show
       const H = ctx.pipeline.H * ctx.pipeline.scale, near = Math.max(0.12, dist - 0.55), px = 0.012 / near * H / (2 * tan); uni.uPixel.value = (2 * tan) / H; steps += (Math.min(cfg.steps, clamp(4 + px * 2.6, 6, SEG)) - steps) * Math.min(1, dt * 6); uni.uSteps.value = Math.round(steps);
-      { const g = live.geos[live.geos.length > 1 && px > (live.shell.geometry === live.geos[1] ? 2.6 : 3) ? 1 : 0]; live.shell.geometry = live.fringe.geometry = g; } live.fringe.visible = px > 1.6; if (live.guard) { live.guard.visible = px > 3.2; live.guard.geometry.instanceCount = Math.round(cfg.guard * smoothstep(3.2, 9, px)); }
+      { const g = live.geos[live.geos.length > 1 && px > (live.shell.geometry === live.geos[1] ? 2.6 : 3) ? 1 : 0]; live.shell.geometry = live.fringe.geometry = g; } live.fringe.visible = px > 1.6; if (live.guard) { live.guard.visible = px > 1.2; const f = 0.3 + 0.7 * smoothstep(2.2, 7, px); live.guard.geometry.instanceCount = Math.round(live.count * f); uni.uHairN.value = 4 + 5 * (1 - smoothstep(2, 9, px)); } // far off, one drawn strand stands for a small lock
       stats.ms += (performance.now() - t0 - stats.ms) * 0.05; Object.assign(stats, sim.stats); stats.guides = live.st.n; stats.steps = uni.uSteps.value; stats.hairs = live.guard?.visible ? live.guard.geometry.instanceCount : 0; stats.triangles = live.shell.geometry.index.count / 3 * (live.fringe.visible ? 2 : 1) + stats.hairs * SEG * 2;
     } };
   api.setLevel(levelOf(ctx.quality.tier), true); return api;
