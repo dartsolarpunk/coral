@@ -12,6 +12,14 @@ import { clamp, lerp } from '../core/util.js';
 const SOLID = 0.025;                      // thinner than 5 cm across: leaves and twigs, no body
 export const STAND_R = 0.085, STAND_EL = 0.84; // a panther stands on a limb at least this thick (radius) and at most this steep (rad)
 
+/** Which trunks carry her weight, by size alone: r = radius about a metre above the ground, h = height of the tree, metres. 16 cm across is enough, half her own width;
+ *  below that a trunk is a sapling: solid, but nothing to climb (the ones that fold under her live in saplings.js). Used by plants.js for every tree of the forest. */
+export const climbable = (r, h) => r >= 0.08 && h >= 3;
+/** Height fraction up to which a trunk is strong enough to hang on: thicker than 10 cm, never into the last twigs. radiusAt(h01) in metres. */
+export function climbTop(radiusAt, max = 0.88) { let t = 0.2; for (let i = 5; i <= 40; i++) { const k = i / 40; if (k > max || radiusAt(k) < 0.05) break; t = k; } return t; }
+/** Slim trunks (thinner than her chest) are climbed when she means it, never by brushing past one in a leap or on a run. */
+export const slim = (ref) => (ref._slim ??= !!ref.radiusAt && ref.kind !== 'palm' && ref.radiusAt(clamp(1.2 / (ref.h || 6), 0.02, 0.5)) < 0.17);
+
 class Limb {
   constructor(tree, index, pts, r) { this.tree = tree; this.index = index; this.id = tree.id + ':l' + index; this.kind = 'limb'; this.pts = pts; this.r = r; this.parent = null; this.caps = []; const u = [0]; let l = 0; for (let i = 1; i < pts.length; i++) u.push((l += pts[i].distanceTo(pts[i - 1]))); this.len = l; this.u = u.map((x) => x / l); this.x = tree.x; this.z = tree.z; this.stand = null; this.mid = pts.length >> 1; }
   _seg(t) { const u = this.u; let i = 1; while (i < u.length - 1 && t > u[i]) i++; return i; }

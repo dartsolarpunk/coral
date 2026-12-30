@@ -7,7 +7,7 @@ import { patch, NOISE } from '../core/shaderlib.js';
 import { foliageTexture, barkTextures, foliageKinds, broadTree, elderTree, palmTree, smallTree, fallenLog, LAYERS } from './trees.js';
 import { giantTree } from './giants.js';
 import { createGrass } from './grass.js';
-import { registerLimbs } from './limbs.js';
+import { registerLimbs, climbable, climbTop } from './limbs.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const TREE_W = 512, CLU_W = 1024; // data texture widths
@@ -76,11 +76,10 @@ export async function createPlants(ctx) {
   const scatter = (n, r, weight, place, { path, ground = 'grass', box = 96 } = {}) => { let got = 0; for (let i = 0; i < n * 60 && got < n; i++) { const x = R.range(-box, box), z = R.range(-box, box); if (R() > weight(x, z) || !free(x, z, r, path)) continue; const sf = L.surface(x, z); if (!ground.includes(sf)) continue; spots.push([x, z, r]); place(x, L.height(x, z), z, got++); } return got; };
   const area = (p, rad) => (x, z) => Math.exp(-((near(x, z, p) / rad) ** 2));
   const counts = { trees: 0, palms: 0, bush: 0, fern: 0, banana: 0, ear: 0, logs: 0 };
-  const trunkCollider = (pr, x, y, z, yaw, s) => { const pts = [0, 0.55].map((u) => { const a = pr.axis(u * pr.H, V()); a.applyAxisAngle(V(0, 1, 0), yaw).multiplyScalar(s); return a.add(V(x, y, z)); }); pts[0].y -= 0.3; const near0 = near(x, z, P.yard) < 26 || L.pathDistance(x, z) < 6; physics.addStatic({ type: 'capsule', a: pts[0], b: pts[1], r: pr.R * s * 1.1, r2: pr.R * s * 0.75 }, { tag: 'trunk', walkable: false, rigid: near0 }); };
   const forms = [0, 1, 2, 3, 4, 5].map((i) => smallTree(i % 4, 300 + i * 11)); forms.forEach(barkOf); await pause();
-  counts.trees = scatter(124, 1.25, (x, z) => (sightline(x, z) < 4.5 ? 0 : forest(x, z) ** 1.3), (x, y, z) => { const f = R.pick(forms), s = R.range(0.8, 1.2), yaw = R() * 6.28; addPlant(f, x, y, z, yaw, s, { kind: 'small', tint: R.range(-1, 1) }); trunkCollider(f, x, y, z, yaw, s); });
+  counts.trees = scatter(124, 1.25, (x, z) => (sightline(x, z) < 4.5 ? 0 : forest(x, z) ** 1.3), (x, y, z) => { const f = R.pick(forms), s = R.range(0.8, 1.2), yaw = R() * 6.28; addPlant(f, x, y, z, yaw, s, { kind: 'small', tint: R.range(-1, 1) }); });
   const minis = [palmTree({ h: 5.2, r: 0.13, lean: 0.16 }, 401, 15), palmTree({ h: 3.4, r: 0.13, lean: 0.1 }, 402, 14), palmTree({ h: 1.0, r: 0.14, lean: 0.05 }, 403, 11)]; minis.forEach((m, i) => { m.H = [5.2, 3.4, 1.0][i]; m.R = 0.12; barkOf(m); });
-  counts.palms = scatter(20, 1.4, (x, z) => (sightline(x, z) < 5 ? 0 : 0.9 * smoothstep(66, 80, Math.hypot(x, z))), (x, y, z, i) => { const m = minis[i % 3], s = R.range(0.85, 1.15), yaw = R() * 6.28; addPlant(m, x, y, z, yaw, s, { kind: 'mini', tint: R.range(-0.6, 0.8), H: Math.max(m.H, 2.4) }); if (i % 3 < 2) trunkCollider(m, x, y, z, yaw, s); }, { ground: 'grass sand' });
+  counts.palms = scatter(20, 1.4, (x, z) => (sightline(x, z) < 5 ? 0 : 0.9 * smoothstep(66, 80, Math.hypot(x, z))), (x, y, z, i) => { const m = minis[i % 3], s = R.range(0.85, 1.15), yaw = R() * 6.28; addPlant(m, x, y, z, yaw, s, { kind: 'mini', tint: R.range(-0.6, 0.8), H: Math.max(m.H, 2.4) }); }, { ground: 'grass sand' });
   counts.logs = 0; const logs = [fallenLog(5), fallenLog(9)]; logs.forEach(barkOf);
   scatter(7, 2.6, (x, z) => forest(x, z), (x, y, z, i) => { const l = logs[i % 2], yaw = R() * 3.14, c = Math.cos(yaw), s = Math.sin(yaw), h = l.L * 0.45, ya = L.height(x - c * h, z + s * h), yb = L.height(x + c * h, z - s * h); if (Math.abs(ya - yb) > 1.6) return; counts.logs++; addPlant(l, x, (ya + yb) / 2, z, yaw, 1, { kind: 'log', H: 50, pitch: Math.atan2(yb - ya, 2 * h) }); physics.addStatic({ type: 'capsule', a: V(x - c * h, ya + l.R * 0.7, z + s * h), b: V(x + c * h, yb + l.R * 0.7, z - s * h), r: l.R, r2: l.R * 0.8 }, { tag: 'log', walkable: true }); });
   const nBark = plants.length;
@@ -150,6 +149,7 @@ export async function createPlants(ctx) {
   // ================================================================ trees as springs + colliders (climbing contract)
   const SPRING = { giant: [0.2, 0.12, 0.03, 0.006, 0.018], elder: [0.22, 0.1, 0.05, 0.012, 0.03], broad: [0.36, 0.09, 0.2, 0.07, 0.12], palm: [0.42, 0.07, 1.5, 0.26, 0.3], small: [0.62, 0.1, 0.26, 0.12, 0.35], mini: [0.7, 0.1, 0.6, 0.2, 0.35], bush: [1.2, 0.17, 0.07, 0.25, 0.3], fern: [1.5, 0.2, 0.05, 0.3, 0.25], banana: [0.9, 0.14, 0.16, 0.2, 0.3], ear: [1.3, 0.18, 0.05, 0.25, 0.25], log: [1, 1, 0, 0, 0] }; // Hz, damping, tip metres at 10 m/s, max/H, push metres
   const sp = plants.map((p) => SPRING[p.kind]); const tmp = V(), tmp2 = V(), upv = V(0, 1, 0);
+  const wooded = [];
   const trees = climb.map((p, i) => { const t = p.spec, pr = p.proto; const ref = { id: t.id, index: i, kind: t.kind, x: t.x, z: t.z, h: t.h, r: t.r, topH: pr.topH, perches: [], plant: p,
       /** Trunk axis at height fraction h01 on the bent, swaying tree (world). */
       curve(h01, out = V()) { pr.axis(h01 * t.h, out); out.x += p.x; out.y += p.y; out.z += p.z; return bendPoint(out, p.x, p.y, p.z, p.H, p.Bx, p.Bz); },
@@ -171,6 +171,12 @@ export async function createPlants(ctx) {
       ref.solid = registerLimbs(ctx, ref, ls, (a, o) => { const w = a.sw, T = U.uTime.value, l = p.wl, k = l * 0.01 + p.shake * 0.1; o.copy(a); if (w[0] > 1e-3 || w[2] > 1e-3) { o.x += w[0] * (p.wx * 0.008 + k * Math.sin(T * 1.7 + w[1])) + w[2] * (p.wx * 0.014 + k * 1.4 * Math.sin(T * 3.1 + w[3])); o.z += w[0] * (p.wz * 0.008 + k * Math.cos(T * 1.45 + w[1] * 1.3)) + w[2] * (p.wz * 0.014 + k * 1.4 * Math.cos(T * 2.7 + w[3] * 1.7)); o.y += w[0] * k * 1.2 * Math.sin(T * 2.1 + w[1] * 2) + w[2] * k * 1.5 * Math.sin(T * 3.6 + w[3]); } return bendPoint(o, p.x, p.y, p.z, p.H, p.Bx, p.Bz); }); }
     if (pr.roots) ref.surface = (h01, ang) => pr.radius(h01 * t.h) * pr.roots(Math.atan2(-Math.cos(ang), Math.sin(ang)), h01 * t.h); // drawn bark radius: ang as in atan2(x, z)
     return ref; });
+  // the forest: every trunk is solid, and one that is strong enough for her size is a tree like the big ones: climbable, with solid branches
+  for (let i = climb.length; i < nBark; i++) { const p = plants[i], pr = p.proto; if (p.kind !== 'small' && !(p.kind === 'mini' && pr.H > 2)) continue; const c = Math.cos(p.yaw), sn = Math.sin(p.yaw), S = p.s, h = pr.H * S, put = (o) => o.set(p.x + (o.x * c + o.z * sn) * S, p.y + o.y * S, p.z + (o.z * c - o.x * sn) * S);
+    const rad = (h01) => pr.radius(h01 * pr.H) * S, up = climbable(rad(1 / h), h), palm = p.kind === 'mini', near0 = near(p.x, p.z, P.yard) < 26 || L.pathDistance(p.x, p.z) < 6; const ref = up ? { id: 'wood' + i, kind: 'small', x: p.x, z: p.z, h, r: rad(0.2), topH: climbTop(rad, palm ? 0.86 : 0.88), perches: [], plant: p,
+      curve(h01, out = V()) { put(pr.axis(h01 * pr.H, out)); return bendPoint(out, p.x, p.y, p.z, p.H, p.Bx, p.Bz); }, radiusAt: rad, push(dx, dz, s = 1) { const k = sp[i], l = Math.hypot(dx, dz) || 1, dv = k[4] * s * k[0] * 6.283; p.vx += (dx / l) * dv; p.vz += (dz / l) * dv; p.shake = Math.min(1.6, p.shake + 0.45 * s); if (s > 0.25) burst(p, Math.round(2 + 4 * s)); } } : null;
+    const cuts = [-0.04, 0.3, 0.6, 0.9]; for (let k = 0; k < 3; k++) physics.addStatic({ type: 'capsule', a: put(pr.axis(cuts[k] * pr.H, V())), b: put(pr.axis(cuts[k + 1] * pr.H, V())), r: rad(Math.max(cuts[k], 0.03)) * 1.04, r2: rad(cuts[k + 1]) }, { tag: up ? 'tree' : 'trunk', ref: ref || undefined, climbable: up, walkable: false, rigid: near0 && !k });
+    if (up && !palm) ref.solid = registerLimbs(ctx, ref, pr.S.limbs.map((LB) => ({ pts: LB.pts.map((q) => put(q.clone())), r: LB.pts.map((_, j) => LB.rad(j / (LB.pts.length - 1)) * S) })), (a, o) => bendPoint(o.copy(a), p.x, p.y, p.z, p.H, p.Bx, p.Bz), { range: 5 }), wooded.push(ref); }
   const byId = new Map(trees.map((t) => [t.id, t]));
   const resolveTree = (t) => (t == null ? null : typeof t === 'number' ? trees[t] : typeof t === 'string' ? byId.get(t) : t.push ? t : byId.get(t.id) || null);
   events.on('treeShake', ({ tree, dir, strength = 1 }) => resolveTree(tree)?.push(dir?.x ?? 1, dir?.z ?? 0, strength));
@@ -209,6 +215,7 @@ export async function createPlants(ctx) {
       const o = i * 4; tre[o] = p.Bx; tre[o + 1] = p.Bz; tre[o + 2] = p.shake; tre[o + 3] = 0.1 * env.rain; const o3 = (TREE_W * 3 + i) * 4; tre[o3] = p.wx; tre[o3 + 1] = p.wz; }
     treeTex.needsUpdate = true;
     for (const t of trees) { const p = t.plant; for (const c of t.caps) { bendPoint(c.s.a.copy(c.a), p.x, p.y, p.z, p.H, p.Bx, p.Bz); bendPoint(c.s.b.copy(c.b), p.x, p.y, p.z, p.H, p.Bx, p.Bz); } for (const q2 of t.perches) bendPoint(q2.pos.copy(q2.rest), p.x, p.y, p.z, p.H, p.Bx, p.Bz); if (t.nest) { bendPoint(t.nest.s.c.copy(t.nest.rest), p.x, p.y, p.z, p.H, p.Bx, p.Bz); t.perches[0].pos.copy(t.nest.s.c).y += 0.3; } t.solid?.update(); }
+    for (const t of wooded) t.solid.update();
   }
   function select() {
     camera.updateMatrixWorld(); pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm); for (const l of lists) l.n = 0; const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
