@@ -191,22 +191,25 @@ class Tree:
                 k = (int(x), pr); 
                 if k not in vm: vm[k] = len(V); V.append(k)
                 I.append(vm[k])
-        ix = np.array([k[0] for k in V]); a = np.array([k[1][0] for k in V]); b = np.array([k[1][1] for k in V]); m = len(V); MA, MB = np.zeros((m, 3)), np.zeros((m, 3)); wb = np.zeros(m); w1, w2, i1, i2 = np.zeros(m), np.zeros(m), np.zeros(m, int), np.zeros(m, int); moss = np.zeros(m)
+        ix = np.array([k[0] for k in V]); a = np.array([k[1][0] for k in V]); b = np.array([k[1][1] for k in V]); m = len(V); MA, MB = np.zeros((m, 3)), np.zeros((m, 3)); wb = np.zeros(m); mapw = np.zeros(m); w1, w2, i1, i2 = np.zeros(m), np.zeros(m), np.zeros(m, int), np.zeros(m, int); moss = np.zeros(m)
         for j in range(m):
             x, la, lb = ix[j], lim[a[j]], lim[b[j]]; da, sa, oa = (LP[a[j]][q][x] for q in range(3)); MA[j] = [*oa, la.sg + sa]; W = [(la, sa)]
-            if a[j] != b[j]: db, sb, ob = (LP[b[j]][q][x] for q in range(3)); MB[j] = [*ob, lb.sg + sb]; k = blendk(la, lb); wb[j] = sstep(-k, k, da - db); W.append((lb, sb))
+            if a[j] != b[j]: db, sb, ob = (LP[b[j]][q][x] for q in range(3)); MB[j] = [*ob, lb.sg + sb]; k = blendk(la, lb); wb[j] = sstep(-k, k, da - db); W.append((lb, sb)); mapw[j] = headon(N[x], la, sa, lb, sb, wb[j])
             W = [(l, np.interp(u, l.u, l.w1), np.interp(u, l.u, l.w2)) for l, u in W]; t = wb[j]; w1[j] = W[0][1] if len(W) == 1 else W[0][1] * (1 - t) + W[1][1] * t; w2[j] = W[0][2] if len(W) == 1 else W[0][2] * (1 - t) + W[1][2] * t
             i1[j] = next((l.i1 for l, *_ in sorted(W, key=lambda q: -q[1]) if l.i1 < 255), 255); i2[j] = next((l.i2 for l, *_ in sorted(W, key=lambda q: -q[2]) if l.i2 < 255), 255)
         p, nn = P[ix], N[ix]; r = np.array([lim[k].rad(0) for k in a]); y = p[:, 1]; moss = s.o['moss'] * (sstep(.1, .85, nn[:, 1]) * sstep(.05, .16, r) + .8 * sstep(1.6, -.1, y) * .8 + .25 * sstep(.75, .35, ao[ix])) * sstep(s.H * .95, s.H * .3, y)
-        return dict(pos=p, nor=nn, ma=MA, mb=MB, wb=wb, ao=ao[ix], moss=clamp(moss), i1=i1, i2=i2, w1=w1, w2=w2, layer=np.full(m, s.o['layer']), idx=np.array(I, np.int32), nt=len(T), err=float(np.abs(fv).mean()))
+        return dict(pos=p, nor=nn, ma=MA, mb=MB, wb=mapw, ao=ao[ix], moss=clamp(moss), i1=i1, i2=i2, w1=w1, w2=w2, layer=np.full(m, s.o['layer']), idx=np.array(I, np.int32), nt=len(T), err=float(np.abs(fv).mean()))
 def blendk(a, b): c = a if a.parent >= 0 and (b.parent < 0 or a.order > b.order) else b; return max(.02, .55 * c.r[0])
+def headon(n, la, sa, lb, sb, w):
+    """Where the surface faces along a limb (the trunk right under a fork), that limb's bark would smear or shrink: the other one draws it."""
+    pa, pb = (sstep(.45, .80, abs(float(n @ l.dir(clamp(u, 0, l.L))))) for l, u in ((la, sa), (lb, sb))); x, y = (1 - w) * (1 - .97 * pa), w * (1 - .97 * pb); return y / max(x + y, 1e-6)
 def near(l, P):
     """distance to the limb's surface, arc position, cross-section offset for all points (vectorised)"""
     a, b = l.p[:-1], l.p[1:]; ab = b - a; L2 = (ab ** 2).sum(1); D = np.full(len(P), 1e9); S = np.zeros(len(P)); O = np.zeros((len(P), 2))
     lo, hi = l.p.min(0) - 1.5, l.p.max(0) + 1.5; I = np.flatnonzero(((P > lo) & (P < hi)).all(1))
     for q in np.array_split(I, len(I) // 4000 + 1):
         if not len(q): continue
-        d = P[q][:, None] - a[None]; t = clamp((d * ab).sum(2) / L2); o = d - ab * t[..., None]; e = np.linalg.norm(o, axis=2) - (l.r[:-1] + (l.r[1:] - l.r[:-1]) * t); k = e.argmin(1); z = np.arange(len(q)); D[q] = e[z, k]; tt = t[z, k]; S[q] = l.u[k] + (l.u[k + 1] - l.u[k]) * tt; o = o[z, k]; U = l.U[k] + (l.U[k + 1] - l.U[k]) * tt[:, None]; W = l.W[k] + (l.W[k + 1] - l.W[k]) * tt[:, None]; O[q] = np.stack([(o * U).sum(1), (o * W).sum(1)], 1)
+        d = P[q][:, None] - a[None]; t = clamp((d * ab).sum(2) / L2); o = d - ab * t[..., None]; e = np.linalg.norm(o, axis=2) - (l.r[:-1] + (l.r[1:] - l.r[:-1]) * t); k = e.argmin(1); z = np.arange(len(q)); D[q] = e[z, k]; tt = t[z, k]; S[q] = l.u[k] + (l.u[k + 1] - l.u[k]) * tt; ov = (d * ab).sum(2)[z, k] / L2[k] - tt; S[q] += np.where((k == 0) | (k == len(a) - 1), ov, 0) * np.sqrt(L2[k]); o = o[z, k]; U = l.U[k] + (l.U[k + 1] - l.U[k]) * tt[:, None]; W = l.W[k] + (l.W[k + 1] - l.W[k]) * tt[:, None]; O[q] = np.stack([(o * U).sum(1), (o * W).sum(1)], 1)
     return D, S, O
 def biggest(P, T):
     from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components

@@ -71,7 +71,7 @@ export async function createController(ctx, animator = null) {
   const wall = { s: null, n: V(), depth: 0, dyn: false };
   /** Push the four body spheres out of the statics, sideways only. Fills `wall` with the hit that opposes the stick most. */
   function collide(h) {
-    wall.s = null; let best = 0.2; state.push = damp(state.push, 0, 8, h);
+    wall.s = null; let best = 0.2, wx = 0, wz = 0, wl = 0; state.push = damp(state.push, 0, 8, h);
     for (let i = 0; i < 4; i++) {
       const [o, r] = BODY[i]; a.copy(o).applyQuaternion(quat).add(pos); const hits = ph.resolveSphere(a, r, solidFilter);
       for (const q of hits) {
@@ -87,11 +87,13 @@ export async function createController(ctx, animator = null) {
           if (vb > 2.2) { vel.x += nx * vb * 0.6; vel.z += nz * vb * 0.6; ev.emit('impact', { pos: a.clone(), strength: vb, tag: 'panther' }); }
           state.push = 1;
         }
+        if (wood) { wx += nx * dep; wz += nz * dep; wl += dep; }
         pos.x += nx * dep; pos.z += nz * dep; const vn = vel.x * nx + vel.z * nz; const lim = Math.min(0, vb < 0 ? vb * 0.98 : 0);
         if (vn < lim) { const hitV = -(vn - lim); vel.x -= nx * (vn - lim); vel.z -= nz * (vn - lim); if (hitV > 4.5) { ev.emit('impact', { pos: a.clone(), strength: hitV, tag: 'panther' }); if (q.s.tag === 'tree' && q.s.climbable) shakeTree(q.s.ref, -nx, -nz, hitV * 0.1); } }
         if (into > best) { best = into; wall.s = q.s; wall.n.set(nx, 0, nz); wall.dyn = !!q.s.dyn; }
       }
     }
+    if (wl > 0.008 && Math.hypot(wx, wz) < wl * 0.6) { vel.x *= 0.35; vel.z *= 0.35; } // wedged between branches: leaning on the stick must not rattle her
   }
   const notCrown = (s) => s.tag !== 'limb' && s.tag !== 'perch'; // teleport without a height means the ground, not the branch above it
   const notSlip = (s) => s.ref !== grip.slipping;
@@ -329,11 +331,14 @@ export async function createController(ctx, animator = null) {
   const probe = (z, y, r, t) => { a.copy(pos).addScaledVector(T, z).addScaledVector(R, y); let m = 1e9; for (const s of ph.near(a.x, a.z)) { const bb = s.bb; if (a.x < bb.min.x - 0.8 || a.x > bb.max.x + 0.8 || a.y < bb.min.y - 0.8 || a.y > bb.max.y + 0.8 || a.z < bb.min.z - 0.8 || a.z > bb.max.z + 0.8 || !barkSelf(s)) continue; const q = ph.sdf(s, a) - r; if (q < m) { m = q; if (t) t.s = s; } } return m; };
   const pr = { s: null };
   function clearBody(cl, h, moving) {
-    const ro = trunkR(cl, cl.h) + 0.32; let blocked = 0; d.set(Math.cos(cl.ang), 0, -Math.sin(cl.ang)); d.addScaledVector(T, -d.dot(T)).normalize(); // d = the way ang grows
-    for (const [z, y, r] of CLB) { const q = probe(z, y, r + 0.02, pr); if (q >= 0) continue; ph.sdfNormal(pr.s, a, n0); const side = n0.dot(d), along = n0.dot(T), dep = Math.min(-q, 0.16); if (Math.abs(side) > 0.12) cl.ang += clamp(dep * side * 1.3, -0.12, 0.12) / ro; if (Math.abs(along) > 0.45) { cl.h += clamp(dep * along * 0.7, -0.08, 0.08) / cl.len; if (along * moving < 0) blocked = 1; } }
+    const ro = trunkR(cl, cl.h) + 0.32; let blocked = 0, sp = 0, sn = 0, hp = 0, hn = 0; d.set(Math.cos(cl.ang), 0, -Math.sin(cl.ang)); d.addScaledVector(T, -d.dot(T)).normalize(); // d = the way ang grows
+    // every branch she touches pushes, and what pushes against each other cancels out: squeezed into a fork she settles between the two. Answering one after the other made her shake.
+    for (const [z, y, r] of CLB) { a.copy(pos).addScaledVector(T, z).addScaledVector(R, y); for (const s of ph.near(a.x, a.z)) { const bb = s.bb, m = r + 0.02; if (a.x < bb.min.x - m || a.x > bb.max.x + m || a.y < bb.min.y - m || a.y > bb.max.y + m || a.z < bb.min.z - m || a.z > bb.max.z + m || !barkSelf(s)) continue; const q = ph.sdf(s, a) - m; if (q >= 0) continue; ph.sdfNormal(s, a, n0); const side = n0.dot(d), along = n0.dot(T), dep = Math.min(-q, 0.16);
+      if (Math.abs(side) > 0.12) { sp = Math.max(sp, dep * side); sn = Math.min(sn, dep * side); } if (Math.abs(along) > 0.45) { hp = Math.max(hp, dep * along); hn = Math.min(hn, dep * along); if (along * moving < 0) blocked = Math.max(blocked, dep); } } }
+    cl.ang += clamp((sp + sn) * 0.55, -0.09, 0.09) / ro; cl.h += clamp((hp + hn) * 0.4, -0.06, 0.06) / cl.len;
     // look ahead and walk round
-    if (moving) { const z = moving > 0 ? 1.12 : -0.8, q = probe(z, 0.3, 0.24, pr); if (q < 0) { ph.sdfNormal(pr.s, a, n0); const side = n0.dot(d); if (!cl.dodge || cl.dodgeT > 1.1) { let sg = Math.abs(side) > 0.3 ? Math.sign(side) : 0; if (!sg || cl.dodgeT > 1.1) { const g = []; for (const k of [1, -1]) { const w = cl.ang; let m = 9; for (const o of [0.6, 1.1]) { cl.ang = w + k * o * 0.55 / ro * 0.9; climbPose(); m = Math.min(m, probe(z, 0.3, 0.2)); } g.push(m); cl.ang = w; } climbPose(); d.set(Math.cos(cl.ang), 0, -Math.sin(cl.ang)); sg = cl.dodgeT > 1.1 ? -cl.dodge : g[0] > g[1] ? 1 : -1; } cl.dodge = sg; cl.dodgeT = 0; } cl.dodgeT += h; cl.ang += cl.dodge * 1.7 * h / ro; cl.crowd = clamp(-q / 0.24); } else if (q > 0.12) { cl.dodge = 0; cl.dodgeT = 0; cl.crowd = 0; } } else cl.crowd = 0;
-    if (blocked) cl.v *= 0.5; climbPose(); pawRoom(cl, h);
+    if (moving) { const z = moving > 0 ? 1.12 : -0.8, q = probe(z, 0.3, 0.24, pr); if (q < 0) { ph.sdfNormal(pr.s, a, n0); const side = n0.dot(d); if (!cl.dodge || cl.dodgeT > 1.1) { let sg = Math.abs(side) > 0.3 ? Math.sign(side) : 0; if (!sg || cl.dodgeT > 1.1) { const g = []; for (const k of [1, -1]) { const w = cl.ang; let m = 9; for (const o of [0.6, 1.1]) { cl.ang = w + k * o * 0.55 / ro * 0.9; climbPose(); m = Math.min(m, probe(z, 0.3, 0.2)); } g.push(m); cl.ang = w; } climbPose(); d.set(Math.cos(cl.ang), 0, -Math.sin(cl.ang)); sg = cl.dodgeT > 1.1 ? -cl.dodge : g[0] > g[1] ? 1 : -1; } cl.dodge = sg; cl.dodgeT = 0; } cl.dodgeT += h; cl.ang += cl.dodge * 1.7 * h / ro; cl.crowdT = clamp(-q / 0.24); } else if (q > 0.12) { cl.dodge = 0; cl.dodgeT = 0; cl.crowdT = 0; } } else cl.crowdT = 0;
+    cl.crowd = damp(cl.crowd || 0, cl.crowdT || 0, 10, h); if (blocked) cl.v *= 1 - 0.5 * clamp(blocked / 0.03); climbPose(); pawRoom(cl, h);
   }
   function pawRoom(cl, h) {
     const R0 = Math.max(0.12, state.trunkR);
@@ -411,7 +416,7 @@ export async function createController(ctx, animator = null) {
   const me = { pos, vel, q: qT, yaw, mag: 0, want: wantDir, jump: false };
   const api = {
     state, FEEL, hint: null, enabled: true,
-    get mode() { return mode; }, get yaw() { return yaw; }, get vel() { return vel; }, get climbing() { return climb; }, get support() { return support; }, get hanging() { return grip.active ? grip.H : null; }, get aim() { return grip.target; }, /** What a double tap on Jump would take her onto right now: {p, top, rise, grab} or null. */ jumpUp: null, get leapingUp() { return up2.on ? up2.T : null; }, get walking() { return walk.l; }, get under() { return under; }, get canDive() { return mode === 'swim' && (under || room > 0.25); }, simPos: pos,
+    get mode() { return mode; }, get yaw() { return yaw; }, get vel() { return vel; }, _climb: () => climb, get climbing() { return climb; }, get support() { return support; }, get hanging() { return grip.active ? grip.H : null; }, get aim() { return grip.target; }, /** What a double tap on Jump would take her onto right now: {p, top, rise, grab} or null. */ jumpUp: null, get leapingUp() { return up2.on ? up2.T : null; }, get walking() { return walk.l; }, get under() { return under; }, get canDive() { return mode === 'swim' && (under || room > 0.25); }, simPos: pos,
     teleport(x, z, y2 = null, yw = yaw) { pos.set(x, 0, z); pos.y = ph.groundAt(x, z, y2 ?? 1e3, y2 == null ? 0 : 0.5, gC, y2 == null ? notCrown : undefined).y; if (y2 != null && y2 > pos.y + 0.6) pos.y = y2; vel.set(0, 0, 0); yaw = yw; yawRate = pitch = roll = 0; climb = null; under = onFloor = false; mode = 'air'; grip.reset(); walk.l = null; setMode('air'); jumping = false; blend.t = 1; blend.dur = 0; ride?.cancel?.(); ride = null; noLatch = null; lockT = 0; landing = 0; support = null; shown.copy(pos); lastShown.copy(pos); quat.setFromEuler(E.set(0, yaw, 0)); shownQ.copy(quat); syncKinematic(10); },
     /** Something else moves the cat for a while (a tree she bends down). ride.step(h, input, me) writes me.pos, me.q and me.yaw; ride.pose(state) may fill the animator state. */
     mount(r, { mode: m = 'climb', dur = 0.24, arc = 0.1 } = {}) { setMode(m); climb = null; ride = r; jumping = false; latchT = 0; vel.set(0, 0, 0); startBlend(dur, arc); },

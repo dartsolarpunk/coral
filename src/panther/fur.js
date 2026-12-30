@@ -14,12 +14,12 @@ import { keepAlpha } from './whiskers.js';
 import { SKIN } from './coat.js';
 import { BONES, BONE_INDEX, TIPS } from './skeleton.js';
 import { clamp, smoothstep } from '../core/util.js';
+import { LEVELS as TIERS } from '../core/levels.js';
 import { scatter, createRoots, family, CARD_HEAD, CARD_ROOT, CARD_BODY, CARD_PROJECT, CARD_CUT } from './fur-coat.js';
 import { createSim, partOf, PART, SEG, REST_H, REST_T } from './fur-sim.js';
 
-const LEVELS = { // guides simulated, most steps of the base layer, contacts per vertex, long single hairs on top (24 segments each), body mesh; the full coat (fur-coat.js): parents over the whole body, strips in a family, bends in a strip, hairs in a strip
-  low: { guides: 130, steps: 6, near: 5, strands: 0, lod: 1, parents: 3500, kids: 11, bends: 2, hairs: 5 }, medium: { guides: 260, steps: 8, near: 8, strands: 1500, lod: 0, parents: 6000, kids: 14, bends: 3, hairs: 5 }, high: { guides: 400, steps: 12, near: 12, strands: 5000, lod: 0, parents: 9000, kids: 15, bends: 4, hairs: 5 } };
-const COMPUTER = { strands: 12000, parents: 16000 }; // on High where there is a mouse and no touch screen
+/** Numbers per graphics level: the row `fur` of core/levels.js. On High a computer (`ultra`) gets more hairs; everything else is the same. */
+const LEVELS = { low: TIERS.low.fur, medium: TIERS.medium.fur, high: TIERS.high.fur }, COMPUTER = TIERS.ultra.fur;
 const FAR = 15, TILE_U = 0.06, TILE_V = 0.021; // metres; size of the strand map on the skin, along and across the hair
 
 /** Hair length in metres by bone, that of a big cat: longer than a house cat's, longest on neck, chest, belly and tail. */
@@ -260,7 +260,7 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, hai
     const geos = c.lod === 1 ? [surface(1)] : [surface(1), surface(c.lod)];
     const data = new Float32Array((SEG + 1) * (n + 1) * 4), tex = new THREE.DataTexture(data, SEG + 1, n + 1, THREE.RGBAFormat, THREE.FloatType); tex.minFilter = tex.magFilter = THREE.NearestFilter; for (let k = 0; k <= SEG; k++) { data[k * 4] = REST_H[k]; data[k * 4 + 1] = REST_T[k]; } tex.needsUpdate = true;
     const mats = [material('coat', c), material('fringe', c)], out = { c, st, tex, data, geos, shell: skinned(geos[0], mats[0], 'panther-fur', -1), fringe: skinned(geos[0], mats[1], 'panther-fur-fringe', 0), guard: null, mats };
-    const pc = name === 'high' && !(globalThis.matchMedia?.('(pointer: coarse)').matches ?? true), count = pc ? COMPUTER.strands : c.strands; out.count = count; out.full = families(c, pc ? COMPUTER.parents : c.parents, n); mats.push(out.full.mesh.material); if (count) { mats.push(material('guard', c)); out.guard = skinned(strandGeometry(count, n), mats[3], 'panther-strands', 1); }
+    const pc = name === 'high' && ctx.quality.key === 'ultra', count = pc ? COMPUTER.strands : c.strands; out.count = count; out.full = families(c, pc ? COMPUTER.parents : c.parents, n); mats.push(out.full.mesh.material); if (count) { mats.push(material('guard', c)); out.guard = skinned(strandGeometry(count, n), mats[3], 'panther-strands', 1); }
     coats.set(name, out); return out;
   }
   /** Strands scattered over the skin, more and longer where they break the outline (spine, chest, belly, cheeks, tail). Any first part of the list is an even spread. */
@@ -278,7 +278,7 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, hai
 
   // ---- levels
   const show = (name) => { if (live) { live.shell.visible = live.fringe.visible = false; if (live.guard) live.guard.visible = false; live.full.mesh.visible = false; } lvl = name; live = name === 'off' ? null : coat(name); cfg = live?.c || null; if (live) { sim.setStrands(live.st, live.data); uni.uGuide.value = live.tex; roots.use(live.full.points, live.full.n, cfg.near); uni.uHairs.value = cfg.hairs; } };
-  const inv = new THREE.Matrix4(), v3 = new THREE.Vector3(), stats = { ms: 0, level: 'off', guides: 0, segments: SEG, steps: 0, hairs: 0, triangles: 0, ...sim.stats }; let steps = 6, load = 1, grassT = 0, shakeT = 0, stand = 0, drip = 0, slow = 0;
+  const inv = new THREE.Matrix4(), v3 = new THREE.Vector3(), stats = { ms: 0, level: 'off', guides: 0, segments: SEG, steps: 0, hairs: 0, triangles: 0, ...sim.stats }; let steps = 6, grassT = 0, shakeT = 0, stand = 0, drip = 0, slow = 0;
   /** Water leaves the coat: drops fly off the tips of wet strands when the cat shakes or lands, and drip a while after a swim. */
   function shed(dt) {
     const pt = ctx.weather?.particles, s = sim.strands, wet = sim.stats.wet, P = ctx.player; if (!pt || wet < 0.12 || P.mode === 'swim' || ctx.underwater) { drip = 0; return; } drip += dt * (shakeT > 0 ? 340 * smoothstep(0, 0.2, 1.2 - shakeT) : P.mode === 'air' ? 5 : 16) * wet; let tries = 24;
@@ -303,7 +303,6 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, hai
     /** Call after the animator has posed the bones and the camera has moved. */
     update(dt) {
       if (mode === 'auto' && lvl === 'low' && swap === null && ctx.quality.adaptive) { const p = ctx.pipeline; slow = p.fps < 22 && p.scale <= ctx.quality.minScale + 0.06 ? slow + dt : Math.max(0, slow - dt); if (slow > 7) { slow = 0; api.setLevel('off'); } } // the last thing to give up on a very slow device
-      { const p = ctx.pipeline; load += clamp((ctx.quality.adaptive && p.fps > 1 ? (p.fps < 24 && p.scale <= ctx.quality.minScale + 0.06 ? 0.45 : p.fps < 30 ? load : 1) : 1) - load, -0.12 * dt, 0.06 * dt); } // on a device that struggles at its lowest resolution the coat gives up strips, never cover: the rest grow wider
       const cam = ctx.camera, dist = cam.position.distanceTo(ctx.player.pos), tan = Math.tan((cam.fov * Math.PI) / 360), reach = dist * tan / 0.554; // distance as seen through the usual lens
       const goal = !on || swap !== null || lvl === 'off' ? 0 : smoothstep(FAR, FAR - 4, reach); amount += clamp(goal - amount, -dt * 5, dt * 4); if (swap !== null && amount <= 0.001) { show(swap); swap = null; } grow();
       const vis = live && amount > 0.02; if (live) { live.shell.visible = vis; live.fringe.visible = false; if (live.guard) live.guard.visible = false; live.full.mesh.visible = vis && api.full !== false; } stats.level = lvl; if (!vis) { sim.wake(); stats.steps = stats.triangles = stats.hairs = 0; return; }
@@ -313,7 +312,7 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, hai
       // steps along each hair: as many as the screen can show
       const H = ctx.pipeline.H * ctx.pipeline.scale, near = Math.max(0.12, dist - 0.55), px = 0.012 / near * H / (2 * tan); uni.uPixel.value = (2 * tan) / H; steps += (Math.min(cfg.steps, clamp(4 + px * 2.6, 6, SEG)) - steps) * Math.min(1, dt * 6); uni.uSteps.value = Math.round(steps);
       { const g = live.geos[live.geos.length > 1 && px > (live.shell.geometry === live.geos[1] ? 2.6 : 3) ? 1 : 0]; live.shell.geometry = live.fringe.geometry = g; } { // the full coat: every parent up close, fewer and wider strips further off
-        const F = live.full, share = clamp((0.16 + 0.84 * smoothstep(1.4, 8, px)) * load, 0.1, 1), g = F.geos[px > (F.mesh.geometry === F.geos[0] ? 3.6 : 4.2) ? 0 : 1]; F.mesh.geometry = g; for (const q of F.geos) q.instanceCount = Math.round(F.n * share); uni.uReach.value = 1 / Math.sqrt(share); uni.uCardW.value = 0.155 * Math.sqrt(9 / g.userData.kids); uni.uFull.value = F.mesh.visible ? 1 : 0; stats.parents = g.instanceCount; stats.cards = g.instanceCount * g.userData.kids; stats.children = stats.cards * cfg.hairs; }
+        const F = live.full, share = clamp((0.16 + 0.84 * smoothstep(1.4, 8, px)) * (ctx.quality.detail ?? 1) ** 1.5, 0.1, 1), g = F.geos[px > (F.mesh.geometry === F.geos[0] ? 3.6 : 4.2) ? 0 : 1]; F.mesh.geometry = g; for (const q of F.geos) q.instanceCount = Math.round(F.n * share); uni.uReach.value = 1 / Math.sqrt(share); uni.uCardW.value = 0.155 * Math.sqrt(9 / g.userData.kids); uni.uFull.value = F.mesh.visible ? 1 : 0; stats.parents = g.instanceCount; stats.cards = g.instanceCount * g.userData.kids; stats.children = stats.cards * cfg.hairs; }
       live.fringe.visible = px > 1.6; if (live.guard) { live.guard.visible = px > 1.2; const f = 0.3 + 0.7 * smoothstep(2.2, 7, px); live.guard.geometry.instanceCount = Math.round(live.count * f); uni.uHairN.value = 4 + 5 * (1 - smoothstep(2, 9, px)); } // far off, one drawn strand stands for a small lock
       stats.ms += (performance.now() - t0 - stats.ms) * 0.05; Object.assign(stats, sim.stats); stats.guides = live.st.n; stats.steps = uni.uSteps.value; stats.hairs = live.guard?.visible ? live.guard.geometry.instanceCount : 0; stats.triangles = live.shell.geometry.index.count / 3 * (live.fringe.visible ? 2 : 1) + stats.hairs * SEG * 2 + (live.full.mesh.visible ? live.full.geos.find((g) => g === live.full.mesh.geometry).index.count / 3 * stats.parents : 0);
     } };

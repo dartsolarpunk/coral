@@ -15,7 +15,7 @@ import { HOME, CANS, RAT } from '../../story/data.js'; // plain numbers: keep th
 const LW = 2048, PW = 4096, REC = 16;
 const SEG = [8, 4, 2, 1];                       // cuts along a leaf, finest first
 /** Per tier: triangles to aim for, reach of the fine list (m), far limit (m), share of plants, shadow reach and most leaves that cast one. */
-const TIER = { low: { tris: 20000, near: 7, out: 42, share: 0.62, shadow: 0, cast: 0, seg: 0.6 }, medium: { tris: 46000, near: 9, out: 52, share: 1, shadow: 13, cast: 1900, seg: 0.9 }, high: { tris: 110000, near: 17, out: 85, share: 1, shadow: 18, cast: 3600, seg: 1.5 } }; TIER.ultra = TIER.high;
+// the numbers are in core/levels.js, row `plants`
 
 export const LEAF_VS = /* glsl */`
 uniform highp sampler2D uLeaf,uPlant,uPush; uniform vec4 uBody[4]; uniform vec3 uPlayer; uniform float uDroop;
@@ -53,7 +53,7 @@ vec4 leafTex(){ if(vOcc>.02&&lign(gl_FragCoord.xy+7.)<vOcc) discard; vec4 c=text
 `;
 
 export async function createFlora(ctx, { spots = [], forest = () => 0, tex, grass = null, hanging = [] }) {
-  const { layout: L, scene, events, uniforms: U, camera, env } = ctx, pause = () => new Promise((r) => setTimeout(r)); let tier = TIER[ctx.quality.tier] || TIER.medium; const t0 = performance.now();
+  const { layout: L, scene, events, uniforms: U, camera, env } = ctx, pause = () => new Promise((r) => setTimeout(r)); let tier = ctx.quality.plants; const t0 = performance.now();
 
   // ================================================================ where things grow
   const R = rng(4711), P = L.PLACES, G = new Grower(), plants = [], chunks = []; let nLeaf = 0; const flowers = (ctx.flowers = []);
@@ -116,7 +116,7 @@ export async function createFlora(ctx, { spots = [], forest = () => 0, tex, gras
   const frac = (v) => clamp(v, 0, 1) * 0.984; // leaf id + how far it is grown (0..1) in one float
   const put = (id, g, d, bias) => { const px = (size[id] / d) * bias; const l = lists[px > 0.20 ? 0 : px > 0.075 ? 1 : px > 0.026 ? 2 : 3]; if (l.n < l.cap) l.a[l.n++] = id + frac(g); };
   function select() {
-    pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm); for (const l of lists) l.n = 0; sh.n = 0; const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, pp = ctx.player.pos, zoom = Math.tan(29 * Math.PI / 180) / Math.tan((camera.fov * Math.PI) / 360), out = tier.out, S0 = tier.shadow, bias = tier.seg * Math.min(1, K * 1.1);
+    pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm); for (const l of lists) l.n = 0; sh.n = 0; const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, pp = ctx.player.pos, zoom = Math.tan(29 * Math.PI / 180) / Math.tan((camera.fov * Math.PI) / 360), out = tier.out * ctx.quality.detail, S0 = tier.shadow, bias = tier.seg * Math.min(1, K * 1.1) * ctx.quality.detail;
     for (let i = 0; i < NP; i++) { const p = plants[i], dx = p.x - cx, mid = p.y + p.H * (p.down ? -0.5 : 0.42), dy = clamp(cy, p.down ? p.y - p.H : mid, p.down ? p.y : mid) - cy, dz = p.z - cz, d0 = Math.sqrt(dx * dx + dy * dy + dz * dz), reach = out * (0.45 + 0.75 * Math.min(1.2, p.H)); if (d0 > reach) continue; sph.center.set(p.x, mid, p.z); sph.radius = p.R + p.H * 0.5; const seen = fr.intersectsSphere(sph), ds = S0 && p.H > 0.42 && !p.down ? Math.hypot(p.x - pp.x, p.z - pp.z) : 1e9; if (!seen && ds > S0) continue;
       const d = Math.max(0.6, d0 - p.R * 0.6) / (zoom * K), fade = smoothstep(reach, reach * 0.8, d0), a = tier.near;
       if (seen) { if (p.m) { const u = clamp((d - a) / (a * 0.55)); // fine leaves hand over to the larger pieces one by one
@@ -142,7 +142,7 @@ export async function createFlora(ctx, { spots = [], forest = () => 0, tex, gras
 
   if (ctx.terrainMaps?.addShade) ctx.terrainMaps.addShade(plants.filter((p) => p.H > 0.5 && !p.down).map((p) => ({ x: p.x, z: p.z, r: p.R * 1.15, k: 0.22 })));
   grass?.clearing(plants.filter((p) => p.kind !== 'daisy' && p.kind !== 'tussock' && p.kind !== 'reed' && !p.down));
-  events.on('quality', (q) => { tier = TIER[q.tier] || TIER.medium; K = 1; });
+  events.on('quality', (q) => { tier = q.plants; K = 1; });
   const count = {}; for (const p of plants) count[p.kind] = (count[p.kind] || 0) + 1;
   /** Dress somebody else's leaf mesh (uv: x across, y stalk to tip) in one of these textures; attribute aLayer picks it. */
   const skin = (m) => patch(m, 'leafskin', { uLeafC: { value: tex.color }, uLeafN: { value: tex.relief } }, (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aLayer; varying vec3 vSk;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSk=vec3(uv,aLayer);'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform mediump sampler2DArray uLeafC,uLeafN; varying vec3 vSk;').replace('#include <color_fragment>', '#include <color_fragment>\n{ vec4 k=texture(uLeafC,vSk); if(k.a<.45) discard; diffuseColor.rgb*=k.rgb*k.rgb; }').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.88,.38,texture(uLeafN,vSk).w);'); });
