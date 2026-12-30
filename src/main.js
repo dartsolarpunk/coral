@@ -60,7 +60,7 @@ async function boot() {
   const deep = await part('deep', 'Diving under', () => createUnderwater(ctx, ocean));
   const reef = await part('reef', 'Growing the reef', () => createReef(ctx));
   const plants = await part('plants', 'Growing the forest', () => createPlants(ctx));
-  if (mirror) mirror.cull = (c) => { plants.update(0); const l = terrain.lod, r0 = l.r0; l.r0 = r0 * 0.4; l.update(c, Math.max(0, Math.abs(c.position.y - ctx.terrainMaps.heightAt(c.position.x, c.position.z)))); l.r0 = r0; };
+  if (mirror) mirror.cull = (c) => { if (plants.list) plants.list(); else plants.update(1e-6); const l = terrain.lod, r0 = l.r0; l.r0 = r0 * 0.4; l.update(c, Math.max(0, Math.abs(c.position.y - ctx.terrainMaps.heightAt(c.position.x, c.position.z)))); l.r0 = r0; };
   const fort = await part('fort', 'Nailing up the loft', () => createFort(ctx, { trees: plants.trees }));
   const saplings = await part('saplings', 'Planting saplings', () => createSaplings(ctx));
   const shards = await part('shards', 'Cutting the glass', () => createShards(ctx));

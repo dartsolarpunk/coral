@@ -66,7 +66,7 @@ Four helpers work at once, each in its own git worktree and branch. Fixed decisi
 
 ## Mirrors (src/world/mirror.js)
 - `ctx.mirror` draws the world again from where a reflection looks, right after the opaque pass (one line in pipeline.js). Water: Mirror Pond or the sea, one at a time. Glass: a live cube around the closest sphere, crystal or shard, plus a second cube with only Coral in it.
-- `ctx.mirror.cull(camera)` (set in main.js) makes plants and ground list themselves for that other camera. **If a new module culls by `ctx.camera` and should show up off screen in reflections, add its list call there.** The camera passed in stands where the player's camera stands and only its projection differs, so levels of detail stay as they are; `plants.update(0)` must stay harmless when called twice a frame.
+- `ctx.mirror.cull(camera)` (set in main.js) makes plants and ground list themselves for that other camera. **If a new module culls by `ctx.camera` and should show up off screen in reflections, add its list call there.** The camera passed in stands where the player's camera stands and only its projection differs, so levels of detail stay as they are; plants.js has `list()` for it: only pick what is visible, move nothing (a full `update` with dt 0 gave 0/0 in the springs of the new trees). Keep `list()` when you rewrite plants.js.
 - New meshes on layer 0 join by themselves (scanned every 0.7 s). Left out: names matching `SKIP`, things too small or too heavy for their size (`TIER`: small, dense).
 - Another reflecting material: spread `ctx.mirror.uniforms` + `ctx.mirror.glsl` (needs HAZE) and call `mirrorRef(p, r, rough, dist)`, or `glassUniforms` + `glassGlsl` and call `around(p, d)`.
 - `?nomirror=1` plays without them, to compare looks and frame rate.

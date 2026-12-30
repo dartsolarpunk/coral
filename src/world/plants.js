@@ -221,6 +221,8 @@ export async function createPlants(ctx) {
   let strip = 0; const api = { trees, stats, group: root, grass,
     update(dt) { const wind = Math.hypot(env.wind.x, env.wind.z), T = env.temperature; const goal = 0.3 * smoothstep(9, 17, wind * (1 + 0.3 * env.gust)); strip += (goal - strip) * (1 - Math.exp(-dt * (goal > strip ? 0.06 : 0.012))); uni.uStrip.value = strip; uni.uCold.value = smoothstep(12, -2, T); uni.uHeat.value = smoothstep(33, 42, T); uni.uDroop.value = 0.32 * uni.uCold.value + 0.12 * uni.uHeat.value + 0.18 * U.uSnow.value;
       springs(dt); select(); updateFalling(dt); grass.update(dt); },
+    /** Only list what ctx.camera sees now, nothing moves. For a second view in the same frame (world/mirror.js). */
+    list() { select(); grass.update(0); },
     /** Triangles and instances drawn last frame, per list (for the bench). */
     report() { const o = {}; let t = 0, sh = 0; for (const l of lists) { if (!l.n) continue; o[l.m.name] = [l.n, l.n * l.tris]; if (l.shadow) sh += l.n * l.tris; else t += l.n * l.tris; } let b = 0, bv = 0; for (let i = 0; i < nBark; i++) { const p = plants[i], ti = protoBark[p.proto.bid][p.lod].index.count / 3; if (inside(p.bx, p.by, p.bz, p.br)) { b += ti; bv++; } } o.bark = [bv, b]; o.grass = grass.report(); o.total = { main: Math.round(t + b + o.grass.tris), shadowLeaves: sh, strip: +strip.toFixed(3) }; return o; } };
   events.on('quality', (nq) => { q = nq; }); mark('grass'); stats.load = lap.join(' '); return api;
