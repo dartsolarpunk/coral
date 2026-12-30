@@ -65,6 +65,7 @@ export class Pipeline {
     const { renderer: r, scene, camera, quality: q, env, uniforms: U } = this.ctx, u = this.uniforms; r.info.reset(); this.adapt(dt);
     camera.updateMatrixWorld(); u.uNear.value = camera.near; u.uFar.value = camera.far; u.uProj.value.copy(camera.projectionMatrix); u.uInvProj.value.copy(camera.projectionMatrixInverse); u.uView.value.copy(camera.matrixWorldInverse); u.uInvView.value.copy(camera.matrixWorld);
     camera.layers.set(LAYER.OPAQUE); r.setRenderTarget(this.rtA); r.clear(); r.shadowMap.autoUpdate = true; r.render(scene, camera); r.shadowMap.autoUpdate = false;
+    this.ctx.mirror?.render(dt); // world/mirror.js: mirror pictures for the water and the glass
     if (q.ssao) this._pass(this.mAO, this.rtAO); this.mCopy.uniforms.uAO.value = q.ssao ? 1 : 0; this._pass(this.mCopy, this.rtB, true);
     camera.layers.set(LAYER.WATER); r.render(scene, camera); camera.layers.set(LAYER.FX); r.render(scene, camera); camera.layers.set(LAYER.OPAQUE);
     const out = this.mOut.uniforms;

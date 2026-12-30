@@ -58,13 +58,14 @@ export async function createOcean(ctx) {
   // --- surface material
   const own = { tNrmW: { value: tex.nrm.texture }, tFoam: { value: tex.foam.texture }, uSunVis: { value: 1 }, uSky: { value: new THREE.Color(0.5, 0.62, 0.8) }, envMap: { value: null }, uEnvI: { value: 1 }, uUnderC: { value: 0 }, uDeep: { value: new THREE.Vector4() }, uLod: lod.uLod };
   const base = { ...pipeline.uniforms, ...sea.uniforms, ...own, ...rip.u, uTime: G.uTime, uRain: G.uRain, uNight: G.uNight, uFogColor: G.uFogColor, uFogDensity: G.uFogDensity, uSunDir: G.uSunDir, uSunColor: G.uSunColor };
-  const mk = (pond) => { const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { ...LOD_DEFINES, SSR: q().ssr | 0 }, uniforms: { ...base, uPond: { value: pond } },
+  const MI = ctx.mirror; // real mirror pictures (world/mirror.js); without it: screen march and sky
+  const mk = (pond) => { const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { ...LOD_DEFINES, SSR: q().ssr | 0, ...(MI && { MIRROR: 1 }) }, uniforms: { ...base, uPond: { value: pond }, ...(MI && { ...MI.uniforms, uMirOn: pond ? MI.pondOn : MI.seaOn }) },
     vertexShader: `${LOD_VERT}${SEA_GLSL} uniform float uPond; varying vec3 vP; varying vec3 vSl; varying vec4 vS;
       void main(){ vec3 p; vec3 nf=vec3(0.); if(uPond>.5){ p=(modelMatrix*vec4(position,1.)).xyz; vS=vec4(99.,0.,0.,0.); } else {
         float mo; vec4 lp=lodPos(position.xz,mo); vec2 x=mix(lp.xy,lp.zw,mo); float cell=aNode.z/LODN*(1.+mo); vec2 sa=shoreSA(x); float g=smoothstep(3.,48.,sa.x); vec3 d=seaSwell(x,uSea.x*g,cell,nf); float ph=seaPhase(sa,uSeaT),b=0.,db=0.;
         if(sa.x<52.){ b=seaBreaker(sa,ph); vec2 s2=sa+vec2(.45,0.),s3=sa-vec2(.45,0.); db=(seaBreaker(s2,seaPhase(s2,uSeaT))-seaBreaker(s3,seaPhase(s3,uSeaT)))/.9; } vec2 rd=x/max(length(x),1.); nf.xy-=rd*db; p=vec3(x.x+d.x,d.y+b,x.y+d.z); vS=vec4(sa.x,ph,seaEnv(sa,ph),d.y); }
         vP=p; vSl=nf; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
-    fragmentShader: `precision highp float;\n#include <common>\n${WATER_COMMON}${DEEP}${NOISE}${SEA_GLSL}
+    fragmentShader: `precision highp float;\n#include <common>\n${WATER_COMMON}${MI ? MI.glsl : ''}${DEEP}${NOISE}${SEA_GLSL}
       uniform sampler2D envMap,tRip; uniform vec4 uRip; uniform float uPond,uEnvI,uUnderC; varying vec3 vP; varying vec3 vSl; varying vec4 vS;
       #include <cube_uv_reflection_fragment>
       vec3 skyRef(vec3 d,float rough){
@@ -86,7 +87,7 @@ export async function createOcean(ctx) {
         float zs=texture2D(tDepth,uv).x; vec3 sp=worldAt(uv,zs); float thick=distance(sp,vP),dv=max(vP.y-sp.y,0.); if(zs>.99999){ thick=600.; dv=60.; }
         // --- normal: swell + three scrolling octaves + ripples + rain
         vec2 wd=normalize(vec2(.83,.55)); float tt=uTime; float sh=mix(1.,smoothstep(-.5,7.,vS.x),open); vec2 dt1=texture2D(tNrmW,x*.043+wd*tt*.013).rg*2.-1.,dt2=texture2D(tNrmW,vec2(x.y,-x.x)*.135+vec2(-.6,.8)*tt*.026).rg*2.-1.,dt3=texture2D(tNrmW,x*.41-wd.yx*tt*.06).rg*2.-1.; dt2=vec2(-dt2.y,dt2.x);
-        float ch=mix(uSea.z,.13+.12*uSea.w,uPond); vec2 det=(dt1*.42*mix(1.,.3,uPond)+dt2*.40+dt3*.26*(1.-smoothstep(12.,60.,dist)))*ch*(.30+.70*sh); vec2 sl=vSl.xy+det; float rf=0.;
+        float ch=mix(uSea.z,.09+.16*uSea.w,uPond); vec2 det=(dt1*.42*mix(1.,.3,uPond)+dt2*.40+dt3*.26*(1.-smoothstep(12.,60.,dist)))*ch*(.30+.70*sh); vec2 sl=vSl.xy+det; float rf=0.;
         if(uRip.w>0.){ vec2 q=(x-uRip.xy)*uRip.z+.5; if(q.x>.01&&q.y>.01&&q.x<.99&&q.y<.99){ const float e=1./${RIP}.; vec4 c=texture2D(tRip,q); sl-=vec2(texture2D(tRip,q+vec2(e,0.)).x-c.x,texture2D(tRip,q+vec2(0.,e)).x-c.x)*${(RIP / RIP_M).toFixed(2)}*1.6; rf=c.z; } }
         if(uRain>.01&&dist<26.) sl+=rain(x)*uRain*.55*(1.-dist/26.);
         vec3 N=normalize(vec3(sl.x,max(.3,1.-vSl.z),sl.y)); float rough=clamp(.05+.0016*dist*ch+.05*uSea.w,.05,.32);
@@ -101,11 +102,16 @@ export async function createOcean(ctx) {
         float path=min(thick,dv*1.25+thick*.22); vec3 body=bed*exp(-sig*(path+dv*.35))+mix(inscatter(sig,path)*1.35,vec3(.012,.030,.020)*(1.-exp(-path*.8))*bodyLight(),uPond);
         // light glowing through thin crests
         float crest=max(vS.w*.8,0.)+max(vS.z,0.)*smoothstep(.12,.3,fract(vS.y/6.2831853))*smoothstep(.55,.3,fract(vS.y/6.2831853)); float sss=pow(max(dot(V,-normalize(vec3(uSunDir.x,.0,uSunDir.z))),0.),2.)*.8+.25; body+=vec3(.008,.085,.062)*min(crest,.35)*sss*lightF*open;
-        // --- reflection: ray march the depth buffer, fall back to the sky map
+        // --- reflection: the mirror picture; where there is none, ray march the depth buffer, then the sky map
         vec3 Nr=normalize(mix(N,vec3(0.,1.,0.),clamp(dist/260.,0.,.55))); vec3 R=reflect(-V,Nr); R.y=abs(R.y)+.015; R=normalize(R); vec3 ref=skyRef(R,rough); float F0=.02+.98*pow(1.-max(dot(Nr,V),0.),5.);
-      #if SSR>0
-        if(dist<130.&&F0>.035){ vec4 h=trace(vP,R,dist); ref=mix(ref,h.rgb,h.a); }
+        vec4 mir=vec4(0.);
+      #ifdef MIRROR
+        if(uMirOn>.01){ mir=mirrorRef(vP,R,rough,dist); mir.a*=uMirOn; }
       #endif
+      #if SSR>0
+        if(mir.a<.98&&dist<130.&&F0>.035){ vec4 h=trace(vP,R,dist); ref=mix(ref,h.rgb,h.a); }
+      #endif
+        ref=mix(ref,mir.rgb,mir.a); F0=mix(F0,.05+.95*pow(1.-max(dot(Nr,V),0.),4.),uPond*mir.a); // Mirror Pond earns its name
         float F=F0; F=mix(F,F*.62,clamp(rough*2.4,0.,1.)); F=min(F,.88);
         vec3 col=mix(body,ref,F);
         // --- sun glitter (GGX) with sparkling micro facets
