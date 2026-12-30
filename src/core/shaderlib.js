@@ -4,6 +4,8 @@ import { sunUniforms } from './sunmaps.js';
 // Every opaque standard material also writes, into the unused alpha of the HDR target, how much of its light is direct sun (0..61) and how
 // glossy it is (0..30, roughness .5 -> 0; 31 = grass and leaves: double-sided without clearcoat). core/rt.js reads it as `unpackA`: traced shadows darken only the sun part, traced sky light only the rest,
 // and anything smoother than roughness .48 gets traced reflections. Nothing to do in your material: set the roughness and it works.
+// Light is never negative. At the edge of a triangle, with edge smoothing on, colours and normals can be read from just outside it and come out below zero.
+ShaderChunk.opaque_fragment = ShaderChunk.opaque_fragment.replace('vec4( outgoingLight,', 'vec4( max( outgoingLight, vec3( 0. ) ),');
 ShaderChunk.opaque_fragment += `
 #if defined( STANDARD ) && defined( OPAQUE )
 { vec3 rtD = reflectedLight.directDiffuse + reflectedLight.directSpecular;

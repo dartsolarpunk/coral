@@ -33,7 +33,7 @@ export function createPerf(ctx) {
   function flatOut(fn, budget = 220, warm = 60) { fn(); flush(); const t0 = performance.now(); let n = 0, best = 1e9, sum = 0, k = 0; do { const a = performance.now(); fn(); flush(); const d = performance.now() - a; n++; if (a - t0 > warm || n > 2) { best = Math.min(best, d); sum += d; k++; } } while (performance.now() - t0 < budget && n < 60 || k < 2); return (sum / k + best) / 2 / cheat; }
 
   // ---- the ladder
-  let rung = 1, slow = 0, good = 0, T = 0, cool = 6, trial = 0, busy = false; const barred = new Map();
+  let base = 0, rung = 1, slow = 0, good = 0, T = 0, cool = 6, trial = 0, busy = false; const barred = new Map();
   const apply = (i) => { rung = i; const [t, rt, vol, ms] = LADDER[i]; const F = ctx.fx, u = ctx.fxUser || {}; F.rt = u.rt ?? rt; F.vol = u.vol ?? vol; if (ctx.quality.key !== t) ctx.setQuality(t); else ctx.setFx({}); ctx.quality.minScale = ms; if (i > 1) ctx.quality.targetFps = Math.max(ctx.quality.targetFps, i > 2 ? 53 : 46); slow = good = T = 0; cool = 5; clear(); };
   /** Change rung without a stall: new shaders are compiled first, off the main thread where the browser can. */
   async function go(i) { if (busy) return; busy = true; const [t, rt, vol] = LADDER[i], u = ctx.fxUser || {}; await quietly(() => pipe.prepare({ rt: u.rt ?? rt, vol: u.vol ?? vol })); apply(i); busy = false; remember(); }
@@ -58,10 +58,10 @@ export function createPerf(ctx) {
     },
     /** Every played frame while Graphics is on Auto. Resolution moves first (pipeline.adapt), then a rung. */
     watch(dt) {
-      if (busy || manual || document.hidden) return; if ((cool -= dt) > 0) return; T += dt; if (T < 1) return; T = 0; const s = measure(), q = ctx.quality, low = LADDER[rung][3]; if (count < 60) return;
+      if (busy || manual || document.hidden) return; if (pipe.refused === 'low' && rung === 0) { base = 1; apply(1); remember(); return; } if ((cool -= dt) > 0) return; T += dt; if (T < 1) return; T = 0; const s = measure(), q = ctx.quality, low = LADDER[rung][3]; if (count < 60) return;
       const floor = gpu.touch ? (rung >= 3 ? 46 : 34) : 48; const bad = s.fps < floor && pipe.scale <= low + 0.04; slow = bad ? slow + 1 : Math.max(0, slow - 1);
       if (trial > 0) { trial--; if (s.fps < 52) { slow = 99; } else if (!trial) remember(); }
-      if (slow > 3 && rung > 0) { barred.set(rung, performance.now() + (trial > 0 || slow > 90 ? 9e8 : 24e4)); trial = 0; go(rung - 1); return; }
+      if (slow > 3 && rung > base) { barred.set(rung, performance.now() + (trial > 0 || slow > 90 ? 9e8 : 24e4)); trial = 0; go(rung - 1); return; }
       const hz = s.fps > 57 && s.low1 > 40 && pipe.scale > 0.98; good = hz ? good + 1 : 0; const next = rung + 1, gpuSum = gms.scene ? gms.scene + (gms.light || 0) + (gms.fog || 0) + (gms.water || 0) + (gms.post || 0) : 0;
       // up only after a long smooth stretch, and on phones only for effects, never a whole tier in the middle of play
       if (good > 25 && next <= top() && !(gpu.touch && LADDER[next][0] !== q.key) && (barred.get(next) || 0) < performance.now() && !(gpuSum > 11)) { trial = 8; go(next); }
