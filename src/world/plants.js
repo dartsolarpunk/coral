@@ -95,7 +95,7 @@ void wood(inout vec3 p,mat4 bm){
   #endif
                                          // roots lie on the slope
   if(aIds.y<254.5){ int b=int(T5.x+.5); p+=limbRow(b+int(aIds.y+.5)).xyz*aWood.z*1.5; if(aIds.z<254.5) p+=limbRow(b+int(aIds.z+.5)).xyz*aWood.w*1.5; }
-  p=treeBend(p,T1,T0.xy); vMa=vec4(aMapA.xyz*.001*s,aMapA.w/255.); vMb=vec4(aMapB.xyz*.001*s,T3.w); vWood=vec4(aWood.xy,0.,0.); vBid=vec2(aIds.x,(ii&1)==0?T5.z:-T5.z-1e-4); }
+  p=treeBend(p,T1,T0.xy); vMa=vec4(aMapA.xyz*.001*s,aMapA.w/255.); vMb=vec4(aMapB.xyz*.001*s,T3.w); { float ch=mod(T4.w,2.); vWood=vec4(aWood.xy,T1.w>1e6?ch:clamp(ch*1.7-.7*clamp((p.y-T1.y)/T1.w,0.,1.),0.,1.),floor(T4.w*.5)/15.); } vBid=vec2(aIds.x,(ii&1)==0?T5.z:-T5.z-1e-4); }
 `;
 const BARK_FS = /* glsl */`
 uniform mediump sampler2DArray uBarkC,uBarkN; varying vec4 vMa,vMb,vWood; flat varying vec2 vBid; varying vec3 vBw; vec2 gDh; float gMoss,gRough; vec3 gEmit; uniform float uTime;
@@ -119,7 +119,10 @@ void barkColor(inout vec4 diffuse){
   float ns=vnoise(vBw.xz*2.1+vBw.y*1.3)*.55+vnoise(vBw.zy*6.)*.45, fine=vnoise(vBw.xy*46.+vBw.z*31.); float mb=vnoise(vBw.xz*.9+vBw.y*.7+3.)*.6+vnoise(vBw.xz*2.7-vBw.y*1.9)*.4; gMoss=smoothstep(.50,.80,vWood.y*.54+mb*.95+ns*.34-.50+(n.z-.5)*.30);
   vec3 mc=mix(vec3(.022,.032,.010),vec3(.082,.102,.030),clamp(fine*.5+vnoise(vBw.xy*9.+vBw.z*7.)*.6-.08,0.,1.));
   c.rgb*=.70+.60*(vnoise(vec2(vBw.x+vBw.z,vBw.y*.45)*1.3)*.6+ns*.4); // large, soft patches: the tile must not show
-  diffuse.rgb=mix(c.rgb*(.84+.3*vMb.w),mc,gMoss*.93)*mix(.66,1.06,n.w); gRough=mix(.97-.2*n.z,.98,gMoss); gDh=dh*128.*hgt*mix(1.,.45,gMoss)+vec2(dFdx(fine),dFdy(fine))*.012*gMoss*nearK;
+  diffuse.rgb=mix(c.rgb*(.84+.3*vMb.w),mc,gMoss*.93)*mix(.66,1.06,n.w);
+  if(vWood.z>.002){ // burnt (mayhem/fire.js): black scales, embers in the cracks between them while it burns
+    float bk=smoothstep(0.,.3,vWood.z*1.3-ns*.55-(1.-n.z)*.2), cr=smoothstep(.62,.30,n.z+.25*fine-.10); diffuse.rgb=mix(diffuse.rgb,vec3(.014,.012,.011)*(.45+1.5*n.z),bk); gMoss*=1.-bk; float g=bk*vWood.w*(cr*(.35+.65*vnoise(vBw.xy*3.1+vBw.z*2.3+uTime*.7))+bk*(1.-bk)*2.2); gEmit+=vec3(1.,.13,.012)*g*3.6+vec3(1.,.46,.09)*g*g*g*4.; }
+ gRough=mix(.97-.2*n.z,.98,gMoss); gDh=dh*128.*hgt*mix(1.,.45,gMoss)+vec2(dFdx(fine),dFdy(fine))*.012*gMoss*nearK;
 }
 vec3 bump(vec3 p,vec3 N,vec2 dH){ vec3 sx=dFdx(p),sy=dFdy(p),r1=cross(sy,N),r2=cross(N,sx); float det=dot(sx,r1); vec3 g=sign(det)*(dH.x*r1+dH.y*r2); return normalize(abs(det)*N-g+N*1e-9); }
 `;

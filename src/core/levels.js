@@ -43,6 +43,8 @@ const ROWS = {
   ocean: row(96, 144, 200),
   ssr: row(0, 12, 20, 24),
   particles: row(0.4, 0.7, 1),
+  // fire and explosions (mayhem/): fires = how many burn at once, tongues = flame sheets drawn, lights = fires that light up what is around them, billows = balls of smoke and burning gas, chips = splinters and rubble in the air or lying about, tree = points of a burning tree, limp = animals that can be limp at once
+  fire: row({ fires: 8, tongues: 34, lights: 1, billows: 90, chips: 60, tree: 12, limp: 3 }, { fires: 12, tongues: 64, lights: 2, billows: 160, chips: 130, tree: 18, limp: 5 }, { fires: 16, tongues: 110, lights: 4, billows: 260, chips: 240, tree: 26, limp: 8 }, { fires: 18, tongues: 150, lights: 6, billows: 320, chips: 320, tree: 30, limp: 10 }),
   // relief of the surfaces: pom = steps of the height march, shadow = steps of the shadow inside it, micro = layers of fine grain, reach = metres to which it is marched (normal maps go on to the horizon)
   relief: row({ pom: 4, shadow: 0, micro: 1, reach: 5 }, { pom: 8, shadow: 3, micro: 2, reach: 9 }, { pom: 14, shadow: 6, micro: 2, reach: 16 }, { pom: 18, shadow: 7, micro: 2, reach: 24 }),
   // reflections: k size of the water mirror, every = frames between two, the rest see world/mirror.js

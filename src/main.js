@@ -38,6 +38,7 @@ import { createGlow } from './game/glow.js';
 import { createTreasures } from './life/treasures.js';
 import { createStory } from './story/story.js';
 import { createLaser } from './laser/laser.js';
+import { createMayhem } from './mayhem/mayhem.js';
 
 const q = new URLSearchParams(location.search), manual = q.has('manual');   // manual: tests step the game by hand
 const breathe = () => new Promise((r) => setTimeout(r));                      // let the loading screen paint
@@ -52,7 +53,7 @@ async function boot() {
     const r = await fetch(new URL('../assets/' + n, import.meta.url)); if (!r.ok) throw new Error(n + ' did not load'); return r.arrayBuffer(); };
   window.ctx = ctx;
   const counts = (window.counts = {}); for (const k of ['jump', 'land', 'climbStart', 'climbEnd', 'splash', 'treeShake', 'impact', 'gate', 'perch', 'skid', 'roar']) ctx.events.on(k, () => (counts[k] = (counts[k] || 0) + 1));
-  const hud = await createHud(ctx), times = (window.bootTimes = {}); let done = 0; const total = 24;
+  const hud = await createHud(ctx), times = (window.bootTimes = {}); let done = 0; const total = 25;
   const part = async (key, words, make) => { hud.progress(done / total, words); await breathe(); const t = performance.now(), m = await make(); times[key] = Math.round(performance.now() - t); done++; return m; };
 
   const weather = (ctx.weather = await part('weather', 'Painting the sky', () => createWeather(ctx)));
@@ -86,6 +87,7 @@ async function boot() {
   Object.assign(ctx, { deep, controller, cam: camera, props, fort, hud, animator, model, face, fur, audio });
   const story = await part('story', 'Keeping a secret', () => createStory(ctx));
   const laser = await part('laser', 'Hiding one more thing', () => createLaser(ctx, { model, animator, rocks }).catch((e) => { console.error('laser', e); return { update() {} }; }));
+  const mayhem = await part('mayhem', 'Checking the fuel cans', () => createMayhem(ctx, { model, animator }).catch((e) => { console.error('mayhem', e); return { update() {}, camera() {}, rise() {} }; })); // fire, explosions, limp bodies
   if (q.has('rt')) ctx.fx.rt = +q.get('rt'); if (q.has('vol')) ctx.fx.vol = +q.get('vol'); if (q.has('rt') || q.has('vol')) ctx.fxUser = { ...ctx.fx };
 
   ctx.events.on('leap', (e) => { const p = weather.particles, P = ctx.player, K = p.KIND; for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, c = Math.cos(a), s = Math.sin(a); if (e.stage === 2) p.spawn(K.SPARK, P.pos.x + c * 0.3, P.pos.y + 0.3, P.pos.z + s * 0.3, c * 2.4, -1.2, s * 2.4, 0.5, 0.05, 0.01, 0.3, 1.6, 2.4, 1); else if (i < 9) p.spawn(K.PUFF, P.pos.x + c * 0.25, P.pos.y + 0.08, P.pos.z + s * 0.25, c * 1.6, 0.5, s * 1.6, 0.6, 0.12, 0.5, 0.7, 0.62, 0.5, 0.35); } });
@@ -95,13 +97,13 @@ async function boot() {
   const update = (dt) => {
     tick(ctx, dt); const input = window.botInput || hud.input, P = ctx.player;
     plants.update(dt); saplings.update(dt); hud.update(dt); const aboard = story.update(dt, input); // aboard: Coral sits in the plane, or the closing scene runs
-    sneak.before(dt, input, !!aboard); if (!aboard) { catapult.before(dt, input); controller.update(dt, input); sneak.update(dt); }
+    sneak.before(dt, input, !!aboard); const limp = !aboard && mayhem.down; /* knocked over: nobody steers */ if (!aboard && !limp) { catapult.before(dt, input); controller.update(dt, input); sneak.update(dt); }
     if (P.mode === 'swim') { wetFor += dt; dryAt = -1; } else if (wetFor > 1) { wetFor = 0; dryAt = 0.5; }
     if (dryAt > 0 && (dryAt -= dt) <= 0 && P.speed < 4) { animator.shake(); fur?.shake(); }
-    if (aboard) story.pose(dt, animator); else animator.update(dt, controller.state); pose.update(dt); if (!aboard) { fight.update(dt, input); carry.update(dt, input); catapult.update(dt, input); } stones.update(dt); critters.update(dt); P.mouthPos = animator.info.mouthPos;
-    props.update(dt); fort.update(dt); vines.update(dt); if (!aboard) jaws.update(dt, input); treasures.update(dt); glow.update(dt, !aboard); if (!story.camera(dt, input)) camera.update(dt, input); face.update(dt, controller.state);
+    if (aboard) story.pose(dt, animator); else if (limp) mayhem.pose(dt); else animator.update(dt, controller.state); if (!limp) pose.update(dt); mayhem.rise(dt); if (!aboard && !limp) { fight.update(dt, input); carry.update(dt, input); catapult.update(dt, input); } stones.update(dt); critters.update(dt); P.mouthPos = animator.info.mouthPos;
+    props.update(dt); fort.update(dt); vines.update(dt); if (!aboard && !limp) jaws.update(dt, input); treasures.update(dt); glow.update(dt, !aboard); if (!story.camera(dt, input)) camera.update(dt, input); mayhem.camera(dt); face.update(dt, controller.state);
     // the skin under a grown coat needs no detail unless the face fills the screen
-    model.setLOD(camera.mode === 'play' && camera.arm > (fur?.grown > 0.95 ? 1.9 : 9) ? 1 : 0); model.update(dt); fur?.update(dt); laser.update(dt, input, aboard);
+    model.setLOD(camera.mode === 'play' && camera.arm > (fur?.grown > 0.95 ? 1.9 : 9) ? 1 : 0); model.update(dt); fur?.update(dt); laser.update(dt, input, aboard || limp); mayhem.update(dt);
     weather.update(dt); terrain.update(dt); rocks.update(dt); ocean.update(dt); deep.update(dt); reef.update(dt); shards.update(dt); life.update(dt); wild.update(dt); audio.update(dt);
     soundtrack.update(); ctx.physics.update(dt);
   };
