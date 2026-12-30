@@ -95,3 +95,12 @@
 - `ctx.critters`: 9 rabbits, 6 junglefowl. Any body flung as an animal tumbles, shakes, runs. New ones grow back 25 to 60 s after one fades, 30 to 62 m from her. Bigger animals belong in their own file and join through `ctx.fight.add` and `ctx.carry.add`.
 - foley.js adds samples to BANK before audio.js bakes it. physics.js skips bodies with `carried` set.
 - Cost on medium: 8 draw calls, 40k to 60k triangles with shadows (only animals in view, a coarse body beyond 11 m), about 0.4 ms a frame in node.
+
+## Light (branch `light`, unfinished, not live) handed to the lighting task on Dec 30
+- Written by a helper that stopped before it could report. This note is from reading its code and its last pictures, not from new tests.
+- Base is main at f709717. Main has gained the underwater world and the wild animals since, so merge main first (expect conflicts in ocean.js, main.js, hud.js, pipeline.js).
+- In: `core/rt.js` (two distance-field volumes from the physics colliders + terrain, Coral as 14 capsules, one bounce of light, sun shadow rays, glossy reflections, history + edge-aware blur, all at half size), `core/vol.js` (marched shafts, fog, ground mist at quarter size), `core/perf.js` (frame rate readout, `?bench=1`, picks quality by measuring the GPU: LADDER), `ctx.setFx({rt:0..2, vol:0..2})`, URL `?rt=1&vol=1`.
+- For other shaders: `ctx.pipeline`'s tracer has `rt.glsl` + `rt.uniforms` (`march`, `catHit`, `shadeHit`); sharpness and share of sunlight travel in the scene target's alpha (`UNPACK`).
+- Works in software rendering: it draws, no black frames in the compared views. Bench: `dev/light-shot.mjs` with `dev/pairs*.txt`.
+- Doesn't yet: the last pictures were still too dark in tree shade (the bounce weights in pipeline.js `traced()` were being tuned: .4/.8 -> .5/.64). Thin fort timber and pillars go almost black. No phone or real GPU has run it. The new trees and solid limbs were not in the volumes yet.
+- Next was: fix the dark shade, merge main, walkthrough + touch check, compare noon / dusk / night / storm, then a real-device bench.
