@@ -15,7 +15,7 @@ import { HOME, CANS, RAT } from '../../story/data.js'; // plain numbers: keep th
 const LW = 2048, PW = 4096, REC = 16;
 const SEG = [8, 4, 2, 1];                       // cuts along a leaf, finest first
 /** Per tier: triangles to aim for, reach of the fine list (m), far limit (m), share of plants, shadow reach and most leaves that cast one. */
-const TIER = { low: { tris: 20000, near: 7, out: 42, share: 0.62, shadow: 0, cast: 0, seg: 0.6 }, medium: { tris: 52000, near: 10, out: 58, share: 1, shadow: 13, cast: 1900, seg: 1 }, high: { tris: 95000, near: 15, out: 75, share: 1, shadow: 18, cast: 3600, seg: 1.5 } };
+const TIER = { low: { tris: 20000, near: 7, out: 42, share: 0.62, shadow: 0, cast: 0, seg: 0.6 }, medium: { tris: 52000, near: 10, out: 58, share: 1, shadow: 13, cast: 1900, seg: 1 }, high: { tris: 95000, near: 15, out: 75, share: 1, shadow: 18, cast: 3600, seg: 1.5 } }; TIER.ultra = TIER.high;
 
 export const LEAF_VS = /* glsl */`
 uniform highp sampler2D uLeaf,uPlant,uPush; uniform vec4 uBody[4]; uniform vec3 uPlayer; uniform float uDroop;
@@ -42,7 +42,7 @@ void leafPoint(){
   float ao=D.w*(hang?1.:mix(.50,1.,smoothstep(0.,.30*HH,h)))*mix(.72,1.,smoothstep(0.,.35,t+step(.01,pv))); vLuv=vec4(s*.5+.5,t,layer,ao); vLt=Tn; vec3 col=floor(mod(vec3(C.w/65536.,C.w/256.,C.w),256.))*.01; vLcol=vec4(col,stem?0.:1.);
   vOcc=0.;
   #ifdef STANDARD
-  { vec3 a=p-cameraPosition, d=uPlayer+vec3(0.,.55,0.)-cameraPosition; float L2=dot(d,d), z=dot(a,d)/L2; vOcc=smoothstep(.85,.35,length(a)); if(L2<64.&&z>0.&&z<.93) vOcc=max(vOcc,smoothstep(.62,.22,length(a-d*z))*.9); } // see-through where it hides Coral or touches the lens
+  { vec3 a=p-cameraPosition, d=uPlayer+vec3(0.,.55,0.)-cameraPosition; float L2=dot(d,d), z=dot(a,d)/L2; vOcc=smoothstep(.85,.35,length(a)); if(L2<64.&&z>0.&&z<.93) vOcc=max(vOcc,smoothstep(.85,.48,length(a-d*z))); } // see-through where it hides Coral or touches the lens
   #endif
 }
 `;
