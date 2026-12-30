@@ -28,8 +28,8 @@ const ROWS = {
   shadowRange: row(24, 30, 40, 50),
   leafShadow: row([512, 3.5], [1024, 5], [2048, 8], [3072, 10]),
   farShadow: row(512, 1024, 2048),
-  // light: rt = traced rays (0 off, 1 = 1 bounce + 1 sun ray per half-size pixel, 2 = 2 + 1). vol = marched fog. ssao only where rt is 0
-  rt: row(0, 0, 1, 2),
+  // light: rt = traced rays (0 off, 0.5 = 1 + 1 per third-size pixel, shorter, 1 = 1 bounce + 1 sun ray per half-size pixel, 2 = 2 + 1). vol = marched fog. ssao only where rt is 0
+  rt: row(0, 0.5, 1, 2),
   vol: row(0, 1, 1, 2),
   ssao: row(false, false, true),
   rays: row(false, true, true),
@@ -43,13 +43,17 @@ const ROWS = {
   ocean: row(96, 144, 200),
   ssr: row(0, 12, 20, 24),
   particles: row(0.4, 0.7, 1),
-  // relief of the surfaces: pom = steps of the height march, shadow = steps of the shadow inside it, micro = layers of fine grain, reach = metres to which it is marched (normal maps go on to the horizon)
-  relief: row({ pom: 4, shadow: 0, micro: 1, reach: 5 }, { pom: 8, shadow: 3, micro: 2, reach: 9 }, { pom: 14, shadow: 6, micro: 2, reach: 16 }, { pom: 18, shadow: 7, micro: 2, reach: 24 }),
+  // fire and explosions (mayhem/): fires = how many burn at once, tongues = flame sheets drawn, lights = fires that light up what is around them, billows = balls of smoke and burning gas, chips = splinters and rubble in the air or lying about, tree = points of a burning tree, limp = animals that can be limp at once
+  fire: row({ fires: 8, tongues: 34, lights: 1, billows: 90, chips: 60, tree: 12, limp: 3 }, { fires: 12, tongues: 64, lights: 2, billows: 160, chips: 130, tree: 18, limp: 5 }, { fires: 16, tongues: 110, lights: 4, billows: 260, chips: 240, tree: 26, limp: 8 }, { fires: 18, tongues: 150, lights: 6, billows: 320, chips: 320, tree: 30, limp: 10 }),
+  // relief of the surfaces: pom = steps of the height march, shadow = steps of the shadow inside it, micro = layers of fine grain, reach = metres to which it is marched (normal maps go on to the horizon), lit = metres to which bumps still shade each other (core/relief.js)
+  relief: row({ pom: 5, shadow: 1, micro: 1, reach: 5, lit: 12 }, { pom: 7, shadow: 2, micro: 2, reach: 9, lit: 16 }, { pom: 11, shadow: 4, micro: 2, reach: 13, lit: 28 }, { pom: 16, shadow: 6, micro: 2, reach: 20, lit: 48 }),
   // reflections: k size of the water mirror, every = frames between two, the rest see world/mirror.js
   mirror: row({ k: 0.34, every: 2, small: 0.02, dense: 12e3, cube: 64, cat: 64, fresh: 24, catEvery: 3, burst: 2, grass: false, far: 260 }, { k: 0.42, every: 2, small: 0.012, dense: 3e4, cube: 128, cat: 128, fresh: 12, catEvery: 2, burst: 1, grass: true, far: 400 },
     { k: 0.5, every: 2, small: 0.009, dense: 5e4, cube: 192, cat: 192, fresh: 8, catEvery: 2, burst: 1, grass: true, far: 500 }, { k: 0.7, every: 1, small: 0.006, dense: 1e5, cube: 192, cat: 192, fresh: 6, catEvery: 1, burst: 1, grass: true, far: 700 }),
-  // Coral's coat (panther/fur.js): strands = simulated hairs drawn as curves up close, children = drawn hairs that follow each one, cuts = segments of a drawn hair at 3 m, guides = hairs the solver moves a frame
-  fur: row({ strands: 2500, children: 2, cuts: 4, guides: 130 }, { strands: 5000, children: 4, cuts: 6, guides: 260 }, { strands: 8000, children: 6, cuts: 10, guides: 400 }, { strands: 16000, children: 8, cuts: 16, guides: 400 }),
+  // Coral's coat (panther/fur.js, fur-coat.js). parents = hairs spread over the whole body, kids = strips around each, bends = segments of a strip, hairs = single hairs cut out of a strip: parents x kids x hairs is what she wears up close, and
+  // it thins out with distance and with `detail`, while the rest grow wider. strands = long loose hairs of 24 segments on top, guides = hairs the solver moves a frame, steps = through the undercoat, near = contacts a hair looks at, lod = body mesh under it
+  fur: row({ parents: 3500, kids: 11, bends: 2, hairs: 5, strands: 0, guides: 130, steps: 6, near: 5, lod: 1 }, { parents: 6000, kids: 14, bends: 3, hairs: 5, strands: 1500, guides: 260, steps: 8, near: 8, lod: 0 },
+    { parents: 9000, kids: 15, bends: 4, hairs: 5, strands: 5000, guides: 400, steps: 12, near: 12, lod: 0 }, { parents: 16000, kids: 15, bends: 4, hairs: 5, strands: 12000, guides: 400, steps: 12, near: 12, lod: 0 }),
   adaptive: row(true, true, true),
 };
 export const LEVELS = {}; for (const l of ['low', 'medium', 'high', 'ultra']) LEVELS[l] = Object.fromEntries(Object.entries(ROWS).map(([k, r]) => [k, r[l]]));

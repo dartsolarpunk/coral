@@ -59,7 +59,7 @@ export function createStone(ctx, burns, { rocks, marks, fx } = {}) {
 
   // ---------------------------------------------------------------- the things of the island
   /** Seconds of beam until a stone of this size bursts. */
-  const patience = (R) => clamp(0.12 + 1.35 * R ** 1.25, 0.12, 9);
+  const patience = (R) => clamp(0.2 + 3 * R ** 1.25, 0.2, 14);
   const stands = (o) => [o.position.clone(), o.quaternion.clone()], pose = (p, q) => new THREE.Matrix4().compose(p, q, one);
   /** Which stone is this static? -> {key, R, big, n, power, mesh() -> {m, at}, where() -> [p, q], gone()} or null when it is part of the island itself. */
   function find(s, hit) {

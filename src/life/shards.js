@@ -50,7 +50,7 @@ export async function createShards(ctx) {
     else if (kind === 'rock') { const b = L.BOULDERS[+n], q = s.ref || (s.ref = physics.statics.find((o) => o.tag === 'rock' && o.ref && (o.ref === b || o.ref.id === b.id))); s.pos.set(b.x, (q ? q.bb.max.y > 0 && q.radii ? q.c.y + q.radii.y : q.bb.max.y : L.height(b.x, b.z) + b.ry * 1.3) + 0.7, b.z); } };
   // the laser took down what it stood on: it comes to rest beside it, still to be found
   const falls = (s) => { s.where = 'fallen'; const g = Math.max(L.height(s.x, s.z), L.waterLevel(s.x, s.z)); s.drop = { y: g + 0.7 }; }; ctx.events.on('treeCut', ({ ref, trunk }) => { if (trunk) for (const s of list) { const [k, n] = s.where.split(':'); if (k === 'tree' && L.CLIMB_TREES[+n].id === ref.id) { s.x = s.pos.x; s.z = s.pos.z; const a = Math.atan2(s.z - ref.z, s.x - ref.x), d = Math.max(1.5, Math.hypot(s.x - ref.x, s.z - ref.z)); s.x = ref.x + Math.cos(a) * d; s.z = ref.z + Math.sin(a) * d; falls(s); } } }); ctx.events.on('rockGone', ({ ref }) => { for (const s of list) { const [k, n] = s.where.split(':'); if (k === 'rock' && L.BOULDERS[+n].id === ref?.id) falls(s); } });
-  const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), eu = new THREE.Euler(), sc = V(), tp = V(); let syncT = 0;
+  const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), eu = new THREE.Euler(), sc = V(), tp = V(); let syncT = 0, gateN = -1, gate = false;
 
   // the piece of glass closest to the camera gets the live cube of its surroundings (world/mirror.js)
   const pieces = [...lenses.map((l, i) => ({ key: 'lens' + i, pos: V(l.x, l.y, l.z), r: l.s })), { key: 'garden', pos: V(5.2, L.height(5.2, -31) + 1.5, -31), r: 2.4 }, { key: 'garden2', pos: V(0, L.height(0, -27.6) + 1.2, -27.6), r: 1 }]; let piece = null;
@@ -61,7 +61,7 @@ export async function createShards(ctx) {
     reset() { for (const s of list) { s.found = false; s.scale = 1; } api.found = 0; save(); },
     update(dt) {
       const t = ctx.time.t, cam = ctx.camera.position; if ((syncT -= dt) < 0) { syncT = 1; gardenMat.sync(); shardMat.sync(); } const gd = Math.hypot(cam.x - G.x, cam.z - G.z); garden.visible = gd < 130 * ctx.quality.far; caustics.update(dt, gd);
-      const yaw = ctx.player.yaw, hx = Math.sin(yaw) * 0.55, hz = Math.cos(yaw) * 0.55; const gate = physics.statics.some((s) => s.tag === 'gate'); let n = 0; const dusk = clamp(smoothstep(0.35, 0.05, ctx.env.sunDir.y) * 0.8 + ctx.env.night + ctx.env.storm * 0.25);
+      const yaw = ctx.player.yaw, hx = Math.sin(yaw) * 0.55, hz = Math.cos(yaw) * 0.55; if (gateN !== physics.statics.length) { gateN = physics.statics.length; gate = physics.statics.some((s) => s.tag === 'gate'); } let n = 0; const dusk = clamp(smoothstep(0.35, 0.05, ctx.env.sunDir.y) * 0.8 + ctx.env.night + ctx.env.storm * 0.25);
       for (const s of list) { if (s.where !== 'ground' && s.where !== 'gate') anchor(s);
         if (!s.found) { const bob = Math.sin(t * 1.1 + s.index) * 0.06, dy = P.y + 0.6 - s.pos.y - bob, d = Math.min(Math.hypot(P.x - s.pos.x, dy, P.z - s.pos.z), Math.hypot(P.x + hx - s.pos.x, dy, P.z + hz - s.pos.z) + 0.15);
           if (d < 1.1 && (s.where !== 'gate' || !gate || gateOpen)) { s.found = true; s.k = 0; api.found++; save(); burst.fire(s.pos); ctx.events.emit('shard', { index: s.index, pos: s.pos.clone(), total: N, found: api.found }); } }

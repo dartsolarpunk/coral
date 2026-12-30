@@ -4,7 +4,7 @@ Everything is made in code or baked from the panther graphic. No outside models,
 
 | Asset | Count | Detail levels | Textures | Collides | Where |
 |---|---|---|---|---|---|
-| Blue panther | 1 | 89k / 29k / 9k triangles (52k of them in the head) + 10k eyes and tongue, 111 bones | coat, relief and roughness maps baked from a 10M-point sculpt a side (`tools/sculpt`), 2048 on phones and 4096 on computers, colours from `panther-graphic.png`; fur: up to 7,000 strands of 24 segments on phones, 16,000 on computers, moved by the hair solver of Journey of the Skyboard (DART Meadow), in wind, at a run and after a wet shake | yes: head, chest, hips, paws | `src/panther`, `assets/panther.*`, `assets/coral-*` |
+| Blue panther | 1 | 89k / 29k / 9k triangles (52k of them in the head) + 10k eyes and tongue, 111 bones | coat, relief and roughness maps baked from a 10M-point sculpt a side (`tools/sculpt`), 2048 on phones and 4096 on computers, colours from `panther-graphic.png`; fur: 6,000 parent hairs over the whole body with about 70 child hairs each on Medium (9,000 on High, 16,000 on computers) and up to 12,000 long loose strands of 24 segments, moved by the hair solver of Journey of the Skyboard (DART Meadow), in wind, at a run and after a wet shake | yes: head, chest, hips, paws | `src/panther`, `assets/panther.*`, `assets/coral-*` |
 | Elder Tree | 1 | one watertight mesh, 4 levels + leaf sprays with cross-fade | bark, leaf, ivy, moss | climbable, limbs solid, standing limbs, lantern | `tools/bake-trees-species.py`, `src/world/plants.js` |
 | Broadleaf trees, palms, dead trees | 22 baked species, 24 named + about 135 in the forest | one watertight mesh each, 3-4 levels + leaf sprays | bark, leaf, frond | climbable by thickness, limbs solid, with perches | `tools/bake-trees-species.py`, `src/world/plants.js` |
 | Ferns, broad leaves, bushes, flowers, tussocks, reeds, ground cover, hanging vines | 16 kinds, every plant grown from its own seed | leaf by leaf, 16 to 2 triangles a leaf | 22 leaf and flower textures painted in code at load | leaves part around Coral and two animals | `src/world/flora/` |
@@ -14,7 +14,7 @@ Everything is made in code or baked from the panther graphic. No outside models,
 | Island ground | 1 | morphing quadtree | 8 ground materials, baked light map | yes | `src/world/terrain.js` |
 | Ocean and Mirror Pond | 2 | distance grid | waves, foam, caustics | swim, float | `src/world/ocean.js` |
 | Glass Garden and sun-shards | 1 + 12 | 1 | ray-traced glass in the shader | crystals | `src/life/shards.js` |
-| Tumble Yard: seesaw, gate, plate, swing, logs, crates, coconuts | about 25 | 1 | wood, rope, stone, coconut | rigid bodies | `src/game/props.js` |
+| Tumble Yard: seesaw, gate, plate, swing, logs, crates, coconuts | about 25 | 1 | crate wood, driftwood, log bark, sawn ends, rope, dressed stone, husk: colour, height, slope, roughness and cavity each, drawn in code (`src/core/surfaces.js`) | rigid bodies | `src/game/props.js` |
 | Birds, butterflies, insects, crabs, fish, dolphins, whale | about 230 | skipped when far | in shader | avoid the panther | `src/life/wildlife.js` |
 | Little floatplane, camp, fuel cans | 1 + 1 + 8 | 1 | enamel, wood, cloth, metal in shader | she walks on it, rigid crate | `src/story/plane.js`, `camp.js` |
 | Bird and rat of the crew | 2 | 1 | colours in the mesh | friends, never prey | `src/story/animals.js` |
@@ -22,6 +22,8 @@ Everything is made in code or baked from the panther graphic. No outside models,
 | Wild boars, dragon lizards, eagles, falcons | 5 + 3 + 3 + 3 | 3 each (24k, 16k, 14k, 14k triangles up close) | bristle, scale and feather tiles drawn in code | yes: hit, pushed, some carried | `src/wild`, `assets/wild-*.bin` |
 | Eagle nest, fish | 1 + 1 | 1 | | | `src/wild/wild.js` |
 | Sounds | about 70 | | | | `src/life/audio.js`, `src/life/bigcat.js`, `src/wild/voices.js` |
+
+Sources and credits: `docs/CREDITS.md`.
 
 The plane, bird, rat, next island, engine sound and the tune of the closing scene are original and made in code for this game. The plane is not modelled on any real maker's aircraft.
 

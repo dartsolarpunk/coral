@@ -43,13 +43,16 @@ export function createSunMaps(ctx) {
   }
   let hillM = null;
 
-  const api = { near, far, uniforms: U, get size() { return [near.size, far.size]; }, /** shapes moved (a felled tree, a new boulder): draw the island again */ touch() { built = -1; },
+  /** Coral herself: while she stands inside the sharp map she casts there, a centimetre fine, and the big map with everything else is drawn every second frame (pipeline.js), on the frames without a mirror. */
+  const coral = { on: false, caster: null, twin: null, set(v) { if (!this.on) return; this.twin.visible = v; this.caster.castShadow = !v; },
+    add(mesh) { const g = new THREE.BufferGeometry(); for (const k in mesh.geometry.attributes) g.setAttribute(k, mesh.geometry.attributes[k]); g.setIndex(mesh.geometry.index); const t = new THREE.SkinnedMesh(g, new THREE.MeshBasicMaterial({ colorWrite: false })); t.bind(mesh.skeleton, new THREE.Matrix4()); t.name = 'panther-shadow-near'; near.add({ mesh: t, update() {} }); this.caster = mesh; this.twin = t; this.on = true; } };
+  const api = { half: false, coral, near, far, uniforms: U, get size() { return [near.size, far.size]; }, /** shapes moved (a felled tree, a new boulder): draw the island again */ touch() { built = -1; },
     /** Once a frame, before the world is drawn. */
     render() {
-      const q = ctx.quality, sun = ctx.weather?.sun, k = U.uSunK.value, off = !sun || ctx.underwater || sun.intensity < 0.04; const [n, R] = q.leafShadow || [0, 1]; fit(near, n); fit(far, q.farShadow || 0); k.x = 0; if (!sun) { k.z = 0; return; } d.subVectors(sun.position, sun.target.position).normalize();
+      api.half = false; const q = ctx.quality, sun = ctx.weather?.sun, k = U.uSunK.value, off = !sun || ctx.underwater || sun.intensity < 0.04; coral.set(false); const [n, R] = q.leafShadow || [0, 1]; fit(near, n); fit(far, q.farShadow || 0); k.x = 0; if (!sun) { k.z = 0; return; } d.subVectors(sun.position, sun.target.position).normalize();
       if (near.size && !off && casters.length) {
-        camera.updateMatrixWorld(); camera.getWorldDirection(f); f.y = 0; if (f.lengthSq() < 1e-4) f.set(0, 0, 1); f.normalize(); c.copy(camera.position).addScaledVector(f, R * 0.72); const gy = ctx.physics.groundY?.(c.x, c.z) ?? L.height(c.x, c.z), high = camera.position.y - gy; c.y = gy + 0.2; k.x = 1 - clamp((high - R) / R); // from high up (the plane, the loft) single blades cannot be seen
-        if (k.x > 0) { f.copy(c); for (const o of casters) o.update(f, R * 1.1); k.y = aim(near, f, R, R + 6, U.uSunN.value); draw(near); }
+        camera.updateMatrixWorld(); camera.getWorldDirection(f); f.y = 0; if (f.lengthSq() < 1e-4) f.set(0, 0, 1); f.normalize(); c.copy(camera.position).addScaledVector(f, R * 0.72); const P = ctx.player.pos, off = Math.hypot(P.x - c.x, P.z - c.z), inn = R * 0.62 - 1.1; if (off > inn && off < R) { const t = 1 - inn / off; c.x += (P.x - c.x) * t; c.z += (P.z - c.z) * t; } /* Coral belongs in it */ const gy = ctx.physics.groundY?.(c.x, c.z) ?? L.height(c.x, c.z), high = camera.position.y - gy; c.y = gy + 0.2; k.x = 1 - clamp((high - R) / R); // from high up (the plane, the loft) single blades cannot be seen
+        { const inside = coral.on && k.x > 0.98 && Math.hypot(P.x - c.x, P.y - gy, P.z - c.z) < inn + 0.05; coral.set(inside); api.half = inside && q.key !== 'ultra'; } if (k.x > 0) { f.copy(c); for (const o of casters) o.update(f, R * 1.1); k.y = aim(near, f, R, R + 6, U.uSunN.value); draw(near); }
       }
       if (far.size) { wait -= ctx.time.dt || 0.016; const turned = drawn.dot(d); k.z = turned > 0.9993 ? 1 : 0; // lightning: its own direction, for a moment only
         const late = Math.abs(built - ctx.physics.statics.length) > 12 || built < 0; if (dirty || late || (turned < 0.99997 && (wait <= 0 || turned < 0.9993) && !(ctx.weather.state?.flash > 0.05))) { if (late) build(); drawn.copy(d); f.set(0, 6, 0); k.w = aim(far, f, ISLE, FAR_D / 2, U.uSunF.value); draw(far); dirty = false; wait = 0.7; k.z = 1; } } else k.z = 0;
