@@ -107,13 +107,13 @@ export class RayTracer {
 
     // ---------------------------------------------------------------- G: depth, normal, sun share + gloss at half resolution
     const W = { uInvProj: P.uInvProj, uInvView: P.uInvView, uProj: P.uProj, uView: P.uView };
-    this.uGpx = { value: new THREE.Vector2() }; this.uFr = { value: 0 };
-    this.mG = m(`layout(location=0) out vec4 o0; uniform sampler2D tDepth,tScene; uniform mat4 uInvProj,uInvView; uniform vec2 uRes; ${OCT}
+    this.uDiv = { value: 2 }; /* full-size pixels across one traced pixel: 2, or 3 at the light level */ this.uGpx = { value: new THREE.Vector2() }; this.uFr = { value: 0 };
+    this.mG = m(`layout(location=0) out vec4 o0; uniform sampler2D tDepth,tScene; uniform mat4 uInvProj,uInvView; uniform vec2 uRes; uniform int uDiv; ${OCT}
       float Z(ivec2 i){ return texelFetch(tDepth,clamp(i,ivec2(0),ivec2(uRes)-1),0).x; } vec3 vp(vec2 px,float z){ vec4 q=uInvProj*vec4(vec3(px/uRes,z)*2.-1.,1.); return q.xyz/q.w; }
-      void main(){ ivec2 h=ivec2(gl_FragCoord.xy),b=h*2,s=b; float z=Z(b); bool far=((h.x+h.y)&1)==1; for(int k=1;k<4;k++){ ivec2 i=b+ivec2(k&1,k>>1); float q=Z(i); if(far?q>z:q<z){ z=q; s=i; } }
+      void main(){ ivec2 h=ivec2(gl_FragCoord.xy),b=h*uDiv,s=b; float z=Z(b); bool far=((h.x+h.y)&1)==1; for(int k=1;k<4;k++){ ivec2 i=b+ivec2(k&1,k>>1)*(uDiv-1); float q=Z(i); if(far?q>z:q<z){ z=q; s=i; } }
         if(z>.999999){ o0=vec4(3e4,0.,1.,1.); return; } vec2 c=vec2(s)+.5; vec3 p=vp(c,z);
         vec3 l=vp(c-vec2(1.,0.),Z(s-ivec2(1,0))),r=vp(c+vec2(1.,0.),Z(s+ivec2(1,0))),d=vp(c-vec2(0.,1.),Z(s-ivec2(0,1))),u=vp(c+vec2(0.,1.),Z(s+ivec2(0,1)));
-        vec3 dx=abs(l.z-p.z)<abs(r.z-p.z)?p-l:r-p, dy=abs(d.z-p.z)<abs(u.z-p.z)?p-d:u-p; vec3 n=normalize(cross(dx,dy)); n=mat3(uInvView)*n; o0=vec4(-p.z,octE(n),texelFetch(tScene,s,0).a); }`, { tDepth: P.tDepth, tScene: P.tScene, uRes: P.uRes, ...W });
+        vec3 dx=abs(l.z-p.z)<abs(r.z-p.z)?p-l:r-p, dy=abs(d.z-p.z)<abs(u.z-p.z)?p-d:u-p; vec3 n=normalize(cross(dx,dy)); n=mat3(uInvView)*n; o0=vec4(-p.z,octE(n),texelFetch(tScene,s,0).a); }`, { tDepth: P.tDepth, tScene: P.tScene, uRes: P.uRes, uDiv: this.uDiv, ...W });
 
     // ---------------------------------------------------------------- trace + history
     const SCREEN = /* glsl */`
@@ -169,10 +169,10 @@ export class RayTracer {
     this.out = { tGI: { value: null }, tRG: this.uScreen.tG, tRefl: { value: null } }; this._pv = new THREE.Matrix4(); this._pp = new THREE.Matrix4(); this._p = v3(); this._q = v3(); this._p2 = v3();
   }
 
-  setLevel(l) { if (l === this.level) return; this.level = l; const t = this.mTrace.defines, r = this.mRefl.defines; Object.assign(t, l > 1 ? { RAYS: 2, STEPS: 26, NEARN: 6, SUNN: 9 } : { RAYS: 1, STEPS: 18, NEARN: 5, SUNN: 7 }); Object.assign(r, l > 1 ? { STEPS: 24, RSS: 16 } : { STEPS: 16, RSS: 11 }); this.mTrace.needsUpdate = this.mRefl.needsUpdate = true; this.uH.uHas.value = 0; }
-  /** Half-resolution targets for an internal resolution of w x h. */
+  setLevel(l) { if (l === this.level) return; this.level = l; const t = this.mTrace.defines, r = this.mRefl.defines; Object.assign(t, l > 1 ? { RAYS: 2, STEPS: 26, NEARN: 6, SUNN: 9 } : l < 1 ? { RAYS: 1, STEPS: 14, NEARN: 4, SUNN: 6 } : { RAYS: 1, STEPS: 18, NEARN: 5, SUNN: 7 }); this.uDiv.value = l < 1 ? 3 : 2; Object.assign(r, l > 1 ? { STEPS: 24, RSS: 16 } : l < 1 ? { STEPS: 11, RSS: 8 } : { STEPS: 16, RSS: 11 }); this.mTrace.needsUpdate = this.mRefl.needsUpdate = true; this.uH.uHas.value = 0; }
+  /** Half-resolution (a third at the light level) targets for an internal resolution of w x h. */
   resize(w, h) {
-    w = Math.max(2, w >> 1); h = Math.max(2, h >> 1); if (this.w === w && this.h === h) return; this.w = w; this.h = h; this.free(); const HF = this.HF, near = { ...HF, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }, lin = { ...HF, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }, T = (o) => new THREE.WebGLRenderTarget(w, h, o);
+    const D = this.uDiv.value; w = Math.max(2, Math.floor(w / D)); h = Math.max(2, Math.floor(h / D)); if (this.w === w && this.h === h) return; this.w = w; this.h = h; this.free(); const HF = this.HF, near = { ...HF, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }, lin = { ...HF, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }, T = (o) => new THREE.WebGLRenderTarget(w, h, o);
     this.g = [T(near), T(near)]; this.tr = [0, 1].map(() => { const t = T({ ...near, count: 2 }); t.textures[1].type = THREE.UnsignedByteType; return t; }); this.bl = [T(near), T(near), T(near)]; this.rf = [T(lin), T(lin)]; this.uH.uHas.value = 0;
   }
   free() { for (const k of ['g', 'tr', 'bl', 'rf']) { this[k]?.forEach((t) => t.dispose()); this[k] = null; } }

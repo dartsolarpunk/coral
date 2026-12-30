@@ -6,7 +6,7 @@
 //  ?bench=1           a fixed flight over the island, once per effect set, with a table on screen
 
 /** From cheapest to best. [key in TIERS, rt, vol, lowest resolution scale before the next step down] */
-export const LADDER = [['low', 0, 0, 0.55], ['medium', 0, 0, 0.55], ['medium', 0, 1, 0.6], ['medium', 1, 1, 0.65], ['high', 1, 1, 0.65], ['ultra', 2, 2, 0.75]];
+export const LADDER = [['low', 0, 0, 0.55], ['medium', 0, 0, 0.55], ['medium', 0, 1, 0.6], ['medium', 0.5, 1, 0.6], ['high', 1, 1, 0.65], ['ultra', 2, 2, 0.75]];
 const KEY = 'panther-island-speed', quietly = (f) => { try { return f(); } catch { return null; } };
 
 export function gpuInfo(gl) {
@@ -69,7 +69,9 @@ export function createPerf(ctx) {
       // up only after a long smooth stretch, and on phones only for effects, never a whole tier in the middle of play
       if (good > 25 && next <= top() && !(gpu.touch && LADDER[next][0] !== q.key) && (barred.get(next) || 0) < performance.now() && !(gpuSum > 11)) { trial = 8; go(next); }
     },
-    text() { const s = measure(), q = ctx.quality, w = pipe.rtB.width, h = pipe.rtB.height, rays = pipe.rtOn ? (q.rt > 1 ? 4 : 3) : 0; const g = Object.keys(gms).length && timing ? '\ngpu ' + Object.entries(gms).map(([k, v]) => `${k} ${v.toFixed(1)}`).join('  ') : ''; return `${s.fps ? `${s.fps.toFixed(0)} fps  ${s.ms.toFixed(1)} ms  1% low ${s.low1.toFixed(0)}  code ${api.busyMs.toFixed(1)}` : 'settling'}\n${q.key}  ${w}x${h} (${Math.round(pipe.scale * 100)}%)  detail ${Math.round(q.detail * 100)}%\nrays ${rays ? (rays / 4).toFixed(2) + ' per pixel' : 'off'}  fog ${pipe.volOn ? (q.vol > 1 ? 16 : 10) + ' steps' : 'off'}\n${gpu.name.slice(0, 46)}${api.info ? '\ntest ' + api.info : ''}${g}`; },
+    /** The same care for a picture somebody picked: when softer and thinner was not enough on Medium, the traced light rests until the next pick. */
+    ease(dt) { if (manual || document.hidden || ctx.quality.key !== 'medium' || !pipe.rtOn || ctx.fxUser?.rt != null) return; if ((T += dt) < 1) return; T = 0; const s = measure(); if (count < 60) return; slow = s.fps < 28 && pipe.spent(ctx.quality.minScale) ? slow + 1 : 0; if (slow > 3) { slow = 0; ctx.setFx({ rt: 0 }); } },
+    text() { const s = measure(), q = ctx.quality, w = pipe.rtB.width, h = pipe.rtB.height, rays = pipe.rtOn ? (q.rt > 1 ? 4 : q.rt < 1 ? 1.33 : 3) : 0; const g = Object.keys(gms).length && timing ? '\ngpu ' + Object.entries(gms).map(([k, v]) => `${k} ${v.toFixed(1)}`).join('  ') : ''; return `${s.fps ? `${s.fps.toFixed(0)} fps  ${s.ms.toFixed(1)} ms  1% low ${s.low1.toFixed(0)}  code ${api.busyMs.toFixed(1)}` : 'settling'}\n${q.key}  ${w}x${h} (${Math.round(pipe.scale * 100)}%)  detail ${Math.round(q.detail * 100)}%\nrays ${rays ? (rays / 4).toFixed(2) + ' per pixel' : 'off'}  fog ${pipe.volOn ? (q.vol > 1 ? 16 : 10) + ' steps' : 'off'}\n${gpu.name.slice(0, 46)}${api.info ? '\ntest ' + api.info : ''}${g}`; },
     bench: (draw) => runBench(ctx, api, draw), check: (progress) => speedCheck(ctx, api, progress),
   };
   return api;

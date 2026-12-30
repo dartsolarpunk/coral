@@ -28,8 +28,8 @@ const ROWS = {
   shadowRange: row(24, 30, 40, 50),
   leafShadow: row([512, 3.5], [1024, 5], [2048, 8], [3072, 10]),
   farShadow: row(512, 1024, 2048),
-  // light: rt = traced rays (0 off, 1 = 1 bounce + 1 sun ray per half-size pixel, 2 = 2 + 1). vol = marched fog. ssao only where rt is 0
-  rt: row(0, 0, 1, 2),
+  // light: rt = traced rays (0 off, 0.5 = 1 + 1 per third-size pixel, shorter, 1 = 1 bounce + 1 sun ray per half-size pixel, 2 = 2 + 1). vol = marched fog. ssao only where rt is 0
+  rt: row(0, 0.5, 1, 2),
   vol: row(0, 1, 1, 2),
   ssao: row(false, false, true),
   rays: row(false, true, true),
