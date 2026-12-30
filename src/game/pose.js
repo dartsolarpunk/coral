@@ -14,7 +14,7 @@ export function createPose(ctx, { bones, group }) {
   const NECK = ['neck1', 'neck2', 'neck3', 'head'].map((n) => bones[n]), LIM = [0.62, 0.6, 0.6, 0.75], head = bones.head, jaw = bones.jaw;
   const arm = ['L', 'R'].map((s, i) => ({ side: i ? -1 : 1, sc: bones['scapula' + s], hu: bones['humerus' + s], ra: bones['radius' + s], ca: bones['carpus' + s], ha: bones['handToe' + s], a: bones['radius' + s].position.length(), b: bones['carpus' + s].position.length() }));
   const a = V(), b = V(), c = V(), d = V(), e = V(), q = Q(), q2 = Q(), q3 = Q(), base = NECK.map(Q), gi = new THREE.Matrix4();
-  let reachK = 0, reachT = 0, reachDur = 0, reachHit = 0, onHit = null, gape = 0, holdGape = 0, snap = 0; const goal = V(); let follow = null, fired = false; const strikes = [];
+  let reachK = 0, reachT = 0, reachDur = 0, reachHit = 0, onHit = null, gape = 0, holdGape = 0, snap = 0; const goal = V(); let holdAt = null, follow = null, fired = false; const strikes = [];
   const world = (B, o) => { o.setFromMatrixPosition(B.matrixWorld); return o; };
   /** Turn bone B by a world-space rotation. */
   const turn = (B, w) => { B.parent.getWorldQuaternion(q2); q3.copy(q2).invert().multiply(w).multiply(q2); B.quaternion.premultiply(q3); B.updateWorldMatrix(false, true); };
@@ -33,6 +33,8 @@ export function createPose(ctx, { bones, group }) {
     mouth(out, outQ) { head.updateWorldMatrix(true, false); if (outQ) head.getWorldQuaternion(outQ); return out.copy(MUZZLE).applyMatrix4(head.matrixWorld); },
     /** Stretch the muzzle to a world point (Vector3 or () => Vector3), call fn when it gets there, come back up. */
     reach(target, { sec = 0.5, at = 0.42, open = 0.6, fn = null } = {}) { follow = typeof target === 'function' ? target : null; if (!follow) goal.copy(target); reachT = 0; reachDur = sec; reachHit = at; onHit = fn; fired = false; snap = open; },
+    /** Keep the muzzle on a point (() => Vector3) until hold(null): teeth on something that carries her. */
+    hold(fn) { holdAt = fn; },
     get reaching() { return reachDur > 0; }, get striking() { return strikes.length > 0; },
     /** Jaws held open around something of this radius (0 = closed). */
     grip(r) { holdGape = r > 0 ? clamp(0.16 + r * 2.4, 0.2, 0.62) : 0; },
@@ -40,13 +42,13 @@ export function createPose(ctx, { bones, group }) {
     strike(side, sec = 0.42, fn = null) { strikes.push({ side, t: 0, sec, fn, done: false }); },
     clear() { strikes.length = 0; reachDur = 0; reachK = 0; },
     update(dt) {
-      if (!dt) return; const act = reachDur > 0 || reachK > 0.01 || strikes.length || holdGape || gape > 0.01; if (!act) return; group.updateMatrixWorld(true);
+      if (!dt) return; const act = holdAt || reachDur > 0 || reachK > 0.01 || strikes.length || holdGape || gape > 0.01; if (!act) return; group.updateMatrixWorld(true);
       // ---- front paws
       for (let i = strikes.length - 1; i >= 0; i--) { const s = strikes[i]; s.t += dt; const t = s.t / s.sec; if (t >= 1) { if (!s.done) s.fn?.(); strikes.splice(i, 1); continue; } const w = smoothstep(0, 0.16, t) * (1 - smoothstep(0.7, 1, t)); if (!s.side) { bones.chest.rotation.x -= 0.22 * Math.sin(Math.PI * clamp(t / 0.62)) ; bones.chest.updateWorldMatrix(false, true); }
         for (const L of arm) { if (s.side && s.side !== L.side) continue; path(s.side ? SWIPE : SLAM, t, a); const tgt = V(a.x * L.side, a.y, a.z).applyMatrix4(group.matrixWorld); legTo(L, tgt, w); const f = s.side ? Math.sin(Math.PI * clamp((t - 0.1) / 0.6)) : Math.sin(Math.PI * clamp(t / 0.7)); L.ca.rotation.x += lerp(0, t < 0.42 ? 0.55 : -0.5, w) * f; L.ha.rotation.x -= 0.45 * w * f; L.ca.rotation.y -= s.side ? 0.5 * L.side * w * f : 0; }
         if (!s.done && t >= (s.side ? 0.46 : 0.62)) { s.done = true; s.fn?.(); } }
       // ---- head and neck
-      let want = 0; if (reachDur > 0) { reachT += dt; const t = reachT / reachDur; want = t < reachHit ? ease(clamp(t / reachHit)) : 1 - ease(clamp((t - reachHit) / (1 - reachHit))); if (follow) { const p = follow(); if (p) goal.copy(p); } if (!fired && t >= reachHit) { fired = true; snap = 0; onHit?.(); } if (t >= 1) { reachDur = 0; follow = null; } } reachK = damp(reachK, want, 30, dt);
+      let want = 0; if (reachDur > 0) { reachT += dt; const t = reachT / reachDur; want = t < reachHit ? ease(clamp(t / reachHit)) : 1 - ease(clamp((t - reachHit) / (1 - reachHit))); if (follow) { const p = follow(); if (p) goal.copy(p); } if (!fired && t >= reachHit) { fired = true; snap = 0; onHit?.(); } if (t >= 1) { reachDur = 0; follow = null; } } if (holdAt && reachDur <= 0) { const p = holdAt(); if (p) { goal.copy(p); want = 1; } } reachK = damp(reachK, want, 30, dt);
       if (reachK > 0.01) { const m = V(); for (let it = 0; it < 5; it++) for (let i = 0; i < 4; i++) { api.mouth(m); aim(NECK[i], m, goal, reachK * 0.62, LIM[i] * 0.6); } }
       const open = reachDur > 0 && !fired ? snap * ease(clamp(reachT / (reachDur * reachHit) * 1.3)) : 0; gape = damp(gape, Math.max(open, holdGape), open > gape ? 26 : 34, dt); if (gape > 0.01) { q.setFromAxisAngle(JAW, gape); jaw.quaternion.slerp(q, Math.min(1, gape * 8)); }
     },

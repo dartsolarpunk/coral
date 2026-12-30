@@ -15,7 +15,7 @@ import { HOME, CANS, RAT } from '../../story/data.js'; // plain numbers: keep th
 const LW = 2048, PW = 4096, REC = 16;
 const SEG = [8, 4, 2, 1];                       // cuts along a leaf, finest first
 /** Per tier: triangles to aim for, reach of the fine list (m), far limit (m), share of plants, shadow reach and most leaves that cast one. */
-const TIER = { low: { tris: 20000, near: 7, out: 42, share: 0.62, shadow: 0, cast: 0, seg: 0.6 }, medium: { tris: 52000, near: 10, out: 58, share: 1, shadow: 13, cast: 1900, seg: 1 }, high: { tris: 95000, near: 15, out: 75, share: 1, shadow: 18, cast: 3600, seg: 1.5 } }; TIER.ultra = TIER.high;
+const TIER = { low: { tris: 20000, near: 7, out: 42, share: 0.62, shadow: 0, cast: 0, seg: 0.6 }, medium: { tris: 46000, near: 9, out: 52, share: 1, shadow: 13, cast: 1900, seg: 0.9 }, high: { tris: 110000, near: 17, out: 85, share: 1, shadow: 18, cast: 3600, seg: 1.5 } }; TIER.ultra = TIER.high;
 
 export const LEAF_VS = /* glsl */`
 uniform highp sampler2D uLeaf,uPlant,uPush; uniform vec4 uBody[4]; uniform vec3 uPlayer; uniform float uDroop;
@@ -110,7 +110,9 @@ export async function createFlora(ctx, { spots = [], forest = () => 0, tex, gras
   const root = new THREE.Group(); root.name = 'flora'; scene.add(root);
   const strip = (n) => { const p = [], ix = []; for (let i = 0; i <= n; i++) for (const s of [-1, 0, 1]) p.push(s, i / n, 0); for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) { const a = i * 3 + k; ix.push(a, a + 1, a + 4, a, a + 4, a + 3); } const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); return g; };
   const mk = (seg, cap, shadow) => { const g = strip(seg), at = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aLeaf', at); g.instanceCount = 0; const m = new THREE.Mesh(g, mat), l = { g, at, a: at.array, m, n: 0, cap, tris: seg * 4 }; m.frustumCulled = false; m.name = shadow ? 'flora-shadow' : `flora-${seg}`; if (shadow) { m.castShadow = true; m.customDepthMaterial = depth; m.onBeforeShadow = () => { g.instanceCount = l.n; }; m.onAfterShadow = () => { g.instanceCount = 0; }; } else m.receiveShadow = true; root.add(m); return l; };
-  const lists = [mk(8, 3000), mk(4, 7000), mk(2, 14000), mk(1, 20000)], sh = mk(2, 4000, true), fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(); let K = 1, last = 0;
+  const lists = [mk(8, 3000), mk(4, 7000), mk(2, 14000), mk(1, 20000)], sh = mk(2, 4000, true), sun = mk(4, 6000),  fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(); let K = 1, last = 0;
+  { sun.m.material = patch(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, colorWrite: false }), 'floraSun', uni, (s) => { vs(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${LEAF_FS}`).replace('#include <map_fragment>', 'leafTex();'); }); sun.m.name = 'flora-sun'; root.remove(sun.m); // the small leaves in the sharp shadow map (core/sunmaps.js), the low plants included that the main map leaves out
+    ctx.sunmaps?.near.add({ mesh: sun.m, update(c, r) { sun.n = 0; for (let i = 0; i < NP; i++) { const p = plants[i], dx = p.x - c.x, dz = p.z - c.z, d = r + p.R; if (dx * dx + dz * dz > d * d) continue; const m = p.m && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > tier.near, a = m ? p.b : p.a, n = m ? p.m : p.n; for (let j = 0; j < n && sun.n < sun.cap; j++) sun.a[sun.n++] = a + j + 0.984; } flush(sun); sun.g.instanceCount = sun.n; sun.m.visible = sun.n > 0; } }); }
   const frac = (v) => clamp(v, 0, 1) * 0.984; // leaf id + how far it is grown (0..1) in one float
   const put = (id, g, d, bias) => { const px = (size[id] / d) * bias; const l = lists[px > 0.20 ? 0 : px > 0.075 ? 1 : px > 0.026 ? 2 : 3]; if (l.n < l.cap) l.a[l.n++] = id + frac(g); };
   function select() {
@@ -121,7 +123,7 @@ export async function createFlora(ctx, { spots = [], forest = () => 0, tex, gras
             if (u < 1) { const k = (1 - u) * p.n; for (let j = 0; j < p.n && j < k; j++) put(p.a + j, Math.min(1, (k - j) * 0.35) , d, bias); } if (u > 0) { const k = Math.min(1, u * 1.7) * p.m * lerp(1, 0.6, smoothstep(a * 2.4, out, d)); for (let j = 0; j < k; j++) put(p.b + j, Math.min(1, k - j) * fade, d, bias); } }
         else { const k = p.n * lerp(1, 0.42, smoothstep(a * 0.9, a * 4, d)); for (let j = 0; j < k; j++) put(p.a + j, Math.min(1, k - j) * fade, d, bias); } }
       if (ds < S0) { const b = p.m ? p.b : p.a, n = p.m || p.n, k = n * smoothstep(S0, S0 * 0.7, ds); for (let j = 0; j < k && sh.n < tier.cast; j++) sh.a[sh.n++] = b + j + frac(Math.min(1, k - j)); } }
-    last = 0; for (const l of [...lists]) { last += l.n * l.tris; flush(l); l.g.instanceCount = l.n; l.m.visible = l.n > 0; } flush(sh); sh.m.visible = sh.n > 0; // the shadow list draws nothing in the main pass
+    last = 0; for (const l of lists) { last += l.n * l.tris; flush(l); l.g.instanceCount = l.n; l.m.visible = l.n > 0; } flush(sh); sh.m.visible = sh.n > 0; // the shadow list draws nothing in the main pass
     const want = tier.tris / Math.max(1, last); K = clamp(K * (last > tier.tris ? Math.max(0.96, want ** 0.25) : last < tier.tris * 0.8 ? 1.01 : 1), 0.45, 1); // keeps to the triangle budget where growth is thick
   }
   const flush = (l) => { if (!l.n) return; l.at.clearUpdateRanges(); l.at.addUpdateRange(0, l.n); l.at.needsUpdate = true; };

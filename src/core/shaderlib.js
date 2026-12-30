@@ -1,5 +1,6 @@
 // Shared GLSL + a safe way to stack several onBeforeCompile patches on one built-in material.
 import { ShaderChunk } from 'three';
+import { sunUniforms } from './sunmaps.js';
 // Every opaque standard material also writes, into the unused alpha of the HDR target, how much of its light is direct sun (0..61) and how
 // glossy it is (0..30, roughness .5 -> 0; 31 = grass and leaves: double-sided without clearcoat). core/rt.js reads it as `unpackA`: traced shadows darken only the sun part, traced sky light only the rest,
 // and anything smoother than roughness .48 gets traced reflections. Nothing to do in your material: set the roughness and it works.
@@ -18,6 +19,24 @@ ShaderChunk.opaque_fragment += `
   #endif
   gl_FragColor.a = 2. + floor( rtS * 61. + .5 ) + 64. * rtG; }
 #endif
+`;
+// The sun's light also passes the two extra shadow maps of core/sunmaps.js, in every material that went through weatherize() or sunlit().
+ShaderChunk.lights_fragment_begin = ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
+  #ifdef SUNMAPS
+    directLight.color *= sunMaps( vWxPos, inverseTransformDirection( geometryNormal, viewMatrix ) );
+  #endif`);
+const SUNMAPS = /* glsl */`
+#define SUNMAPS
+uniform highp sampler2DShadow tSunN,tSunF; uniform mat4 uSunN,uSunF; uniform vec4 uSunK;
+/** 1 lit, 0 shaded: single blades and leaves close by (near map), the whole island past the edge of the main map (far map). */
+float sunNear=1.;
+float sunMaps(vec3 p,vec3 n){ float s=1.;
+  if(uSunK.x>0.){ vec3 q=(uSunN*vec4(p,1.)).xyz; vec2 a=abs(q.xy-.5); float e=smoothstep(.5,.36,max(a.x,a.y))*uSunK.x; if(e>0.){ vec2 t=.75/vec2(textureSize(tSunN,0)); q.z-=.0009; float v=texture(tSunN,q+vec3(-t.x,-t.y*.4,0.))+texture(tSunN,q+vec3(t.x*.4,-t.y,0.))+texture(tSunN,q+vec3(t.x,t.y*.4,0.))+texture(tSunN,q+vec3(-t.x*.4,t.y,0.)); s=sunNear=mix(1.,v*.25,e); } }
+  #if NUM_DIR_LIGHT_SHADOWS > 0 && defined( USE_SHADOWMAP )
+  if(uSunK.z>0.){ float k=1.; if(receiveShadow){ vec3 c=vDirectionalShadowCoord[0].xyz; vec2 a=abs(c.xy-.5); k=smoothstep(.40,.495,max(a.x,a.y)); }
+    if(k>0.){ vec3 q=(uSunF*vec4(p+n*uSunK.w*3.,1.)).xyz; if(max(abs(q.x-.5),abs(q.y-.5))<.495){ vec2 t=1.1/vec2(textureSize(tSunF,0)); q.z-=.0022; float v=texture(tSunF,q+vec3(-t.x,-t.y*.4,0.))+texture(tSunF,q+vec3(t.x*.4,-t.y,0.))+texture(tSunF,q+vec3(t.x,t.y*.4,0.))+texture(tSunF,q+vec3(-t.x*.4,t.y,0.)); s*=mix(1.,v*.25,k); } } }
+  #endif
+  return s; }
 `;
 export const NOISE = /* glsl */`
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
@@ -40,10 +59,7 @@ export function patch(mat, key, uniforms, fn) {
   mat.onBeforeCompile = (s, r) => { prev?.call(mat, s, r); Object.assign(s.uniforms, uniforms); fn(s, r); };
   mat.customProgramCacheKey = () => mat.userData.patchKey; mat.needsUpdate = true; return mat;
 }
-/** Give any MeshStandard/Physical material rain wetness, snow and cloud shadow. Call ctx.weatherize(mat,{snow:1,wet:1}). */
-export function weatherize(mat, U, { snow = 1, wet = 1 } = {}) {
-  return patch(mat, `wx${snow},${wet}`, { uWet: U.uWet, uSnow: U.uSnow, uCloudShadow: U.uCloudShadow, uCloudOfs: U.uCloudOfs, uTraced: U.uTraced }, (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWxPos;').replace('#include <project_vertex>', `#include <project_vertex>
+const WX_VERT = `#include <project_vertex>
       { vec4 wxp=vec4(transformed,1.);
       #ifdef USE_BATCHING
         wxp=batchingMatrix*wxp;
@@ -51,8 +67,16 @@ export function weatherize(mat, U, { snow = 1, wet = 1 } = {}) {
       #ifdef USE_INSTANCING
         wxp=instanceMatrix*wxp;
       #endif
-      vWxPos=(modelMatrix*wxp).xyz; }`);
+      vWxPos=(modelMatrix*wxp).xyz; }`;
+const sunFns = '#include <shadowmap_pars_fragment>\n' + SUNMAPS;
+/** Only the extra sun shadows, for a material that is not weatherized (Coral's coat). */
+export const sunlit = (mat) => patch(mat, 'sun', sunUniforms, (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWxPos;').replace('#include <project_vertex>', WX_VERT); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWxPos;').replace('#include <shadowmap_pars_fragment>', sunFns); });
+/** Give any MeshStandard/Physical material rain wetness, snow and cloud shadow. Call ctx.weatherize(mat,{snow:1,wet:1}). */
+export function weatherize(mat, U, { snow = 1, wet = 1 } = {}) {
+  return patch(mat, `wx${snow},${wet}`, { uWet: U.uWet, uSnow: U.uSnow, uCloudShadow: U.uCloudShadow, uCloudOfs: U.uCloudOfs, uTraced: U.uTraced, ...sunUniforms }, (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWxPos;').replace('#include <project_vertex>', WX_VERT);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}\nvarying vec3 vWxPos; uniform float uWet,uSnow,uCloudShadow,uTraced; uniform vec2 uCloudOfs; float wxSnow;`)
+      .replace('#include <shadowmap_pars_fragment>', sunFns)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec3 wn=inverseTransformDirection(normal,viewMatrix); float up=smoothstep(.35,.8,wn.y+ .25*(vnoise(vWxPos.xz*2.3)-.5));
         wxSnow=clamp(uSnow*up*float(${snow.toFixed(2)}),0.,1.)*step(.15,vWxPos.y);
@@ -60,8 +84,9 @@ export function weatherize(mat, U, { snow = 1, wet = 1 } = {}) {
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.9,.97),wxSnow); roughnessFactor=mix(roughnessFactor,.75,wxSnow); }`.replace(/metalness/g, 'metalnessFactor'))
       .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
       { float cs=smoothstep(.35,.75,fbm(vWxPos.xz*.012-uCloudOfs)); reflectedLight.directDiffuse*=1.-uCloudShadow*cs*.75; reflectedLight.directSpecular*=1.-uCloudShadow*cs*.75; }`)
-      // with traced light on, the baked sky visibility and the made-up bounce of the ground and rock shaders step aside (they would count twice)
-      .replace('sk=gSky*gAO', 'sk=mix(gSky,1.,uTraced)*gAO').replaceAll('diffuseColor.rgb*uSunC*max(uSunR.y,0.)', '(1.-uTraced)*diffuseColor.rgb*uSunC*max(uSunR.y,0.)');
+      .replace('vec3 totalDiffuse', 'reflectedLight.indirectDiffuse*=.55+.45*sunNear; vec3 totalDiffuse') // the blades that hide the sun also hide a good part of the sky
+      // with traced light on, the baked sky visibility and the made-up bounce of the ground and rock shaders step aside (they would count twice). The same goes for the painted canopy shade in the distance once the island has its own shadow map
+      .replace('gCan*.48', '(1.-uSunK.z)*gCan*.48').replace('sk=gSky*gAO', 'sk=mix(gSky,1.,uTraced)*gAO').replaceAll('diffuseColor.rgb*uSunC*max(uSunR.y,0.)', '(1.-uTraced)*diffuseColor.rgb*uSunC*max(uSunR.y,0.)');
   });
 }
 /** Distance + height haze with sun glow. The pipeline applies it to all layer-0 pixels; water, glass and FX shaders must call it themselves.
