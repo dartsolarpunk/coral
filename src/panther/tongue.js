@@ -5,8 +5,8 @@ import { BONES, BONE_INDEX, TIPS } from './skeleton.js';
 import { patch } from '../core/shaderlib.js';
 
 export const JOINTS = ['tongue1', 'tongue2', 'tongue3', 'tongue4'];
-const WIDTH = [[-0.3, 0.0165], [0, 0.0180], [0.25, 0.0178], [0.5, 0.0160], [0.72, 0.0142], [1, 0.0126]];
-const HEIGHT = [[-0.3, 0.0085], [0, 0.0078], [0.25, 0.0066], [0.5, 0.0052], [0.75, 0.0038], [1, 0.0028]];
+const WIDTH = [[-0.3, 0.0180], [0, 0.0200], [0.25, 0.0202], [0.5, 0.0188], [0.72, 0.0172], [1, 0.0150]];
+const HEIGHT = [[-0.3, 0.0095], [0, 0.0095], [0.25, 0.0088], [0.5, 0.0076], [0.75, 0.0060], [1, 0.0042]];
 const lut = (T, x) => { for (let i = 1; i < T.length; i++) if (x <= T[i][0]) { const u = (x - T[i - 1][0]) / (T[i][0] - T[i - 1][0]); return T[i - 1][1] + (T[i][1] - T[i - 1][1]) * u * u * (3 - 2 * u); } return T.at(-1)[1]; };
 const round = (t, from) => Math.sqrt(Math.max(0, 1 - Math.max(0, (t - from) / (1 - from)) ** 2)); // the rounded tip
 

@@ -6,7 +6,7 @@ import { BONES, BONE_INDEX } from './skeleton.js';
 import { patch } from '../core/shaderlib.js';
 
 /** Lids are shells that turn about the eye bone's X axis. Elevation of their rims at rest, and how far they turn to meet (radians). */
-export const LID = { up: 0.419, lo: -0.593, closeUp: 0.88, closeLo: -0.36, arch: 0.17 }; // arch: how much higher the upper rim stands in the middle than in the corners
+export const LID = { up: 0.345, lo: -0.593, closeUp: 0.88, closeLo: -0.36, arch: 0.17 }; // arch: how much higher the upper rim stands in the middle than in the corners
 const LIMBUS = 0.80, BALL = 0.872, BULGE = 0.087;                // angle of the iris edge; radii as parts of eye.r
 
 /** Axes of the left eye: right (toward the outer corner), up, gaze. The right eye is its mirror image. */
@@ -36,7 +36,7 @@ function geometry(eye) {
 export function createEyes(ctx, eye) {
   const F = eyeFrame(eye), U = ctx.uniforms, q = () => new THREE.Vector4(0, 0, 0, 1);
   const uni = { uNight: U.uNight, uSunE: U.uSunDir, uPupil: { value: 0.25 }, uEyeQ: { value: [q(), q()] }, uLid: { value: [new THREE.Vector2(LID.up, LID.lo), new THREE.Vector2(LID.up, LID.lo)] }, uAxR: { value: F.r }, uAxU: { value: F.u }, uAxG: { value: F.g },
-    uIris: { value: new THREE.Color(0.10, 0.56, 0.86) }, uIrisIn: { value: new THREE.Color(0.40, 0.86, 1.0) }, uIrisOut: { value: new THREE.Color(0.012, 0.16, 0.40) }, uLidTint: { value: new THREE.Color(0.005, 0.045, 0.13) }, uLidShut: { value: new THREE.Color(0.010, 0.120, 0.215) } }; // a lid shows more of her coat the further it comes down
+    uIris: { value: new THREE.Color(0.10, 0.56, 0.86) }, uIrisIn: { value: new THREE.Color(0.20, 0.66, 0.92) }, uIrisOut: { value: new THREE.Color(0.012, 0.16, 0.40) }, uLidTint: { value: new THREE.Color(0.005, 0.045, 0.13) }, uLidShut: { value: new THREE.Color(0.010, 0.120, 0.215) } }; // a lid shows more of her coat the further it comes down
   const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.42, specularIntensity: 0.35, clearcoat: 1, clearcoatRoughness: 0.015, envMapIntensity: 1.25 });
   patch(mat, 'coralEye2', uni, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
@@ -77,7 +77,7 @@ export function createEyes(ctx, eye) {
       .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
         clearcoatNormal=normalize(clearcoatNormal+eyeTear*(viewMatrix*vec4(0.,.75,0.,0.)).xyz);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance+=diffuseColor.rgb*(.30+.44*uNight)+vec3(.55,.95,.45)*eyeShine*uNight*.34*pow(max(normalize(vEV).z,0.),5.)*(1.15-1.0*smoothstep(0.,.62,length(vE.xy-vec2(.05,-.08)))); // at night the back of the eye throws the light back`)
+        totalEmissiveRadiance+=diffuseColor.rgb*(.20+.54*uNight)+vec3(.55,.95,.45)*eyeShine*uNight*.34*pow(max(normalize(vEV).z,0.),5.)*(1.15-1.0*smoothstep(0.,.62,length(vE.xy-vec2(.05,-.08)))); // at night the back of the eye throws the light back`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         reflectedLight.directDiffuse*=eyeShade; clearcoatSpecularIndirect*=mix(.25,1.,eyeShade)*eyeWet*1.7; clearcoatSpecularDirect*=smoothstep(.3,.75,eyeShade)*eyeWet;`);
   });
