@@ -35,8 +35,8 @@ vec3 unpackA(float a){ if(a<1.5) return vec3(.5,0.,0.); a=floor(a-1.5); float g=
 /** One tap of the sun shadow map at a world point: 1 lit, 0 shaded, -1 outside the map. */
 export const SHADOW_AT = /* glsl */`
 #include <packing>
-uniform sampler2D tSh; uniform mat4 uShM; uniform float uShOn;
-float shadowAt(vec3 p){ vec4 c=uShM*vec4(p,1.); if(uShOn<.5||max(abs(c.x-.5),abs(c.y-.5))>.49||c.z>1.) return -1.; return step(c.z-.0011,unpackRGBAToDepth(texture(tSh,c.xy))); }`;
+uniform highp sampler2DShadow tSh; uniform mat4 uShM; uniform float uShOn;
+float shadowAt(vec3 p){ vec4 c=uShM*vec4(p,1.); if(uShOn<.5||max(abs(c.x-.5),abs(c.y-.5))>.49||c.z>1.) return -1.; return texture(tSh,vec3(c.xy,c.z-.0011)); }`;
 /** Everything a shader needs to trace the scene. Uniforms: rt.uniforms. */
 const SCENE = (TERRAIN) => /* glsl */`
 precision highp float; precision highp sampler2D; precision highp sampler3D;

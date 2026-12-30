@@ -127,7 +127,9 @@ void main(){ vec4 q=texture2D(tH,vUv); float hx=texture2D(tH,vUv+vec2(uTexel,0.)
 
 /** Renders the arrays once; returns {albedo, normal, height, micro, tile, res}. */
 export async function groundTextures(ctx) {
-  if (ctx.groundTex) return ctx.groundTex;
+  return (ctx.groundTex ||= paintGround(ctx)); // a promise: whoever asks while it is being painted waits for the same one
+}
+async function paintGround(ctx) {
   const r = ctx.renderer, N = { low: 512, medium: 1024, high: 1024 }[ctx.quality.tier] || 1024, /* Medium reads them at half size (pipeline._sharp), so that High is one tap away */ n = TILE.length;
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
   const hrt = new THREE.WebGLRenderTarget(N, N, { type: THREE.HalfFloatType, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false });
@@ -135,19 +137,23 @@ export async function groundTextures(ctx) {
   const mH = mk(HEIGHT, { uL: { value: 0 } }), mC = mk(COLOR, { uL: { value: 0 }, tH: { value: hrt.texture }, uTexel: { value: 1 / N }, uBlur: { value: 1 / N }, uSlope: { value: 1 }, uOut: { value: 0 } });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mH); quad.frustumCulled = false; scene.add(quad);
   const arr = (M = N, layers = n, format = THREE.RGBAFormat) => { const t = new THREE.WebGLArrayRenderTarget(M, M, layers, { format, depthBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: false }); t.texture.anisotropy = Math.min(/high|ultra/.test(ctx.quality.tier) ? 8 : 4, r.capabilities.getMaxAnisotropy()); return t; };
-  const A = arr(), B = arr(), H = arr(N, n, THREE.RedFormat), MN = ctx.quality.tier === 'low' ? 512 : 1024, nm = MTILE.length, M = arr(MN, nm); H.texture.anisotropy = 1; if (MN < 1024) M.texture.anisotropy = 1; const ac = r.autoClear; r.autoClear = false; const yieldNow = () => new Promise((f) => setTimeout(f));
+  const A = arr(), B = arr(), H = arr(N, n, THREE.RedFormat), MN = ctx.quality.tier === 'low' ? 512 : 1024, nm = MTILE.length, M = arr(MN, nm); H.texture.anisotropy = 1; if (MN < 1024) M.texture.anisotropy = 1; const ac = r.autoClear; r.autoClear = false; const yieldNow = () => new Promise((f) => setTimeout(f)), gl = r.getContext();
+  /** Wait until the graphics chip has caught up, three seconds at most. */
+  const settle = async () => { if (!gl.fenceSync) return yieldNow(); const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t = performance.now(); gl.flush(); do await yieldNow(); while (gl.clientWaitSync(s, 0, 0) === gl.TIMEOUT_EXPIRED && performance.now() - t < 3000); gl.deleteSync(s); };
+  /** Draw in strips and wait after each: one long job can make a phone's driver restart, and then everything painted so far is gone. */
+  const paint = async (t, layer, S, mips) => { const k = Math.max(1, Math.round((S * S) / 1048576)) * 2; for (let j = 0; j < k; j++) { t.scissorTest = true; t.scissor.set(0, (S / k) * j, S, S / k); if (mips && j === k - 1) t.texture.generateMipmaps = true; r.autoClear = false; r.setRenderTarget(t, layer); r.render(scene, cam); r.setRenderTarget(null); r.autoClear = ac; await settle(); } t.scissorTest = false; t.scissor.set(0, 0, S, S); };
   // layers with thin blades, leaves and twigs are drawn at twice the size and averaged down: no stair-step edges close up
   const FINE = new Set([LAYER.grass, LAYER.litter, LAYER.moss]), hrt2 = new THREE.WebGLRenderTarget(N * 2, N * 2, { type: THREE.HalfFloatType, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false }), crt = new THREE.WebGLRenderTarget(N * 2, N * 2, { depthBuffer: false });
   const mD = mk('varying vec2 vUv; uniform sampler2D t; void main(){ gl_FragColor=texture2D(t,vUv); }', { t: { value: crt.texture } }), C = mC.uniforms;
   for (let i = 0; i < n; i++) {
-    const fine = FINE.has(i), S = fine ? N * 2 : N, h = fine ? hrt2 : hrt; quad.material = mH; mH.uniforms.uL.value = C.uL.value = i; r.setRenderTarget(h); r.render(scene, cam);
-    C.tH.value = h.texture; C.uTexel.value = 1 / S; C.uSlope.value = (DEPTH[i] / TILE[i]) * S * 0.5; if (i === n - 1) A.texture.generateMipmaps = B.texture.generateMipmaps = H.texture.generateMipmaps = true;
-    [A, B, H].forEach((t, k) => { C.uOut.value = k; quad.material = mC; if (fine) { r.setRenderTarget(crt); r.render(scene, cam); quad.material = mD; } r.setRenderTarget(t, i); r.render(scene, cam); }); r.setRenderTarget(null); await yieldNow();
+    const fine = FINE.has(i), S = fine ? N * 2 : N, h = fine ? hrt2 : hrt; quad.material = mH; mH.uniforms.uL.value = C.uL.value = i; await paint(h, 0, S);
+    C.tH.value = h.texture; C.uTexel.value = 1 / S; C.uSlope.value = (DEPTH[i] / TILE[i]) * S * 0.5;
+    for (const [k, t] of [A, B, H].entries()) { C.uOut.value = k; quad.material = mC; if (fine) { await paint(crt, 0, S); quad.material = mD; } await paint(t, i, N, i === n - 1); }
   }
   hrt2.dispose(); crt.dispose(); mD.dispose();
   const mrt = new THREE.WebGLRenderTarget(MN, MN, { type: THREE.HalfFloatType, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, depthBuffer: false }), mM = mk(MICRO_H, { uL: { value: 0 } }), mO = mk(MICRO_OUT, { uL: { value: 0 }, tH: { value: mrt.texture }, uTexel: { value: 1 / MN }, uSlope: { value: 1 } });
-  for (let i = 0; i < nm; i++) { r.autoClear = false; quad.material = mM; mM.uniforms.uL.value = i; r.setRenderTarget(mrt); r.render(scene, cam); quad.material = mO; mO.uniforms.uSlope.value = (MDEPTH[i] / MTILE[i]) * MN * 0.5; if (i === nm - 1) M.texture.generateMipmaps = true; r.setRenderTarget(M, i); r.render(scene, cam); r.setRenderTarget(null); r.autoClear = ac; await yieldNow(); }
+  for (let i = 0; i < nm; i++) { r.autoClear = false; quad.material = mM; mM.uniforms.uL.value = i; await paint(mrt, 0, MN); r.autoClear = false; quad.material = mO; mO.uniforms.uSlope.value = (MDEPTH[i] / MTILE[i]) * MN * 0.5; if (i === nm - 1) M.texture.generateMipmaps = true; r.setRenderTarget(M, i); r.render(scene, cam); r.setRenderTarget(null); r.autoClear = ac; await settle(); }
   r.autoClear = ac; hrt.dispose(); mrt.dispose(); for (const m of [mH, mC, mM, mO]) m.dispose(); quad.geometry.dispose();
   const mb = (N * N * n * 9 + MN * MN * nm * 4) * (4 / 3) / 1e6;
-  return (ctx.groundTex = { albedo: A.texture, normal: B.texture, height: H.texture, micro: M.texture, tile: TILE, res: N, microRes: MN, mb, layers: LAYER, targets: [A, B, H, M] });
+  return ({ albedo: A.texture, normal: B.texture, height: H.texture, micro: M.texture, tile: TILE, res: N, microRes: MN, mb, layers: LAYER, targets: [A, B, H, M] });
 }

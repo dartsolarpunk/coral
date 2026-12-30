@@ -275,6 +275,18 @@ Whoever adds or changes a button on the play screen goes by this.
 - `STRICT=1` in the Node rig refuses draws the way browsers do (sampler kind against texture kind). Mesa alone lets them pass, which is how Low went live without its island. Run it for every change to samplers or shadow maps.
 - Materials get both through `weatherize()`, or `ctx.sunlit(mat)` for one that is not weatherized. Costs two texture units: a standard material may use at most 14 of its own and three.js's together before it (terrain on the `ground` branch: 13, fits).
 - Checked in Node on Mesa: 296 shaders strict-valid, playtest same results as main in every part, settings clicked through as a fast phone, a slow phone and a tablet. Drawing cost against main, same size, software GPU: Medium 10 to 20% less, High 35 to 40% more. Not measured on a real phone or tablet.
+- **What a phone's compiler does with our shaders decides the speed (Dec 30).** Mali runs out of registers on big materials and then reads and writes memory hundreds of times a pixel. So: one job per material, work out a thing once, no loops over things most pixels do not have.
+  - Shared code (`shaderlib.js`): the sun's shadow map is a compared depth texture (`compareShadow` in sunmaps.js), so its sampler is a `sampler2DShadow`; `vnoise` in a weatherized material reads the small `tNz` texture (values differ from the old hash outside 0..256); `skinMatrix` is made once in `skinbase_vertex`.
+  - **Ground**: seven meshes, one material each (`terrain-litter`, `-trail`, `-rock`, `-shore`, `-far`, `-farRock`, `-farShore`) with `G_DIRT`, `G_EDGE`, `G_WET`. Find them with `startsWith('terrain')`. Puddle and snow code is only in the wet set, swapped in by `rainy()`. The wettest one uses **16 textures, the most a phone allows: pack a new map into a free channel, never add one.** Ground is drawn after what stands on it.
+  - Far kinds (`G_FAR`, rocks' `matFar`, bark's `FAR`) have no relief code and take over past `relief.lit` metres, where it has faded out.
+  - **Bark** reads the strongest of its four projections and the next one. `bark-far` is a twin of the batch that owns nothing: `customSort` hands it the far trees and everything in mirrors. A patch for `mBark` has to go on `mBarkFar` too.
+  - **Rocks** go to `matFar` there. **Leaves**: only the nearest level has `TOUCH` (the cat parting them).
+  - **Finish**: below 85% sharpness the last pass works at the small size and `mUp2` enlarges it.
+- To see what a phone would pay without one: `cost/` in the shared test rig compiles every shader of a frame with the open Mali compiler (`ta.mjs`, then `sum.py` and `est.py`).
+
+- **Lost graphics chip (Dec 30, core/revive.js).** Black ground and boulders plus an empty small map on the Mali tablet = everything painted on the chip before that moment is gone, while what came after is there. The game now starts over by itself, puts her back where she was after Play, starts lighter after a second loss and gives up with a message after the fourth. Paint big pictures in short jobs (`paint` in groundtex.js waits for the chip after each strip): one long job can make the driver restart.
+- Speed check prints when the version it measured went online. Compare that before you trust a number.
+- See-through leaves (`vOcc`) are cut with a narrow band. A wide band of dots reads as holes on a coarse picture.
 
 ## Nothing goes through: paws at the roots, one-piece trees, herself (src/core/touch.js, src/panther/anim-fit.js)
 - Why paws broke through at the roots: she glides from the ground onto the trunk through the flared roots in about 0.2 s while each paw trailed behind the wood by a few frames. Lying or sitting beside big roots she lay inside them.
@@ -298,7 +310,12 @@ Whoever adds or changes a button on the play screen goes by this.
 - Bark under a fork: a limb's own bark coordinates smear where the surface faces along that limb, so there the other limb of the pair draws (`headon` in bake-trees.py).
 - Forks: controller.js `clearBody` adds up all pushes before it moves her (opposite ones cancel). Before, she answered them one by one and shook: 2.6% of climbing frames reversed direction twice in a row, now 0.2% (47 trees, 3 sides, 14 s each, 60 steps a second, in node). Probe: `controller._climb()`.
 - main.js picks the leaves again when the view jumps by more than 20 degrees or 3 m in one frame.
-- Gaps: far crowns are cards; limbs of far trees do not sway one by one; in random leaping she can still brush a few cm through a crossing branch while she hangs (4 moments in 16 minutes); not run on a real phone or tablet.
+- Gaps: far crowns are cards; limbs of far trees do not sway one by one; not run on a real phone or tablet.
+
+## Leaps between trees and room while hanging (src/game/grip.js)
+- A long leap from more than 1.2 m up is judged: `aim(1)` also accepts wood nearer than the natural 12 m/s leap, prefers full-length and nearer wood and not the tree she stands on (`stoodOn`), `measure()` sets the launch speed so the feet arrive, `again` looks for new wood when the target is lost in the air. Leaps from open ground are unchanged.
+- Node rig, limb to limb, up to 10 m apart and 2.2 m higher: Whisper Grove 89 of 105 before, 105 of 105 now; all climbing trees 102 of 108 before, 106 now. The walkthrough check now asks only for limbs within a leap's height, at three timings, and wants 85%.
+- Hanging: `hangSpot` takes the wood where the body has room, other branches push from the first moment, `clearShown` keeps the drawn body on one side of the wood while one pose glides into the next. 32 runs of 4 minutes of random leaps: 10 moments inside a branch before, 0 now. Shaking 0.20% to 0.12% of frames.
 
 ## Laser headset: what it is and what others can rely on (src/laser/)
 - The headset lies in the plane's stow box (`ctx.story.plane.stow`), is taken with Grab or by sitting down in the plane, straps itself on, and is remembered (`coral-headset` in localStorage: found, worn). Switch "Wear the laser headset" in Settings once found. Button Laser / key T through `hud.addButton`; a thumb on the button also turns the view.
@@ -313,6 +330,17 @@ Whoever adds or changes a button on the play screen goes by this.
 - Checked in Node on Mesa: 304 shaders strict-valid, 16 trees of all kinds felled and settled, playtest same results as branch `trees` without it. `tools/laser-test.mjs` tests the geometry. Script cost 0.04 ms a frame worn, 0.25 ms firing.
 - The strap presses her coat flat: `ctx.uniforms.uPress` (a plane, read by `pressed()` in fur.js). Keep it when hair gets longer, or the strap sinks into the fur.
 - Gaps: not on a phone or tablet: frame rate while a trunk parts, how aiming with the thumb on the button feels. Leaves of a felled tree pass through things. Sea rocks and the loft cannot be cut.
+
+## Mayhem: fire, explosions, wreckage, limp bodies (src/mayhem/)
+- `ctx.mayhem`: `explode(pos, {power})` (0.55 fuel can, 1 drum, 1.7 plane), `knock(vel, {hurt})` Coral, `ignite(animal | 'coral')`, `catchFire(body)`, `fires.ground(pos)`, `fires.near(pos, r)` 0..1, `down`, `burning`. Events: `explosion {pos, power, reach}`, `treeFire {plant, ref}`, `coralDown {by}`, `coralUp`, `smashed {pos, body}`. Coral never dies, friends, treasures and shards are never touched, nothing is saved.
+- **What catches**: grass (3 steps at most, 9 patches at most), crates and boards, felled wood, trees except the Elder and the giants, animals, Coral. Rain and water put it out. **What blows up**: fuel cans (they come back), the red-brown drum by the plane (back after 4 minutes, out of sight), the plane (a crash, a dive into the sea with more than 11.5 m/s, or 4.6 s of laser or fire).
+- **Plane**: wreck.js cuts the hull once at loading into 13 pieces and the propeller, each a body. story.js puts the whole plane back on its beach after 13 s (34 s when the wreck lies there); farther than 150 m out Coral is brought back too. A mission ends as with the old crash. `planeCrash {pos, pieces: true}`.
+- **Limp**: ragdoll.js, verlet points and sticks per bone chain, `SPECS` for coral, boar, dragon, bird. While `mayhem.down` main.js skips controller, animator, fight, carry and jaws. Animals: `a.slack` (`a.limp` is their limping walk).
+- **Laser**: `FELL(r)` in laser.js sets the time by thickness: 1.2 s for 0.13 m, 2 for 0.2, about 4 for 0.34, 8 for 0.46, over a minute for 0.83. The beam saws from side to side by itself (`guide`). Boulders shed rubble first (`patience` in stone.js is about twice as long now), steel drips and the hole grows.
+- **Looks**: pyro.js, three instanced meshes on the FX layer; fire light is a box that reads the depth, so no material knows about it. char.js gives a burning thing its own burnt skin. Numbers in the `fire` row of levels.js.
+- Cost, software GPU, 844x390, Medium and High: nothing while nothing burns, two grass fires within the noise, a big blast that fills the view +50% drawing for about a second. Script 0.1 to 0.8 ms.
+- Checked in Node on Mesa: 340 shaders strict-valid, 103 play tests (bark lab and shards tests fail in the rig on main as well), crash and flight again, can, drum, tree on her, crate on her, rain. Not on a phone or tablet. Probes: rig `m1.mjs` with `s_*.mjs`.
+- Own work after looks the user showed; no code or files of the Blender add-ons used.
 
 ## Coral's full coat (src/panther/fur-coat.js, shake-off.js; numbers in the `fur` row of core/levels.js)
 
@@ -336,3 +364,16 @@ Whoever adds or changes a button on the play screen goes by this.
 - `PARAMS.tipHz` is 6 now: softer tips. The headset's strap (`uPress`) still presses the longer coat flat.
 - Cost of this version, same views as below: Medium 265, 241 and 217 ms, High 461, 406 and 415. Solver 1.4 to 3.5 ms a frame in node while everything moves.
 - Cost, drawn in software at 844x390, fur of before and now: Medium 312 and 309 ms close up, 267 and 283 from the side, 216 and 210 at playing distance; High 439 and 504, 413 and 475, 451 and 407. Solver 0.5 to 1 ms a frame in node. Not measured on a phone or tablet.
+
+## Surfaces with depth (src/core/relief.js, src/core/surfaces.js)
+- Asked for: no more flat textures; every shading channel for each one; on every graphics setting, only finer or coarser. Sources in docs/CREDITS.md. The Blender add-on that gave the idea is GPL: credited, nothing copied.
+- **Why it looked flat**: walked relief stopped 9 m from the camera, which hangs 3.4 m behind her, and was 1 to 3 cm deep. Grass ground had no depth at all. Bark, the loft, crates, logs, the stone gate and the plane had a blurry normal map at most and no shadow of their own. Low had nothing.
+- **relief.js** is the one place where a height map is walked: `RELIEF_WALK` (big steps, then four times finer where the ray went under), `RELIEF_SUN` (the bumps' own shadow), `reliefScreen` (any material, no tangents). Ground, rocks, bark and everything in surfaces.js use it. Three zones: walked to `reach`, own shadow to `lit`, then normal maps and roughness. Numbers: row `relief` in levels.js. `detail` shortens both smoothly. Few steps where the shift is less than a texel, so far or small relief is free.
+- **surfaces.js**: `surface(ctx, mat, 'timber')` before `weatherize`. Names: timber, crate, drift, pole, log, rope, sail, stone, ends, husk, vine. Two 512 px textures each (Low 256), drawn once on the GPU, about 30 MB in all; they replace the painted maps, so a material reads two textures instead of two or three. New surface = one row in `S`, one height, one colour. The mesh needs `uv`; `m` = metres per repeat.
+- **Ground**: every layer has depth now, lawns too (grass reaches 72% as far, blades hide the rest). A groove is darker because less sky reaches it (`cav`). Broad soft lumps come from the macro noise. **Boulders**: ribs and facets in the mesh, deeper cracks, and from High up cracks cut the outline. **Bark**: walked per species, cracks cut the trunk's outline.
+- **Plane, camp, cans**: no texture. `pH` in paintMaterial is a height in metres (rivets, seams, dents, chips, weave), and the normal comes from its slope on screen.
+- Left alone on purpose: Coral, animals (hair and scale maps of their own), leaves, glass, sea floor plants.
+- Settings > Speed check has a line `depth of surfaces`: what all of this costs on that device.
+- Write comments in GLSL strings on a line of their own: these strings are one long line, and `//` swallows the rest of it.
+- Cost, drawn in software at 960x540, best of 5, before and after in turn, Medium: sand 944 and 959 ms, lawn 1018 and 1071, boulder 809 and 888, wood 1079 and 1166, loft 931 and 998, stone gate 756 and 856. About 6% on a whole frame. High before trimming its steps: sand 1296 and 1319, lawn 1430 and 1496, boulder 1385 and 1510. Not measured on a phone or tablet: Settings > Speed check does that.
+- Checked: Low, Medium, High and Ultra switched back and forth with the browser's sampler rules on, 528 shaders strict-valid, rain, dusk and night, walkthrough moves and rocks.

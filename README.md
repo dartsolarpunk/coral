@@ -41,7 +41,7 @@ Any static web server works from this folder, for example `python3 -m http.serve
 
 - `index.html` and `src/main.js` start the game. Each part is its own module under `src/`.
 - `src/world/layout.js` is the blueprint: one height function and the position of every tree, boulder and prop. `docs/blueprint.png` is the bird's-eye view.
-- `docs/ASSETS.md` lists every asset.
+- `docs/ASSETS.md` lists every asset. `docs/CREDITS.md` lists every source and credit.
 - `node tools/blueprint.mjs` checks the gray level: reach, trails, sight lines, ocean all round.
 - `node tools/walkthrough.mjs --page=/index.html` sends a bot to play the real game: trails, climbs, gate, swimming, physics.
 - `src/wild/` holds the boars, dragon lizards, eagles and falcons: bodies, movement, minds and behaviour. `node tools/wild-check.mjs` tests them, `python3 tools/bake-wild.py` rebuilds their bodies.

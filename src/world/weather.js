@@ -5,6 +5,7 @@ import { clamp, lerp, smoothstep, damp, rng } from '../core/util.js';
 import { height } from './layout.js';
 import { createSky, skyRadiance, sunTransmit } from './sky.js';
 import { createParticles } from './particles.js';
+import { compareShadow } from '../core/sunmaps.js';
 
 // cov/dens/cir: clouds. fog: haze per metre. sun: how much direct sun gets through. shadow: drifting cloud shadows. mie: hazy glow in the air. t: °C offset.
 export const PRESETS = {
@@ -27,7 +28,7 @@ export async function createWeather(ctx) {
   const sky = createSky(ctx); await new Promise((f) => setTimeout(f));
   const sun = new THREE.DirectionalLight(0xffffff, 3.4), hemi = new THREE.HemisphereLight(0xa8ccff, 0x6b6a52, 0.4); sun.layers.enableAll(); hemi.layers.enableAll(); sun.castShadow = true; scene.add(sun, sun.target, hemi);
   const S = { ...PRESETS.Clear, name: 'Clear', hour: 9.5, rainMem: 0, bow: 0, heat: 0, flash: 0, sunVis: 1, day: 1 }; // live, blended state
-  const quality = () => { const q = ctx.quality, c = sun.shadow.camera, r = q.shadowRange; sky.setQuality(q.tier); if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.setScalar(q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; } Object.assign(c, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 240 }); c.updateProjectionMatrix(); const tx = (2 * r) / q.shadow; sun.shadow.normalBias = tx * 0.4; sun.shadow.bias = -0.00006; sun.shadow.radius = 1.1; };
+  const quality = () => { const q = ctx.quality, c = sun.shadow.camera, r = q.shadowRange; sky.setQuality(q.tier); if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.setScalar(q.shadow); compareShadow(ctx.renderer, sun); } Object.assign(c, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 240 }); c.updateProjectionMatrix(); const tx = (2 * r) / q.shadow; sun.shadow.normalBias = tx * 0.4; sun.shadow.bias = -0.00006; sun.shadow.radius = 1.1; };
   quality(); const particles = await createParticles(ctx, sky); await new Promise((f) => setTimeout(f));
 
   // ---- transitions

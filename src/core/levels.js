@@ -43,8 +43,10 @@ const ROWS = {
   ocean: row(96, 144, 200),
   ssr: row(0, 12, 20, 24),
   particles: row(0.4, 0.7, 1),
-  // relief of the surfaces: pom = steps of the height march, shadow = steps of the shadow inside it, micro = layers of fine grain, reach = metres to which it is marched (normal maps go on to the horizon)
-  relief: row({ pom: 4, shadow: 0, micro: 1, reach: 5 }, { pom: 8, shadow: 3, micro: 2, reach: 9 }, { pom: 14, shadow: 6, micro: 2, reach: 16 }, { pom: 18, shadow: 7, micro: 2, reach: 24 }),
+  // fire and explosions (mayhem/): fires = how many burn at once, tongues = flame sheets drawn, lights = fires that light up what is around them, billows = balls of smoke and burning gas, chips = splinters and rubble in the air or lying about, tree = points of a burning tree, limp = animals that can be limp at once
+  fire: row({ fires: 8, tongues: 34, lights: 1, billows: 90, chips: 60, tree: 12, limp: 3 }, { fires: 12, tongues: 64, lights: 2, billows: 160, chips: 130, tree: 18, limp: 5 }, { fires: 16, tongues: 110, lights: 4, billows: 260, chips: 240, tree: 26, limp: 8 }, { fires: 18, tongues: 150, lights: 6, billows: 320, chips: 320, tree: 30, limp: 10 }),
+  // relief of the surfaces: pom = steps of the height march, shadow = steps of the shadow inside it, micro = layers of fine grain, reach = metres to which it is marched (normal maps go on to the horizon), lit = metres to which bumps still shade each other (core/relief.js)
+  relief: row({ pom: 5, shadow: 1, micro: 1, reach: 5, lit: 12 }, { pom: 7, shadow: 2, micro: 2, reach: 9, lit: 16 }, { pom: 11, shadow: 4, micro: 2, reach: 13, lit: 28 }, { pom: 16, shadow: 6, micro: 2, reach: 20, lit: 48 }),
   // reflections: k size of the water mirror, every = frames between two, the rest see world/mirror.js
   mirror: row({ k: 0.34, every: 2, small: 0.02, dense: 12e3, cube: 64, cat: 64, fresh: 24, catEvery: 3, burst: 2, grass: false, far: 260 }, { k: 0.42, every: 2, small: 0.012, dense: 3e4, cube: 128, cat: 128, fresh: 12, catEvery: 2, burst: 1, grass: true, far: 400 },
     { k: 0.5, every: 2, small: 0.009, dense: 5e4, cube: 192, cat: 192, fresh: 8, catEvery: 2, burst: 1, grass: true, far: 500 }, { k: 0.7, every: 1, small: 0.006, dense: 1e5, cube: 192, cat: 192, fresh: 6, catEvery: 1, burst: 1, grass: true, far: 700 }),

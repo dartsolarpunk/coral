@@ -49,7 +49,7 @@ void leafPoint(){
 export const LEAF_FS = /* glsl */`
 uniform mediump sampler2DArray uLeafC,uLeafN; uniform float uLeafS,uCold,uHeat; flat varying vec4 vLcol; varying vec4 vLuv; varying vec3 vLt; varying float vOcc; vec4 lfRel;
 float lign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
-vec4 leafTex(){ if(vOcc>.02&&lign(gl_FragCoord.xy+7.)<vOcc) discard; vec4 c=texture(uLeafC,vLuv.xyz); vec2 q=fwidth(vLuv.xy)*uLeafS; float lod=max(0.,log2(max(max(q.x,q.y),1e-3))); if(c.a*(1.+.05*lod)<.5) discard; return vec4(c.rgb*c.rgb,1.); }
+vec4 leafTex(){ if(vOcc>.4&&lign(gl_FragCoord.xy+7.)*.16+.42<vOcc) discard; vec4 c=texture(uLeafC,vLuv.xyz); vec2 q=fwidth(vLuv.xy)*uLeafS; float lod=max(0.,log2(max(max(q.x,q.y),1e-3))); if(c.a*(1.+.05*lod)<.5) discard; return vec4(c.rgb*c.rgb,1.); }
 `;
 
 export async function createFlora(ctx, { spots = [], forest = () => 0, tex, grass = null, hanging = [] }) {

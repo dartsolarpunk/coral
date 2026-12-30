@@ -22,6 +22,8 @@ export function createGreen(ctx, parts) {
   const upload = (tex, lo, hi, w) => { tex.clearUpdateRanges(); if (hi - lo < 24) for (let j = lo; j <= hi; j++) tex.addUpdateRange(j * w, w); /* one range per row: three takes no more; none at all = everything */ tex.needsUpdate = true; };
 
   return { fire, mow,
+    /** n leaf sprays of a tree (or of a loose part w of it) catch fire, those within `reach` of a point first (mayhem/fire.js). */
+    burn(p, w, n, from = null, reach = 1e9) { const m = w ? w.groups.length : p.g1 - p.g0; if (m < 1) return; for (let i = 0; i < n * 3 && n > 0; i++) { const g = w ? w.groups[Math.floor(Math.random() * m)].g : p.g0 + Math.floor(Math.random() * m); if ((!w && gOff[g]) || (from && Math.hypot(gx[g] - from.x, gy[g] - from.y, gz[g] - from.z) > reach)) continue; const id = gStart[g] + Math.floor(Math.random() * gCount[g]); if (clu[id * 16 + 3] > 0.05 && !fire.has(id)) { ignite(id, g, 1, w); n--; } } },
     /** The beam from o along d, L metres long, for dt. */
     shine(o, d, L, dt, power = 1) { const h = dt * power; for (let i = 0; i < I.N; i++) { const p = plants[i]; if (p.g1 === p.g0 || off(o, d, L, p.bx, p.by, p.bz) > p.br) { if (!(p.g1 > p.g0) || Math.hypot(p.bx - o.x, p.by - o.y, p.bz - o.z) > p.br) continue; } sweep(p, o, d, L, h, null); } for (const w of parts.list) if (w.groups.length && off(o, d, L, w.body.position.x, w.body.position.y, w.body.position.z) < w.body.R + 1.5) { q0.copy(w.body.quaternion).invert(); const oo = b.copy(o).sub(w.body.position).applyQuaternion(q0).add(w.g0).clone(), dd = c.copy(d).applyQuaternion(q0).clone(); sweep(w.p, oo, dd, L, h, w); } flora(o, d, L, h); },
     /** A young tree is as thick as a paw: cut where it is hit, the top falls over. */

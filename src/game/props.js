@@ -2,29 +2,11 @@
 // coconuts that drop from shaken palms, driftwood that floats, and two hanging vines. Rigid bodies live in core/physics.js (cannon).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { surface } from '../core/surfaces.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { clamp, lerp, damp, smoothstep, noise2, noise3, fbm2, rng } from '../core/util.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), pause = () => new Promise((r) => setTimeout(r));
-
-// ---------------------------------------------------------------- textures, painted in code. fn(u,v) -> [height 0..1, r,g,b, roughness]
-function paint(n, m, fn, bump, aniso) {
-  const H = new Float32Array(n * m), col = new Uint8Array(n * m * 4), nor = new Uint8Array(n * m * 4), rgh = new Uint8Array(n * m * 4);
-  for (let y = 0; y < m; y++) for (let x = 0; x < n; x++) { const p = fn(x / n, y / m), i = y * n + x; H[i] = p[0]; for (let k = 0; k < 3; k++) col[i * 4 + k] = clamp(p[k + 1]) * 255; col[i * 4 + 3] = 255; rgh[i * 4] = 255; rgh[i * 4 + 1] = clamp(p[4]) * 255; rgh[i * 4 + 2] = 0; rgh[i * 4 + 3] = 255; }
-  for (let y = 0; y < m; y++) for (let x = 0; x < n; x++) { const i = y * n + x, dx = (H[y * n + (x + n - 1) % n] - H[y * n + (x + 1) % n]) * bump, dy = (H[((y + m - 1) % m) * n + x] - H[((y + 1) % m) * n + x]) * bump, l = 1 / Math.hypot(dx, dy, 1); nor[i * 4] = (dx * l * 0.5 + 0.5) * 255; nor[i * 4 + 1] = (dy * l * 0.5 + 0.5) * 255; nor[i * 4 + 2] = (l * 0.5 + 0.5) * 255; nor[i * 4 + 3] = 255; }
-  const tex = (d, srgb) => { const t = new THREE.DataTexture(d, n, m); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
-  return { map: tex(col, true), normalMap: tex(nor), roughnessMap: tex(rgh) };
-}
-const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
-/** Noise that tiles over 0..1 in both axes. */
-const tile = (u, v, fu, fv, s) => { const a = noise2(u * fu, v * fv, s), b = noise2((u - 1) * fu, v * fv, s), c = noise2(u * fu, (v - 1) * fv, s), d = noise2((u - 1) * fu, (v - 1) * fv, s), x = smoothstep(0.75, 1, u), y = smoothstep(0.75, 1, v); return lerp(lerp(a, b, x), lerp(c, d, x), y); };
-// grain runs along u
-const woodFn = (dark, light, worn) => (u, v) => { const warp = tile(u, v, 3, 5, 1) * 0.05, g = tile(u, v + warp, 2, 40, 2), f = tile(u, v + warp, 7, 110, 3), k = Math.pow(Math.abs(Math.sin((v + warp * 1.6) * 40 + tile(u, v, 2, 4, 4) * 3)), 3); const crack = smoothstep(0.62, 0.8, tile(u, v + warp, 3, 34, 8)); const h = clamp(0.62 + 0.2 * g + 0.12 * f - 0.12 * k - 0.55 * crack); const t = clamp(0.58 + 0.24 * g + 0.26 * f - 0.14 * k + worn * tile(u, v, 5, 5, 6)); const c = mix3(dark, light, t); const q = 1 - 0.42 * crack; return [h, c[0] * q, c[1] * q, c[2] * q, 0.72 + 0.2 * (1 - h)]; };
-const barkFn = (u, v) => { const w = tile(u, v, 4, 4, 11) * 0.12, r = 1 - Math.abs(tile(u, v + w, 3, 16, 12)), f = tile(u, v, 24, 30, 13), h = clamp(Math.pow(r, 2.2) * 0.8 + 0.2 * f); const moss = smoothstep(0.25, 0.6, tile(u, v, 5, 5, 14) + 0.3 * f); let c = mix3([0.26, 0.2, 0.15], [0.62, 0.52, 0.41], h); c = mix3(c, [0.36, 0.42, 0.2], moss * 0.5); return [h, ...c, 0.9]; };
-const ringFn = (u, v) => { const x = u - 0.5, y = v - 0.5, r = Math.hypot(x, y) * 2 + 0.03 * noise2(u * 6, v * 6, 21), a = Math.atan2(y, x), k = 0.5 + 0.5 * Math.sin(r * 62 + noise2(u * 9, v * 9, 22) * 1.4), cr = smoothstep(0.86, 1, Math.sin(a * 3 + noise2(r * 4, 1, 24) * 1.2)) * smoothstep(0.1, 0.5, r); const rim = smoothstep(0.86, 0.93, r); let c = mix3([0.42, 0.29, 0.17], [0.74, 0.58, 0.38], 0.35 + 0.65 * k); c = mix3(c, [0.12, 0.08, 0.05], Math.max(cr * 0.75, rim)); return [0.4 + 0.4 * k - cr * 0.4, ...c, 0.85]; };
-const ropeFn = (u, v) => { const s = Math.abs(Math.sin((u * 6 + v * 1) * Math.PI)), f = tile(u, v, 40, 20, 31); const h = Math.pow(s, 0.6) * 0.8 + 0.2 * f; const c = mix3([0.2, 0.14, 0.08], [0.72, 0.58, 0.38], h); return [h, ...c, 0.95]; };
-const stoneFn = (u, v) => { const a = tile(u, v, 4, 4, 41), b = tile(u, v, 13, 13, 42), f = tile(u, v, 60, 60, 43), g = tile(u, v, 34, 34, 46), pit = smoothstep(0.55, 0.85, tile(u, v, 30, 30, 44)), cr = smoothstep(0.93, 0.995, 1 - Math.abs(tile(u, v, 5, 5, 47) + 0.18 * b)), lich = smoothstep(0.3, 0.55, tile(u, v, 7, 7, 45) + 0.25 * b); const h = clamp(0.6 + 0.16 * a + 0.14 * b + 0.09 * g + 0.06 * f - 0.28 * pit - 0.1 * cr); let c = mix3([0.47, 0.46, 0.43], [0.78, 0.75, 0.68], clamp(0.5 + 0.3 * a + 0.25 * b + 0.16 * g + 0.12 * f)); c = mix3(c, [0.52, 0.56, 0.36], lich * 0.45); const q = 1 - 0.2 * pit - 0.1 * cr; return [h, c[0] * q, c[1] * q, c[2] * q, 0.88]; };
-const huskFn = (u, v) => { const f = tile(u, v, 70, 5, 51), g = tile(u, v, 22, 3, 52), h = clamp(0.5 + 0.35 * f + 0.25 * g); return [h, ...mix3([0.3, 0.19, 0.11], [0.62, 0.45, 0.28], h), 0.95]; };
 
 // ---------------------------------------------------------------- geometry helpers
 /** Project box UVs so the grain (u) follows the longest side; scale in metres per tile. */
@@ -42,11 +24,8 @@ function logGeo(r, len, s, seg = 14, rough = 0) { // rough > 0: a sea-worn stick
 
 export async function createProps(ctx) {
   const { physics: ph, scene, layout: L, events: ev } = ctx, Y = L.YARD, C = ph.CANNON, group = new THREE.Group(); group.name = 'props'; scene.add(group); const bodies = [], r = rng(77), aniso = Math.min(4, ctx.renderer.capabilities.getMaxAnisotropy()), high = ctx.quality.tier !== 'low', S = high ? 256 : 128;
-  const std = (t, o = {}) => ctx.weatherize(new THREE.MeshStandardMaterial({ ...t, vertexColors: true, metalness: 0, roughness: 1, normalScale: new THREE.Vector2(1, 1), ...o }));
-  const wood = std(paint(S, S, woodFn([0.44, 0.32, 0.21], [0.8, 0.65, 0.46], 0.35), 1.9, aniso)); await pause();
-  const drift = std(paint(S, S, woodFn([0.5, 0.47, 0.42], [0.88, 0.84, 0.77], 0.25), 2.4, aniso)); await pause();
-  const bark = std(paint(S, S, barkFn, 3.2, aniso)); await pause(); const ends = std(paint(128, 128, ringFn, 2, aniso)); const rope = std(paint(64, 64, ropeFn, 3, aniso)); await pause();
-  const stone = std(paint(S, S, stoneFn, 3.4, aniso)); await pause(); const husk = std(paint(128, 128, huskFn, 3, aniso));
+  const std = (name, o) => ctx.weatherize(surface(ctx, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0 }), name, o));
+  const wood = std('crate'); await pause(); const drift = std('drift'); await pause(); const bark = std('log'); await pause(); const ends = std('ends'), rope = std('rope', { fine: false }); await pause(); const stone = std('stone'); await pause(); const husk = std('husk', { fine: false });
   const glow = new THREE.MeshStandardMaterial({ color: 0x05233a, emissive: 0x00c8ff, emissiveIntensity: 0.25, roughness: 0.35 });
   const mesh = (g, m, parent = group, cast = true) => { const o = new THREE.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; parent.add(o); return o; };
   let lastHit = 0; const hitter = (tag, obj) => (v, other) => { const t = ctx.time.t; if (t - (obj._hit || -1) < 0.16 || t - lastHit < 0.03 || t < 1.5) return; obj._hit = lastHit = t; ev.emit('impact', { pos: obj.position.clone(), strength: Math.min(9, v), tag }); /* strength in m/s */ };
