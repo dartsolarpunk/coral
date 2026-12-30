@@ -26,7 +26,7 @@ export const TROOPS = [
 
 export async function createWild(ctx) {
   const { physics: ph, events: ev, layout: L } = ctx, player = ctx.player, rand = ctx.rng(20261229); Object.assign(BANK, VOICES); // before createAudio, which bakes everything in the bank
-  const P = { pos: player.pos, head: V(), vel: player.vel, get speed() { return Math.hypot(player.vel.x, player.vel.z); }, get mode() { return player.mode; }, get yaw() { return player.yaw; } };
+  const P = { pos: player.pos, head: V(), vel: player.vel, get speed() { return Math.hypot(player.vel.x, player.vel.z); }, get mode() { return player.mode; }, get yaw() { return player.yaw; }, get sneak() { return player.stealth || 0; } }; // sneak 0..1: low and quiet, seen late and only from the front
   const animals = [], troops = [], count = { rally: 0, fish: 0, birds: 0, fed: 0, mob: 0, driven: 0, kills: 0, hits: 0, struck: 0, born: 0 }, foods = [], perches = [];
   const W = { ctx, P, rand, animals, troops, foods, perches, count, winded: 0, grace: 0 };
   player.hurt = 0;
@@ -112,7 +112,7 @@ export async function createWild(ctx) {
       a.dc = Math.hypot(a.pos.x - cam.x, a.pos.y - cam.y, a.pos.z - cam.z); const dx = a.pos.x - P.pos.x, dy = a.pos.y - P.pos.y, dz = a.pos.z - P.pos.z; a.cd = Math.hypot(dx, a.sky ? dy : dy * 0.6, dz);
       if (a.st === 'live') {
         a.mind.tick(dt, a.v > 3 ? 1.6 : 1); if (a.cd < 14 && (dx * px + dz * pz) / (a.cd || 1) > 0.8) a.lookedAt += dt; else a.lookedAt = Math.max(0, a.lookedAt - dt * 2);
-        if ((a.scan -= dt) < 0) { a.scan = 0.22 + rand() * 0.06; const S_ = spec(a.kind).sight, e = Math.abs(wrapAngle(Math.atan2(-dx, -dz) - a.yaw)); a.sees = a.cd < S_ && (e < 1.9 || a.cd < 6 || (P.speed > 4.5 && a.cd < 12)); if (W.playing) brains(a).react(a); }
+        if ((a.scan -= dt) < 0) { a.scan = 0.22 + rand() * 0.06; const S_ = spec(a.kind).sight, e = Math.abs(wrapAngle(Math.atan2(-dx, -dz) - a.yaw)); const q = P.sneak; a.sees = a.cd < S_ * (1 - 0.45 * q) && (e < 1.9 - 0.6 * q || a.cd < 6 - 4.2 * q || (P.speed > 4.5 && a.cd < 12)) && !(q > 0.5 && ctx.sneak?.hidden(a.pos)); if (W.playing) brains(a).react(a); }
         if (a.held) { a.cry = (a.cry || 0) - dt; if (a.cry < 0) { a.cry = 0.9 + rand(); W.voice(a, 'pigletCry', 0.8); } a.act.e += dt; } else brains(a).step(a, dt);
       } else deadStep(a, dt);
       // ---- drawing: nothing far or tiny, fewer triangles and fewer pose updates with distance
