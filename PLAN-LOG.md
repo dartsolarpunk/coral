@@ -129,6 +129,15 @@
 - To write another sound, give `throat()` a score (pitch, force, jaw, roughness, air) and add it to `CAT` and `SEED`. `node tools/voice-check.mjs out/ [name]` writes WAV files; dev/life-audio.js `run('takes')` and `run('voice')` render them through the game's mixer.
 - Run button: a switch, `hud.settings.run`, on by default, kept in the existing settings. Off sends `input.walk`, and the controller keeps her at FEEL.stroll (1.75 m/s) or below; Shift or a trigger still lets her run while held. Key Z. Pushing the stick past the ring sprints only while Run is on.
 - Gap: checked by measurement only. Nobody has listened to it on a phone yet.
+## Plants that are not trees (src/world/flora/)
+- One leaf shape draws them all: a strip bent along an arc, its numbers in a float texture (layout at the top of flora.js). species.js grows a plant leaf by leaf from its own seed (`GROW`), leaftex.js paints 22 leaf and flower layers on the GPU at load (`LEAF`). No instance is a copy of another.
+- 4 instanced draws for the island (8, 4, 2 and 1 cuts along a leaf) and 1 for shadows. `TIER` holds the triangle goal, reach and shadow limits per quality level; the governor `K` in `flora.report()` drops below 1 when a view would go over its goal.
+- plants.js hands over: `spots` (feet of trees, [x, z, r]) to keep clear of, `forest(x, z)`, the grass, and `hanging` [[x, y, z, metres]] for vines. The old undergrowth scatter and its four shapes are gone. If trees move, only `spots` and `hanging` have to follow.
+- Other modules' leaves (swing vines, Tumble Yard) use the same paint: `ctx.flora.skin(material)` and an `aLayer` attribute from `ctx.flora.LAYER`.
+- Grass is tufts now: one strip with about 19 painted blades, a third of the old triangles. It stays short around plants (`grass.clearing`) and thin under the forest.
+- Leaves turn about their foot in wind, part around Coral's body and the two nearest wild animals, and each plant has a spring; roars, landings and hits shake them.
+- Checked in software rendering on a computer: walkthrough 82 of 82, wild-check fight 8 of 8 and back 1 of 1, all tiers, night, rain, snow, storm. Triangles: medium 546k to 894k at eight places (597k to 905k before), high up to 4% more than before.
+- Gaps: not run on a real phone or tablet, frame rate unknown there. touch-check not run.
 
 ## Light (src/core/rt.js, vol.js, perf.js, pipeline.js, world/weather.js)
 - **Traced light** (quality.rt 1-2, half size): sky light and one bounce, sun shadow rays, glossy reflections. Rays hit two distance-field volumes made from the physics colliders, crowns as soft ellipsoids, the ground height map, Coral as 14 capsules and the depth buffer. History + edge-aware blur. Solid things need a static collider to block or bounce light; the tag picks the colour (`_pack` in rt.js, `PALETTE`). The composite (`traced` in pipeline.js) divides out what a material already got from sky and ground (`uAmbient`, `uAmbDown`), so while it is on (`ctx.uniforms.uTraced` = 1) weatherize() switches off baked sky visibility and made-up bounce in terrain and rocks.
