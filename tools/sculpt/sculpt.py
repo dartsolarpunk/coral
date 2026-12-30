@@ -89,15 +89,17 @@ for k in range(4): line([(.085, .150 + k * .009, .350 - k * .002), (.110, .149 +
 # head
 EYE = B['eyeL']; GZ = np.array([.42, .02, 1.]); GZ /= np.linalg.norm(GZ); re_ = np.linalg.norm(P - EYE, axis=1); fr = ((P - EYE) @ GZ > -.004) & (z > .79); rad = np.hypot(re_, 0); ang = np.arctan2(y - EYE[1], (P - EYE) @ np.array([.92, 0, -.39]))
 A += fr * .00050 * np.sin((re_ - .0205) * 2 * np.pi / .0040) * ss(.0195, .0215, re_) * ss(.036, .026, re_) * (.55 + .45 * np.cos(ang * 2 + .4)); A += fr * .0011 * np.exp(-((re_ - .0212) / .0016) ** 2)  # lids and the folds round them
-line([(.056, .7215, .838), (.064, .716, .800), (.066, .722, .755)], .0075, .0014); line([(.034, .729, .900), (.047, .712, .884), (.054, .692, .872), (.052, .676, .858)], .0050, -.0018); line([(.030, .757, .868), (.050, .768, .846), (.064, .764, .815)], .0060, .0015); line([(.0045, .775, .875), (.0055, .792, .830), (.006, .802, .79)], .0040, -.0010)  # cheekbone, whisker-bed edge, brow, furrow
-for q in range(5): zz = .944 - q * .0085; line([(.0015, .7265 + q * .0045, zz), (.010, .7255 + q * .0045, zz - .001), (.020, .7180 + q * .0045, zz - .005)], .0019, -.00055)  # wrinkles over the nose
+line([(.066, .7215, .838), (.082, .716, .800), (.092, .722, .755)], .0075, .0014); line([(.040, .729, .905), (.055, .712, .890), (.063, .692, .877), (.060, .676, .862)], .0050, -.0018); line([(.030, .770, .872), (.054, .782, .846), (.074, .780, .810)], .0060, .0015); line([(.0045, .782, .868), (.0055, .805, .825), (.006, .826, .78)], .0040, -.0010)  # cheekbone, whisker-bed edge, brow, furrow
+for q in range(5): zz = .944 - q * .0085; line([(.0015, .7540 + q * .0035, zz), (.010, .7520 + q * .0035, zz - .001), (.022, .7430 + q * .0035, zz - .004)], .0019, -.00055)  # wrinkles over the nose
 line([(.010, .640, .944), (.030, .643, .925), (.040, .650, .890)], .0032, -.0009)
 beds = []
 for row, (y0, nn) in enumerate(((.6985, 6), (.6910, 7), (.6840, 6), (.7050, 4), (.6785, 5))):
-    for j in range(nn): z0 = .9360 - .0098 * j - .003 * (row % 2); beds.append((np.interp(z0, [.86, .88, .905, .92, .935], [.050, .050, .0535, .0520, .0440]), y0 - .001 * j, z0))
+    for j in range(nn): z0 = .9360 - .0098 * j - .003 * (row % 2); beds.append((np.interp(z0, [.86, .88, .905, .92, .935], [.061, .0615, .0620, .0585, .0500]), y0 - .001 * j, z0))
 beds = snap(beds); db = cKDTree(beds).query(P, distance_upper_bound=.006)[0]; db = np.where(np.isfinite(db), db, 1.); A += .00062 * np.exp(-((db - .0016) / .0010) ** 2) - .00055 * np.exp(-(db / .0007) ** 2)
+def seg(a, b): a, b = np.array(a), np.array(b); d = b - a; q = np.clip((P - a) @ d / (d @ d), 0, 1); return np.linalg.norm(P - a - q[:, None] * d, axis=1)
+nostril = np.minimum(seg((.0095, .7110, .9665), (.0170, .7150, .9630)), seg((.0170, .7150, .9630), (.0222, .7183, .9575))); hw = np.interp(y, [.7025, .7045, .7090, .7150, .7200, .7270, .7330, .7385, .7430, .7462, .7480], [.0004, .0070, .0185, .0258, .0278, .0278, .0258, .0218, .0163, .0100, .0004]); leather = ss(1.05, .95, x / hw) * ss(.938, .946, z)  # as noseleather() in bake-panther.py
 # bare skin: nose, pads, lips, mouth, lid rims
-lum = C.max(1); red = C[:, 0] > C[:, 2]; earin = (z < .76) & (y > .77) & (lum < .52); bare = np.maximum(red, ss(.56, .47, lum) * ~earin).astype(np.float32); inn = ss(1.02, .92, np.hypot(x / .0212, (y - .7155) / .0118)) * (z > .944); bare = np.maximum(bare, inn); hole = ss(.0085, .0045, np.linalg.norm(P - [.0118, .7128, .9655], axis=1)); nose = bare * (z > .945) * (y > .690) * (1 - hole); pads = bare * ((y < .04)) * ~red
+lum = C.max(1); red = C[:, 0] > C[:, 2]; earin = (z < .76) & (y > .77) & (lum < .52); bare = np.maximum(red, ss(.56, .47, lum) * ~earin).astype(np.float32); inn = leather; bare = np.maximum(bare, inn); hole = ss(.0066, .0036, nostril); nose = bare * (z > .938) * (y > .700) * (1 - hole); pads = bare * ((y < .04)) * ~red
 for w_, f_, a_ in ((nose, 820, .00020), (pads, 560, .00030)):
     k = np.nonzero(w_ > .02)[0]
     if len(k): d1, d2 = cells(P[k], f_); A[k] += w_[k] * a_ * (np.clip((d2 - d1) * 2.2, 0, 1) - .5)
@@ -115,7 +117,7 @@ h = np.maximum(H[M], 0); r = R[M]; t = T[M]; s = K[M]; full = np.zeros((S, S, 3)
 c += (np.array([.02, .06, .08]) * (np.clip(s - .75, 0, 1) * 1.2)[:, None]) * (r >= 0)[:, None] * c.max(1)[:, None]  # sun-bleached tips
 drift = 1 + .10 * noise(P, 9, 21) + .07 * noise(P, 31, 22); c *= drift[:, None]; dots = np.exp(-(db / .0011) ** 2) * .75; c *= (1 - dots)[:, None]
 k = np.nonzero(nose > .02)[0]; d1, d2 = cells(P[k], 820); c[k] *= (.72 + .55 * np.clip((d2 - d1) * 2, 0, 1))[:, None]; k = np.nonzero(pads > .02)[0]; d1, d2 = cells(P[k], 560); c[k] *= (.72 + .5 * np.clip((d2 - d1) * 2, 0, 1))[:, None]
-ink = np.array([.004, .010, .030]); w_ = np.maximum(ss(.0085, .0045, np.linalg.norm(P - [.0118, .7128, .9655], axis=1)), ss(.0042, .0022, x) * ss(.948, .956, z) * ss(.662, .667, y) * ss(.716, .708, y) * .85); blue = inn * (C[:, 1] > .36); c = c * (1 - blue)[:, None] + np.array([.012, .036, .095]) * blue[:, None]; c = c * (1 - w_)[:, None] + ink * w_[:, None]  # nostril and lip groove
+ink = np.array([.004, .010, .030]); w_ = np.maximum(ss(.0060, .0034, nostril), ss(.0042, .0022, x) * ss(.948, .956, z) * ss(.662, .667, y) * ss(.716, .708, y) * .85); blue = inn * (C[:, 1] > .36); c = c * (1 - blue)[:, None] + np.array([.012, .036, .095]) * blue[:, None]; c = c * (1 - w_)[:, None] + ink * w_[:, None]  # nostril and lip groove
 # cavity from the finished relief
 hh = np.zeros((S, S), np.float32); hh[M] = A + h * .8; m = M.astype(np.float32); bl = lambda a, q: (gaussian_filter(a * m, q) / np.maximum(gaussian_filter(m, q), 1e-3))[M]; q = S / 4096; cav = np.clip(1 + (hh[M] - bl(hh, 5 * q)) / .0010 * .30, .35, 1.12) * np.clip(1 + (bl(hh, 3 * q) - bl(hh, 26 * q)) / .0016 * .25, .55, 1.10)
 rough = np.where(ln > .0004, .60 - .10 * np.clip(s, 0, 1) + .10 * (1 - np.clip(cav, 0, 1)), .55); rough = np.where(nose > .3, .30, rough); rough = np.where(pads > .3, .62, rough); rough = np.where(red, .28, rough); say('shaded')
