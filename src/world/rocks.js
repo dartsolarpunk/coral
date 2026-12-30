@@ -30,9 +30,10 @@ function stoneGeometry(seed, n) { const g = sphere(n).clone(), p = g.attributes.
 
 /** Triplanar rock material: granite or cliff layer by vertex, moss on top, lichen-scale macro colour, dark wet base at sea level.
  *  Close up: relief marched along the strongest axis (grain + ledges + the fault cracks, with self-shadowing), crystals at 0.4 mm per texel, rain water in the hollows of flat tops. */
-async function rockMaterial(ctx, broken = false) { // broken = pieces of a stone (laser/stone.js): they keep the pattern of the place they came from (aRest, aRn: position and normal in the whole stone, world space); aKind.x 1 = fresh face, aHot = when it was torn open
+async function rockMaterial(ctx, broken = false, { far = false, plain = false } = {}) { // far: past the metres where relief and grain are drawn; plain: loose stones, which have no faults and are never cliff.
+  // broken = pieces of a stone (laser/stone.js): they keep the pattern of the place they came from (aRest, aRn: position and normal in the whole stone, world space); aKind.x 1 = fresh face, aHot = when it was torn open
   const T = await groundTextures(ctx), mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }); const U = { uRelief: reliefUniform(ctx), tAlb: { value: T.albedo }, tNrm: { value: T.normal }, tMacro: { value: ctx.terrainMaps?.noise ?? null }, uSunR: ctx.uniforms.uSunDir, uSunC: ctx.uniforms.uSunColor, tHgt: { value: T.height }, tMic: { value: T.micro }, uPud: ctx.puddles?.uniforms.uPud ?? { value: new THREE.Vector4() } };
-  const row = () => { const r = ctx.quality.relief; return [clamp(r.pom - 1, 4, 10), clamp(r.shadow, 1, 4), r.micro, r.pom > 8 ? 1 : 0]; }; /* each look here reads two scales on two sides, so fewer of them than on the ground */ let tier = ''; const detail = () => { const t = ctx.quality.key; if (t === tier) return; tier = t; const d = broken ? [0, 0, row()[2], 0] : row(); mat.defines = { ...mat.defines, POM: d[0], PSH: d[1], MICRO: d[2], EDGE: d[3], THN: texelsRead(T.res, ctx.quality) }; mat.needsUpdate = true; }; detail(); ctx.events.on('quality', detail);
+  const row = () => { const r = ctx.quality.relief; return [clamp(r.pom - 1, 4, 10), clamp(r.shadow, 1, 4), r.micro, r.pom > 8 ? 1 : 0]; }; /* each look here reads two scales on two sides, so fewer of them than on the ground */ let tier = ''; const detail = () => { const t = ctx.quality.key; if (t === tier) return; tier = t; const d = far ? [0, 0, 0, 0] : broken ? [0, 0, row()[2], 0] : row(); mat.defines = { ...mat.defines, POM: d[0], PSH: d[1], MICRO: d[2], EDGE: d[3], THN: texelsRead(T.res, ctx.quality), ...(plain ? { PLAIN: '' } : {}) }; mat.needsUpdate = true; }; detail(); ctx.events.on('quality', detail);
   patch(mat, broken ? 'rockbits' : 'rock', U, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRock; attribute vec2 aFlt; varying vec3 vRk,vRp,vRn; varying vec3 vFl;').replace('#include <project_vertex>', `#include <project_vertex>
       { vec4 q=vec4(transformed,1.); vec3 n=objectNormal;
@@ -56,7 +57,13 @@ uniform sampler2DArray tAlb,tNrm; uniform sampler2D tMacro; uniform vec3 uSunR,u
       float rSt; vec3 rDr,rO0;
       #define ELR(e) elevR(rO0+rDr*(e))
       void bi(float l,vec3 u,vec3 b,vec3 dx,vec3 dy,out vec4 a,out vec3 n,out vec2 ro){ a=vec4(0.); n=vec3(0.); ro=vec2(0.); vec4 c,t; if(b.x>.01){ c=textureGrad(tAlb,vec3(u.zy,l),dx.zy,dy.zy); t=gtN(textureGrad(tNrm,vec3(u.zy,l),dx.zy,dy.zy)); a+=c*b.x; ro+=t.zw*b.x; n+=vec3(0.,t.y,t.x)*b.x; } if(b.y>.01){ c=textureGrad(tAlb,vec3(u.xz,l),dx.xz,dy.xz); t=gtN(textureGrad(tNrm,vec3(u.xz,l),dx.xz,dy.xz)); a+=c*b.y; ro+=t.zw*b.y; n+=vec3(t.x,0.,t.y)*b.y; } if(b.z>.01){ c=textureGrad(tAlb,vec3(u.xy,l),dx.xy,dy.xy); t=gtN(textureGrad(tNrm,vec3(u.xy,l),dx.xy,dy.xy)); a+=c*b.z; ro+=t.zw*b.z; n+=vec3(t.x,t.y,0.)*b.z; } a.rgb*=a.rgb; }`)
-      .replace('#include <map_fragment>', `vec3 N=normalize(vRn); vec3 b=pow(abs(N),vec3(5.)); b/=b.x+b.y+b.z; b=max(b-.14,0.); b/=b.x+b.y+b.z; float ly=vRk.z<5.?4.:6.; float q=ly<5.?${(1 / TILE[4]).toFixed(4)}:${(1 / TILE[6]).toFixed(4)}; vec3 dx=dFdx(vRp),dy=dFdy(vRp); vec4 A,M; vec3 n,mn,Q=vRp,Vv=cameraPosition-vRp; vec2 ro,mr; float cd=length(Vv); Vv/=cd; rAx=b.y>b.x&&b.y>b.z?1:(b.x>b.z?0:2); bool big=vRk.z>6.5; float el=0.;
+      .replace('#include <map_fragment>', `vec3 N=normalize(vRn); vec3 b=pow(abs(N),vec3(5.)); b/=b.x+b.y+b.z; b=max(b-.14,0.); b/=b.x+b.y+b.z; 
+#ifdef PLAIN
+        const float ly=6.; const bool big=false;
+#else
+        float ly=vRk.z<5.?4.:6.; bool big=vRk.z>6.5;
+#endif
+        float q=ly<5.?${(1 / TILE[4]).toFixed(4)}:${(1 / TILE[6]).toFixed(4)}; vec3 dx=dFdx(vRp),dy=dFdy(vRp); vec4 A,M; vec3 n,mn,Q=vRp,Vv=cameraPosition-vRp; vec2 ro,mr; float cd=length(Vv); Vv/=cd; rAx=b.y>b.x&&b.y>b.z?1:(b.x>b.z?0:2); float el=0.;
         vec4 m1=texture2D(tMacro,vRp.xz*.05+vRp.y*.031),m2=texture2D(tMacro,vRp.zy*.17+vRp.x*.13); rWob=vec4((m2.b-.5)*.30,vec2(.034,.022)*smoothstep(.30,.62,vec2(m2.g,m2.r)),0.); rP0=vRp; rG1=rG2=vec3(0.);
         float fp=sqrt(min(dot(dx,dx),dot(dy,dy)));
         if(big){ vec3 r1=cross(dy,N),r2=cross(N,dx); float det=dot(dx,r1); det=abs(det)<1e-9?1e-9:det; rG1=(dFdx(vFl.x)*r1+dFdy(vFl.x)*r2)/det; rG2=(dFdx(vFl.y)*r1+dFdy(vFl.y)*r2)/det; { vec2 gl=vec2(length(rG1),length(rG2)); rWob.yz*=smoothstep(2.1,1.5,gl); rG1/=max(1.,gl.x*.7); rG2/=max(1.,gl.y*.7); } /* a steep gradient = the mesh switches to another fault here */ }
@@ -105,14 +112,14 @@ const bumped = (code) => (s) => { s.vertexShader = s.vertexShader.replace('#incl
 
 /** Many small meshes of a few shapes, refilled into two instanced LODs around the camera. */
 class Scatter {
-  constructor(ctx, geos, mats, list, { far = 90, near = 18, shadow = true } = {}) { this.ctx = ctx; this.far = far; this.near = near; this.list = list; this.sets = geos.map((lods, k) => { const n = list.filter((q) => q.k === k).length; return lods.map((g, l) => { const m = new THREE.InstancedMesh(g, mats, Math.max(1, n)); m.count = 0; m.frustumCulled = false; m.castShadow = shadow && l === 0; m.receiveShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); ctx.scene.add(m); return m; }); }); this.p = V(1e9, 0, 0); this.d = V(0, 0, 0); this._d = V(0, 0, 0); }
+  constructor(ctx, geos, mats, list, { far = 90, near = 18, shadow = true } = {}) { this.ctx = ctx; this.far = far; this.near = near; this.list = list; this.sets = geos.map((lods, k) => { const n = list.filter((q) => q.k === k).length; return lods.map((g, l) => { const m = new THREE.InstancedMesh(g, Array.isArray(mats) ? mats[l] : mats, Math.max(1, n)); m.count = 0; m.frustumCulled = false; m.castShadow = shadow && l === 0; m.receiveShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); ctx.scene.add(m); return m; }); }); this.p = V(1e9, 0, 0); this.d = V(0, 0, 0); this._d = V(0, 0, 0); }
   update() { const cam = this.ctx.camera, d = cam.getWorldDirection(this._d); if (this.p.distanceToSquared(cam.position) < 0.8 && this.d.dot(d) > 0.995) return; this.p.copy(cam.position); this.d.copy(d); const cosv = Math.cos(Math.min(1.5, (cam.fov * Math.PI / 360) * Math.max(1, cam.aspect) * 1.25 + 0.12)), far = this.far * this.ctx.quality.far; for (const s of this.sets) for (const m of s) m.count = 0;
     for (const q of this.list) { const x = q.x - this.p.x, y = q.y - this.p.y, z = q.z - this.p.z, l = Math.hypot(x, y, z), lim = far * Math.min(1.6, 0.25 + q.s * 2.2); if (l > lim) continue; if (l > 9 && (x * d.x + y * d.y + z * d.z) / l < cosv) continue; const set = this.sets[q.k], m = set[l > this.near && set[1] ? 1 : 0]; m.instanceMatrix.array.set(q.m, m.count++ * 16); }
     for (const s of this.sets) for (const m of s) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; } }
 }
 
 export async function createRocks(ctx) {
-  const t0 = performance.now(), { scene, physics, camera } = ctx, mat = await rockMaterial(ctx), gy = ctx.terrainMaps?.heightAt ?? height, boulders = [], cs = (v) => Math.max(0.05, v);
+  const t0 = performance.now(), { scene, physics, camera } = ctx, mat = await rockMaterial(ctx), matFar = await rockMaterial(ctx, false, { far: true }), loose = await rockMaterial(ctx, false, { plain: true }), looseFar = await rockMaterial(ctx, false, { plain: true, far: true }), gy = ctx.terrainMaps?.heightAt ?? height, boulders = [], cs = (v) => Math.max(0.05, v);
   for (const b of [...BOULDERS, ...SEA_ROCKS]) {
     const c = V(b.x, height(b.x, b.z) + b.ry * (1 - b.sink * 2), b.z), q = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), b.yaw), R = (b.rx + b.ry + b.rz) / 3, moss = b.id === 'rock16' || b.id === 'rock17' || b.id.startsWith('sea') ? 0 : 1; const B = { ...b, cy: c.y };
     const n = Math.round(clamp(R * 7.5, 11, 30)); const lods = [n, Math.max(5, n >> 1), 4].map((k) => boulderGeometry(B, k, gy, moss)); const m = new THREE.Mesh(lods[0], mat); m.position.copy(c); m.quaternion.copy(q); m.castShadow = m.receiveShadow = true; m.name = b.id; scene.add(m); ctx.touch?.addMesh(m, 'rock'); boulders.push({ m, lods, R, l: 0 });
@@ -129,7 +136,7 @@ export async function createRocks(ctx) {
   for (let i = 0; i < 90; i++) { const a = r() * 6.28, d = 12.2 + r() * 3.2, x = PLACES.pond.x + Math.cos(a) * d, z = PLACES.pond.z + Math.sin(a) * d; if (clear(x, z, 1.6)) solid(put(list, i % 3, x, z, 0.07 + 0.42 * r() ** 2.4, 0.32)); }
   for (let i = 0; i < 130; i++) { const a = r() * 6.28, d = r() * 90, x = Math.cos(a) * d, z = Math.sin(a) * d; if (clear(x, z, 1.4) && height(x, z) > 2.2) put(list, i % 3, x, z, 0.06 + 0.3 * r() ** 3, 0.36); }
   for (let i = 0; i < 36; i++) r(); // the rocks in the shallows used to be made here; they are climbable now (layout.SEA_ROCKS). Keeps the shells and driftwood below where they were
-  const stones = new Scatter(ctx, [11, 12, 13].map((s) => [stoneGeometry(s, 3), stoneGeometry(s, 1)]), mat, list, { far: 80, near: 14 }); await rest();
+  const stones = new Scatter(ctx, [11, 12, 13].map((s) => [stoneGeometry(s, 3), stoneGeometry(s, 1)]), [loose, looseFar], list, { far: 80, near: 14 }); await rest();
 
   // --- shells, starfish, driftwood on the sand
   const tint = (g, fn) => { const p = g.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) c.set(fn(p.getX(i), p.getY(i), p.getZ(i)), i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
@@ -148,5 +155,5 @@ export async function createRocks(ctx) {
   const removeBoulder = (b) => { b.gone = true; b.m.visible = false; scene.remove(b.m); boulders.splice(boulders.indexOf(b), 1); }, removeStone = (e) => { const i = list.indexOf(e); if (i >= 0) list.splice(i, 1); stones.p.set(1e9, 0, 0); }, scattered = (x, z) => list.find((e) => Math.abs(e.x - x) < 0.01 && Math.abs(e.z - z) < 0.01), pebble = (p) => { let k = null, bd = 1e9; for (const e of list) { const d = Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z); if (d < e.s * 0.7 && d < bd) { bd = d; k = e; } } return k; };
   const bits = await rockMaterial(ctx, true);
   return { bits, removeBoulder, removeStone, scattered, pebble, boulders, stones, sea, timing: { total: performance.now() - t0 }, stats: () => ({ stones: list.length }),
-    update() { const c = camera.position, f = ctx.quality.far; for (const b of boulders) { const d = c.distanceTo(b.m.position) - b.R, l = d < 13 * f ? 0 : d < 42 * f ? 1 : 2; if (l !== b.l) { b.l = l; b.m.geometry = b.lods[l]; } } stones.update(); shells.update(); wood.update(); sea.update(); } };
+    update() { const c = camera.position, f = ctx.quality.far; for (const b of boulders) { const d = c.distanceTo(b.m.position) - b.R, l = d < 13 * f ? 0 : d < 42 * f ? 1 : 2; if (l !== b.l) { b.l = l; b.m.geometry = b.lods[l]; } const M = d > Math.max(9.5, ctx.relief.value.y) ? matFar : mat; if (b.m.material !== M && (b.m.material === mat || b.m.material === matFar)) b.m.material = M; } stones.update(); shells.update(); wood.update(); sea.update(); } };
 }

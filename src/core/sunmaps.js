@@ -11,9 +11,15 @@ const V3 = () => new THREE.Vector3(), ISLE = 118, FAR_D = 260;
 /** Uniforms every sunlit material shares. uSunK: near map strength, near texel (m), far map strength, far texel (m). */
 export const sunUniforms = { tSunN: { value: null }, tSunF: { value: null }, uSunN: { value: new THREE.Matrix4() }, uSunF: { value: new THREE.Matrix4() }, uSunK: { value: new THREE.Vector4(0, 0.01, 0, 0.1) } };
 
+const target = (n, name = '') => { const t = new THREE.WebGLRenderTarget(n, n, { format: THREE.RedFormat, type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }), z = new THREE.DepthTexture(n, n, THREE.UnsignedIntType); z.compareFunction = THREE.LessEqualCompare; z.minFilter = z.magFilter = THREE.LinearFilter; t.depthTexture = z; t.textures[0].name = name; return t; };
+/** Gives a sun its shadow map as a depth texture that the GPU compares by itself (shaderlib.js reads it so): call it when the light is made and whenever mapSize changes. While three.js draws into the map `texture` is its colour, at any other time the depth. */
+export function compareShadow(r, light) {
+  const s = light.shadow; s.map?.dispose(); if (s.map) s.map.depthTexture?.dispose(); const m = r.shadowMap; if (!m._own) { const f = m.render; m._own = true; m.render = function (...a) { m.drawing = true; f.apply(m, a); m.drawing = false; }; }
+  const t = target(s.mapSize.x, 'sun.shadowMap'); Object.defineProperty(t, 'texture', { get: () => (m.drawing ? t.textures[0] : t.depthTexture) }); s.map = t; m.drawing = true; const o = r.getRenderTarget(); r.setRenderTarget(t); r.clear(); r.setRenderTarget(o); m.drawing = false; return t;
+}
+
 export function createSunMaps(ctx) {
   const { renderer: r, camera, layout: L, uniforms: G } = ctx, U = sunUniforms, x = V3(), y = V3(), d = V3(), c = V3(), f = V3(), UP = new THREE.Vector3(0, 1, 0.001), BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
-  const target = (n) => { const t = new THREE.WebGLRenderTarget(n, n, { format: THREE.RedFormat, type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }), z = new THREE.DepthTexture(n, n, THREE.UnsignedIntType); z.compareFunction = THREE.LessEqualCompare; z.minFilter = z.magFilter = THREE.LinearFilter; t.depthTexture = z; return t; };
   const side = (n) => ({ n, rt: null, scene: new THREE.Scene(), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), size: 0 }), near = side('near'), far = side('far'); for (const s of [near, far]) { s.cam.matrixAutoUpdate = false; s.scene.matrixWorldAutoUpdate = true; }
   const casters = []; near.add = (o) => { o.mesh.frustumCulled = false; near.scene.add(o.mesh); casters.push(o); };
   // a map that is off, or not drawn yet, is still a cleared depth texture (1 = lit): WebGL refuses every draw whose shadow sampler has none, and the whole lit world would vanish

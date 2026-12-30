@@ -21,7 +21,7 @@ class Body {
 
 export function createParts(ctx, burns, { onCrash } = {}) {
   const { physics: ph, scene, plants: PL, layout: L, events: ev } = ctx, I = PL.inner, { plants, TREE_W, tre, clu } = I, D = PL.springs.D, list = [], rows = [], MAXP = ctx.quality.tier === 'low' ? 10 : 18; for (let i = TREE_W - 1; i >= I.N; i--) rows.push(i);
-  burns.kerf(I.mBark); const mat = I.mBark, matD = I.mBarkD;
+  burns.kerf(I.mBark); burns.kerf(I.mBarkFar); const mat = I.mBark, matD = I.mBarkD;
 
   // ---------------------------------------------------------------- meshes in world rest space
   /** One level of detail of a tree as it stands, unbent. */
