@@ -31,7 +31,7 @@ export async function createCarry(ctx) {
   function release(B, p, q, v) { B.carried = false; B.position.copy(p); B.previousPosition.copy(p); B.interpolatedPosition.copy(p); B.quaternion.copy(q); B.previousQuaternion.copy(q); B.interpolatedQuaternion.copy(q); B.velocity.set(v.x, v.y, v.z); B.angularVelocity.setZero(); B.force.setZero(); B.torque.setZero(); ph.world.addBody(B); ph._nb = -1; B.wakeUp(); B._mask ??= B.collisionFilterMask; B.collisionFilterMask = B._mask & ~2; B._ghost = 0.6; } // clear of her own paws for a moment
   /** The item behind a loose body, made on first use. */
   const ofBody = (B) => (B._item ||= { object: B.mesh, body: B, r: B.floatR || 0.13, mass: B.mass, tag: B.tag || 'loose', name: '', enabled: true });
-  const small = (B) => !B.opts.solid && B.opts.carry !== false && B.mass <= CARRY.mass && B.floatR <= CARRY.r;
+  const small = (B) => (!B.opts.solid || B.frag?.R <= 0.3) && B.opts.carry !== false && B.mass <= CARRY.mass && B.floatR <= CARRY.r;
   const front = (p, reach) => { const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw), dx = p.x - P.pos.x - fx * 0.55, dz = p.z - P.pos.z - fz * 0.55, dy = p.y - P.pos.y, d = Math.hypot(dx, dz); if (d > reach || dy < -0.9 || dy > 1.3) return -1; const ax = p.x - P.pos.x, az = p.z - P.pos.z, l = Math.hypot(ax, az) || 1, co = (ax * fx + az * fz) / l; if (co < CARRY.cone && d > 0.45) return -1; return d + (1 - co) * 0.5; };
   function find() {
     let best = null, bs = 1e9; const look = (it, p) => { if (!it.enabled || it === held || it.can?.() === false) return; const s = front(p, it.reach || CARRY.reach); if (s >= 0 && s < bs) { bs = s; best = it; } };

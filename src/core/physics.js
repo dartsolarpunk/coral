@@ -138,14 +138,14 @@ export class Physics {
 
   /** Dynamic rigid body tied to an Object3D. shapes: [{type:'sphere',r,offset?}|{type:'box',half,offset?}]. Bodies float, feel wind and wake on touch.
    *  opts: {mass, buoyancy=1.2 (>1 floats), windArea=0, friction, linearDamping, onHit(impactSpeed, otherBody), tag,
-   *    solid: {type:'box',half} | {type:'capsule',a,b,r} in body space -> also a moving static (rigid:false, s.dyn=body) so the panther, rays and feet touch it} -> body (body.mesh = object) */
+   *    solid: {type:'box',half,at?} (at = its middle, when that is not where the body turns) | {type:'capsule',a,b,r} in body space -> also a moving static (rigid:false, s.dyn=body) so the panther, rays and feet touch it} -> body (body.mesh = object) */
   addDynamic(object, shapes, opts = {}) {
     const o = { mass: 1, buoyancy: 1.2, windArea: 0, linearDamping: 0.06, angularDamping: 0.12, ...opts };
     const b = new CANNON.Body({ mass: o.mass, linearDamping: o.linearDamping, angularDamping: o.angularDamping }); let rad = 0;
     for (const s of shapes) { const off = s.offset ? new CANNON.Vec3(s.offset.x, s.offset.y, s.offset.z) : undefined; if (s.type === 'sphere') { b.addShape(new CANNON.Sphere(s.r), off); rad = Math.max(rad, s.r); } else { b.addShape(new CANNON.Box(new CANNON.Vec3(s.half.x, s.half.y, s.half.z)), off); rad = Math.max(rad, s.half.y); } }
     b.position.copy(object.position); b.initPosition.copy(b.position); b.quaternion.copy(object.quaternion); b.allowSleep = true; b.sleepSpeedLimit = 0.15; b.sleepTimeLimit = 0.8; b.floatR = rad; b.opts = o; b.mesh = object; b.tag = o.tag;
     b.collisionFilterGroup = o.solid ? GROUP.LOOSE : GROUP.WORLD; b.collisionFilterMask = o.solid ? GROUP.WORLD | GROUP.LOOSE : -1;
-    if (o.solid) { const q = o.solid, c = object.position, base = { rigid: false, tag: o.tag || 'loose', climbable: false, dyn: b }; b.proxy = q.type === 'box' ? this.addStatic({ type: 'box', c: c.clone(), half: q.half.clone(), q: object.quaternion.clone() }, base) : this.addStatic({ type: 'capsule', a: q.a.clone().applyQuaternion(object.quaternion).add(c), b: q.b.clone().applyQuaternion(object.quaternion).add(c), r: q.r }, base); b.proxy.vel = V(); }
+    if (o.solid) { const q = o.solid, c = object.position, base = { rigid: false, tag: o.tag || 'loose', climbable: false, dyn: b }; b.proxy = q.type === 'box' ? this.addStatic({ type: 'box', c: q.at ? q.at.clone().applyQuaternion(object.quaternion).add(c) : c.clone(), half: q.half.clone(), q: object.quaternion.clone() }, base) : this.addStatic({ type: 'capsule', a: q.a.clone().applyQuaternion(object.quaternion).add(c), b: q.b.clone().applyQuaternion(object.quaternion).add(c), r: q.r }, base); b.proxy.vel = V(); }
     if (o.onHit) b.addEventListener('collide', (e) => { const v = Math.abs(e.contact.getImpactVelocityAlongNormal()); if (v > 0.8) o.onHit(v, e.body); });
     this.world.addBody(b); this._nb = -1; this.dynamics.push(b); return b;
   }
@@ -166,12 +166,12 @@ export class Physics {
     while (this._acc >= h && n < 3) { this._forces(h); w.step(h); this._acc -= h; n++; }
     const k = this._acc / h, P = this.ctx?.player?.pos;
     for (const b of this.dynamics) {
-      if (b.carried) continue; // whoever holds it moves it (game/carry.js)
+      if (b.proxy) b.proxy.enabled = !b.carried; if (b.carried) continue; // whoever holds it moves it (game/carry.js)
       // nothing far away is worth simulating: freeze beyond 75 m, carry on within 65 m
       if (P) { const d = (b.position.x - P.x) ** 2 + (b.position.z - P.z) ** 2; if (b._far) { if (d < 4225) { b._far = false; if (!b._on) b.wakeUp(); } } else if (d > 5625) { b._far = true; b.sleep(); } }
       if (b.sleepState !== 2 || b._was !== 2) { b.previousPosition.lerp(b.position, k, b.interpolatedPosition); b.previousQuaternion.slerp(b.quaternion, k, b.interpolatedQuaternion); if (b.sleepState === 2) { b.interpolatedPosition.copy(b.position); b.interpolatedQuaternion.copy(b.quaternion); }
         b.mesh.position.copy(b.interpolatedPosition); b.mesh.quaternion.copy(b.interpolatedQuaternion);
-        if (b.proxy) { const s = b.proxy, q = b.opts.solid; if (s.type === 'box') { s.c.copy(b.mesh.position); s.q.copy(b.mesh.quaternion); } else { s.a.copy(q.a).applyQuaternion(b.mesh.quaternion).add(b.mesh.position); s.b.copy(q.b).applyQuaternion(b.mesh.quaternion).add(b.mesh.position); } this.moveStatic(s); } }
+        if (b.proxy) { const s = b.proxy, q = b.opts.solid; if (s.type === 'box') { if (q.at) s.c.copy(q.at).applyQuaternion(b.mesh.quaternion).add(b.mesh.position); else s.c.copy(b.mesh.position); s.q.copy(b.mesh.quaternion); } else { s.a.copy(q.a).applyQuaternion(b.mesh.quaternion).add(b.mesh.position); s.b.copy(q.b).applyQuaternion(b.mesh.quaternion).add(b.mesh.position); } this.moveStatic(s); } }
       b._was = b.sleepState;
       if (b.position.y < -14 || !(b.position.y === b.position.y)) { b.position.set(b.initPosition.x, b.initPosition.y + 1, b.initPosition.z); b.velocity.setZero(); b.angularVelocity.setZero(); b.quaternion.set(0, 0, 0, 1); }
     }

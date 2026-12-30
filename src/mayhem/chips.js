@@ -1,6 +1,6 @@
 // Small solid bits that fly off things: splinters of wood, rubble, torn sheet metal, drops of molten steel. They fall, bounce, lie about for a while and shrink away.
 // createChips(ctx) -> { throwBit(kind, p, v, {s, color, hot, life, spin}), burst(kind, p, n, {...}), update(dt) }.  kind: 'splinter' | 'rubble' | 'scrap' | 'drop'
-// They are not bodies: nothing bumps into them, so a hundred cost less than two crates.
+// They are not bodies: nothing bumps into them, so a hundred cost less than two crates. Her paws scatter them and the beam blows them away. Whatever is wider than about 10 cm is a real piece (laser/stone.js).
 import * as THREE from 'three';
 import { rng } from '../core/util.js';
 
@@ -27,11 +27,13 @@ export function createChips(ctx) {
   }
   const v0 = V(), p0 = V();
   return { list, throwBit,
+    /** The laser passes: bits in its way glow, jump and are gone soon. */
+    beam(o, d, len) { for (const c of list) { v0.subVectors(c.p, o); const t = v0.dot(d), r = c.s * 0.5 + 0.015; if (t < 0 || t > len + 0.1 || v0.lengthSq() - t * t > r * r || c.shot) continue; c.shot = true; c.rest = false; c.hot = 1.2; c.life = Math.min(c.life, c.t + 0.9); c.v.set((rnd() - 0.5) * 3 + d.x * 1.5, 1.5 + rnd() * 2, (rnd() - 0.5) * 3 + d.z * 1.5); c.w.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(25); } },
     /** n bits from around p: speed m/s, dir = where most of them go, up = extra lift, r = how far from p they start. */
     burst(kind, p, n, { speed = 4, dir = null, up = 2, r = 0.1, s = 0.08, vary = 0.7, ...o } = {}) { n = Math.max(1, Math.round(n * Math.min(1, 0.35 + 0.65 * (ctx.quality.particles ?? 1)))); for (let i = 0; i < n; i++) { const a = rnd() * 6.283, u = rnd() * 2 - 1, k = Math.sqrt(1 - u * u); v0.set(Math.cos(a) * k, Math.abs(u) * 0.7, Math.sin(a) * k); p0.copy(p).addScaledVector(v0, r * rnd()); v0.multiplyScalar(speed * (0.35 + rnd() * 0.8)); v0.y += up * rnd(); if (dir) v0.addScaledVector(dir, speed * (0.3 + 0.6 * rnd())); throwBit(kind, p0, v0, { ...o, s: s * (1 - vary * rnd()) }); } },
     update(dt) {
       for (const k of KINDS) pools[k].n = 0; if (!list.length) { for (const k of KINDS) pools[k].m.visible = false; return; }
-      for (let i = list.length - 1; i >= 0; i--) { const c = list[i]; c.t += dt; if (c.t > c.life) { list.splice(i, 1); continue; } if (c.hot > 0) c.hot *= Math.exp(-dt * (c.kind === 'drop' ? (c.rest ? 0.9 : 0.35) : 0.8));
+      const P0 = ctx.player, px = P0?.pos.x, pz = P0?.pos.z, kick = P0 && P0.mode === 'ground' && P0.speed > 0.8 ? 0.1 : 0; for (let i = list.length - 1; i >= 0; i--) { const c = list[i]; if (kick && c.rest && c.kind !== 'drop' && (c.p.x - px) ** 2 + (c.p.z - pz) ** 2 < kick && Math.abs(c.p.y - P0.pos.y) < 0.25) { c.rest = false; c.v.set(P0.vel.x * (0.3 + 0.4 * rnd()) + (c.p.x - px) * 2, 0.6 + rnd(), P0.vel.z * (0.3 + 0.4 * rnd()) + (c.p.z - pz) * 2); } c.t += dt; if (c.t > c.life) { list.splice(i, 1); continue; } if (c.hot > 0) c.hot *= Math.exp(-dt * (c.kind === 'drop' ? (c.rest ? 0.9 : 0.35) : 0.8));
         if (!c.rest) { c.v.y -= 9.81 * dt; if (c.kind === 'scrap') { const k = Math.exp(-0.9 * dt); c.v.multiplyScalar(k); } c.p.addScaledVector(c.v, dt); const l = c.w.length(); if (l > 0.01) c.q.premultiply(q0.setFromAxisAngle(ax.copy(c.w).multiplyScalar(1 / l), l * dt));
           const g = ph.groundY(c.p.x, c.p.z), wl = ph.waterAt(c.p.x, c.p.z); if (wl > g + 0.05 && c.p.y < wl) { c.hot = 0; const f = c.kind === 'splinter'; c.v.multiplyScalar(Math.exp(-5 * dt)); if (f) { c.v.y += (9.81 + (wl - c.p.y) * 40) * dt; c.w.multiplyScalar(Math.exp(-4 * dt)); } else c.v.y += 6 * dt; }
           if (c.p.y < g + c.r) { c.p.y = g + c.r; const hit = -c.v.y; if (c.kind === 'drop') { c.rest = true; c.stretch = -1; c.life = Math.min(c.life, c.t + 7); } else if (hit < 0.8) { c.rest = true; } else { c.v.y = hit * 0.28; c.v.x *= 0.55; c.v.z *= 0.55; c.w.multiplyScalar(0.55); } } }
