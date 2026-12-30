@@ -2,6 +2,7 @@
 // In a leap the Pick up button turns into Grab (game/jaws.js): she takes the vine in her teeth, and from then on she is a weight on a rope. Her speed goes into the
 // swing, pushing the stick in time with it pumps it higher, Jump lets go and she leaves with the speed she has.
 // Each vine hangs from a real limb of `tree` (id in CLIMB_TREES) that passes close to x,y,z. Those limbs are baked for it: VINES and vines=[...] in tools/bake-trees-species.py.
+import { surface } from '../core/surfaces.js';
 import * as THREE from 'three';
 import { clamp, lerp, damp, smoothstep, noise2, rng, wrapAngle } from '../core/util.js';
 
@@ -26,10 +27,7 @@ export async function createVines(ctx, { trees = [] } = {}) {
   const { physics: ph, scene, player: P, env, events: ev, layout: L } = ctx, S = SWING, N = 10, SV = 6, LV = 27, r = rng(515), byId = new Map(trees.map((t) => [t.id, t]));
   const group = new THREE.Group(); group.name = 'swing vines'; scene.add(group);
   // ---- look: one dynamic mesh for the lianas, one instanced mesh for leaves and the blossoms that mark the end
-  const tex = (() => { const n = 128, H = new Float32Array(n * n), c = new Uint8Array(n * n * 4), m = new Uint8Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = x / n, v = y / n, w = (q) => noise2(Math.cos(v * 6.283) * q + 5, Math.sin(v * 6.283) * q + 5 + Math.floor(u * 0), 3), rd = 1 - Math.abs(Math.sin((v * 5 + 0.12 * Math.sin(u * 6.283) + 0.1 * w(1.3)) * Math.PI)), f = noise2(u * 40, v * 24, 4); H[y * n + x] = clamp(0.35 + 0.5 * rd + 0.16 * f); const h = H[y * n + x], i = (y * n + x) * 4; c[i] = (0.3 + 0.4 * h) * 255; c[i + 1] = (0.25 + 0.36 * h) * 255; c[i + 2] = (0.17 + 0.26 * h) * 255; c[i + 3] = 255; }
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const dx = (H[y * n + (x + n - 1) % n] - H[y * n + (x + 1) % n]) * 2.4, dy = (H[((y + n - 1) % n) * n + x] - H[((y + 1) % n) * n + x]) * 2.4, l = 1 / Math.hypot(dx, dy, 1), i = (y * n + x) * 4; m[i] = (dx * l * 0.5 + 0.5) * 255; m[i + 1] = (dy * l * 0.5 + 0.5) * 255; m[i + 2] = (l * 0.5 + 0.5) * 255; m[i + 3] = 255; }
-    return [c, m].map((d, k) => { const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; if (!k) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; }); })();
-  const mat = ctx.weatherize(new THREE.MeshStandardMaterial({ map: tex[0], normalMap: tex[1], vertexColors: true, roughness: 0.9 })), leafM = ctx.weatherize(ctx.flora.skin(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.6 })));
+  const mat = ctx.weatherize(surface(ctx, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 'vine', { fine: false })), leafM = ctx.weatherize(ctx.flora.skin(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.6 })));
   const leafG = new THREE.BufferGeometry(); { const p = [], uv = [], ix = []; for (let i = 0; i <= 3; i++) for (let k = -1; k <= 1; k++) { const t = i / 3; p.push(k * 0.42, 0.07 * Math.abs(k) + 0.05 * Math.sin(t * 3) - 0.2 * t * t, t); uv.push(k * 0.5 + 0.5, t); } for (let i = 0; i < 3; i++) for (let k = 0; k < 2; k++) { const a = i * 3 + k; ix.push(a, a + 3, a + 1, a + 1, a + 3, a + 4); } leafG.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); leafG.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); leafG.setIndex(ix); leafG.computeVertexNormals(); }
   const vines = plan(L).map((o, vi) => {
     const t = byId.get(o.tree); if (!t?.limbs?.length) return null; const A = V(o.x, o.y, o.z), q = V(); let limb = null, at = 0, best = 1.6; for (const l of t.limbs) { const k = l.near(A), d = l.curve(k, q).distanceTo(A); if (d < best && l.radiusAt(k) > 0.03) { best = d; limb = l; at = k; } } if (!limb) { console.warn('no limb for the vine at', o.tree); return null; } limb.curve(at, A);

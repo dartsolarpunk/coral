@@ -5,13 +5,14 @@ import { height, normal, BOULDERS, SEA_ROCKS, PLACES, SPAWN, pathDistance, shore
 import { createSeaRocks } from './searocks.js';
 import { patch } from '../core/shaderlib.js';
 import { rng, noise3, fbm3, smoothstep, clamp, lerp } from '../core/util.js';
+import { RELIEF, reliefUniform } from '../core/relief.js';
 import { groundTextures, TILE, MTILE, NRM_DECODE, texelsRead } from './groundtex.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), rest = () => new Promise((r) => setTimeout(r));
 const ico = new Map(); function sphere(n) { if (!ico.has(n)) { const g = new THREE.IcosahedronGeometry(1, n); g.deleteAttribute('uv'); g.deleteAttribute('normal'); ico.set(n, mergeVertices(g, 1e-4)); } return ico.get(n); }
 const facets = (r, n) => Array.from({ length: n }, () => { const v = V(r() * 2 - 1, r() * 2 - 1, r() * 2 - 1).normalize(); return [v.x, v.y, v.z, 0.35 + 0.65 * r()]; });
 
-/** Eroded boulder: worn planar faces, split-off exfoliation sheets, two or three fault cracks. Displacement stays inside [-0.15, +0.06] m of the collider.
+/** Eroded boulder: worn planar faces, split-off exfoliation sheets, two or three fault cracks. Displacement stays inside [-0.21, +0.06] m of the collider.
  *  aRock = ao, moss, layer (7 = granite with large-scale relief), aFlt = signed metres to the nearest two cracks */
 function boulderGeometry(b, n, groundY, moss) {
   const g = sphere(n).clone(), p = g.attributes.position, r = rng(b.seed * 13 + 5), F = facets(r, 46), R = (b.rx + b.ry + b.rz) / 3, a = new Float32Array(p.count * 3), fl = new Float32Array(p.count * 2), c = Math.cos(b.yaw), s = Math.sin(b.yaw), sd = b.seed * 7.7;
@@ -19,7 +20,7 @@ function boulderGeometry(b, n, groundY, moss) {
   for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i), cut = 0; for (const f of F) { const d = (x * f[0] + y * f[1] + z * f[2]); const lim = 1 - (0.19 * f[3]) / R; if (d > lim) cut = Math.max(cut, (1 - lim / d) * R); }
     const wx = x * b.rx, wy = y * b.ry, wz = z * b.rz, wv = 0.55 * fbm3(wx * 0.5 + sd, wy * 0.5, wz * 0.5, 4, 8); let f1 = 9, f2 = 9; for (const f of faults) { const d = wx * f[0] + wy * f[1] + wz * f[2] - f[3] + wv; if (Math.abs(d) < Math.abs(f1)) { f2 = f1; f1 = d; } else if (Math.abs(d) < Math.abs(f2)) f2 = d; } fl[i * 2] = f1; fl[i * 2 + 1] = f2;
     const sheet = smoothstep(-0.03, 0.05, noise3(wx * 0.42 + sd, wy * 0.6, wz * 0.42, 12) + 0.15 * noise3(wx * 1.7, wy * 1.7 + sd, wz * 1.7, 13));
-    let d = 0.06 - Math.min(cut, 0.17) * 0.75 - 0.065 * sheet + 0.04 * fbm3(wx * 0.9 + sd, wy * 0.9, wz * 0.9, 3, 3) - 0.06 * Math.exp(-((f1 / 0.16) ** 2)); d = clamp(d, -0.15, 0.06);
+    const rib = 1 - 2 * Math.abs(noise3(wx * 0.95 + sd, wy * 1.3 + 4, wz * 0.95, 21)); const wall = 1 - smoothstep(0.45, 0.8, y); /* deeper on the sides: her paws feel up to 22 cm into a wall, on top they should not look afloat */ let d = 0.06 - Math.min(cut, 0.17 + 0.07 * wall) * (0.75 + 0.3 * wall) - 0.065 * sheet - 0.045 * Math.max(0, rib) ** 3 - 0.022 * Math.max(0, 1 - 3 * Math.abs(noise3(wx * 2.6 + sd, wy * 3.4, wz * 2.6, 22))) + 0.04 * fbm3(wx * 0.9 + sd, wy * 0.9, wz * 0.9, 3, 3) - 0.06 * Math.exp(-((f1 / 0.16) ** 2)); d = clamp(d, -0.16 - 0.05 * wall, 0.06);
     const nx = x / b.rx, ny = y / b.ry, nz = z / b.rz, l = 1 / Math.hypot(nx, ny, nz); x = wx + nx * l * d; y = wy + ny * l * d; z = wz + nz * l * d; p.setXYZ(i, x, y, z);
     const gx = b.x + c * x + s * z, gz = b.z - s * x + c * z, up = b.cy + y - groundY(gx, gz); a[i * 3] = clamp(0.30 + 0.70 * smoothstep(-0.1, 0.9 + R * 0.25, up)) * clamp(1.05 + d * 2.2); a[i * 3 + 1] = moss * (0.75 + 0.35 * smoothstep(2.0, 0.2, up)) * (0.7 + 0.5 * sheet); a[i * 3 + 2] = 7; }
   g.setAttribute('aRock', new THREE.BufferAttribute(a, 3)); g.setAttribute('aFlt', new THREE.BufferAttribute(fl, 2)); g.computeVertexNormals(); return g;
@@ -31,8 +32,8 @@ function stoneGeometry(seed, n) { const g = sphere(n).clone(), p = g.attributes.
  *  Close up: relief marched along the strongest axis (grain + ledges + the fault cracks, with self-shadowing), crystals at 0.4 mm per texel, rain water in the hollows of flat tops. */
 async function rockMaterial(ctx, broken = false, { far = false, plain = false } = {}) { // far: past the metres where relief and grain are drawn; plain: loose stones, which have no faults and are never cliff.
   // broken = pieces of a stone (laser/stone.js): they keep the pattern of the place they came from (aRest, aRn: position and normal in the whole stone, world space); aKind.x 1 = fresh face, aHot = when it was torn open
-  const T = await groundTextures(ctx), mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }); const U = { tAlb: { value: T.albedo }, tNrm: { value: T.normal }, tMacro: { value: ctx.terrainMaps?.noise ?? null }, uSunR: ctx.uniforms.uSunDir, uSunC: ctx.uniforms.uSunColor, tHgt: { value: T.height }, tMic: { value: T.micro }, uPud: ctx.puddles?.uniforms.uPud ?? { value: new THREE.Vector4() } };
-  const row = () => { const r = ctx.quality.relief; return ctx.quality.key === 'low' ? [0, 0, 0] : [Math.max(4, r.pom - 2), r.shadow, r.micro]; }; let tier = ''; const detail = () => { const t = ctx.quality.key; if (t === tier) return; tier = t; const d = far ? [0, 0, 0] : broken ? [0, 0, row()[2]] : row(); mat.defines = { ...mat.defines, POM: d[0], PSH: d[1], MICRO: d[2], THN: texelsRead(T.res, ctx.quality), ...(plain ? { PLAIN: '' } : {}) }; mat.needsUpdate = true; }; detail(); ctx.events.on('quality', detail);
+  const T = await groundTextures(ctx), mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }); const U = { uRelief: reliefUniform(ctx), tAlb: { value: T.albedo }, tNrm: { value: T.normal }, tMacro: { value: ctx.terrainMaps?.noise ?? null }, uSunR: ctx.uniforms.uSunDir, uSunC: ctx.uniforms.uSunColor, tHgt: { value: T.height }, tMic: { value: T.micro }, uPud: ctx.puddles?.uniforms.uPud ?? { value: new THREE.Vector4() } };
+  const row = () => { const r = ctx.quality.relief; return [clamp(r.pom - 1, 4, 10), clamp(r.shadow, 1, 4), r.micro, r.pom > 8 ? 1 : 0]; }; /* each look here reads two scales on two sides, so fewer of them than on the ground */ let tier = ''; const detail = () => { const t = ctx.quality.key; if (t === tier) return; tier = t; const d = far ? [0, 0, 0, 0] : broken ? [0, 0, row()[2], 0] : row(); mat.defines = { ...mat.defines, POM: d[0], PSH: d[1], MICRO: d[2], EDGE: d[3], THN: texelsRead(T.res, ctx.quality), ...(plain ? { PLAIN: '' } : {}) }; mat.needsUpdate = true; }; detail(); ctx.events.on('quality', detail);
   patch(mat, broken ? 'rockbits' : 'rock', U, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRock; attribute vec2 aFlt; varying vec3 vRk,vRp,vRn; varying vec3 vFl;').replace('#include <project_vertex>', `#include <project_vertex>
       { vec4 q=vec4(transformed,1.); vec3 n=objectNormal;
@@ -46,13 +47,15 @@ async function rockMaterial(ctx, broken = false, { far = false, plain = false } 
       }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nprecision highp sampler2DArray;
 #define QG ${(1 / TILE[6]).toFixed(4)}
-uniform sampler2DArray tAlb,tNrm; uniform sampler2D tMacro; uniform vec3 uSunR,uSunC; varying vec3 vRk,vRp,vRn,vFl; vec3 rN; float rR,rO,rSh=1.,rW=-1.,rMir=0.; uniform sampler2DArray tHgt,tMic; uniform vec4 uPud; ${NRM_DECODE}
+uniform sampler2DArray tAlb,tNrm; uniform sampler2D tMacro; uniform vec3 uSunR,uSunC; varying vec3 vRk,vRp,vRn,vFl; vec3 rN; float rR,rO,rSh=1.,rW=-1.,rMir=0.; uniform sampler2DArray tHgt,tMic; uniform vec4 uPud; ${NRM_DECODE}${RELIEF}
       int rAx; vec4 rWob; vec3 rG1,rG2,rP0; vec2 rLod; float rA1,rA2,rFd,rQ=.128;
       vec2 axis(vec3 p){ return rAx==1?p.xz:(rAx==0?p.zy:p.xy); }
       /** crack depth 0..1 at the two faults. f = distances, w = widths */
       vec2 crack(vec2 f,vec2 w,vec2 px){ return smoothstep(w+px,w*.25,abs(f))*step(.004,w)*clamp(w/px,0.,1.); }
       /** relief height in metres above the mesh */
       float elevR(vec3 p){ vec2 a=axis(p); float g=rA1>0.?textureLod(tHgt,vec3(a*QG,6.),rLod.x).r:.6; if(rA2==0.) return (g-.6)*rA1*rFd; float c=textureLod(tHgt,vec3(a*rQ,4.),rLod.y).r; vec3 d=p-rP0; vec2 f=vFl.xy+vec2(dot(d,rG1),dot(d,rG2))+rWob.x+(g-.5)*.16+(c-.5)*.22; vec2 k=crack(f,rWob.yz,vec2(.006)); return ((g-.6)*rA1+(c-.42)*rA2-max(k.x,k.y*.8)*.055)*rFd; }
+      float rSt; vec3 rDr,rO0;
+      #define ELR(e) elevR(rO0+rDr*(e))
       void bi(float l,vec3 u,vec3 b,vec3 dx,vec3 dy,out vec4 a,out vec3 n,out vec2 ro){ a=vec4(0.); n=vec3(0.); ro=vec2(0.); vec4 c,t; if(b.x>.01){ c=textureGrad(tAlb,vec3(u.zy,l),dx.zy,dy.zy); t=gtN(textureGrad(tNrm,vec3(u.zy,l),dx.zy,dy.zy)); a+=c*b.x; ro+=t.zw*b.x; n+=vec3(0.,t.y,t.x)*b.x; } if(b.y>.01){ c=textureGrad(tAlb,vec3(u.xz,l),dx.xz,dy.xz); t=gtN(textureGrad(tNrm,vec3(u.xz,l),dx.xz,dy.xz)); a+=c*b.y; ro+=t.zw*b.y; n+=vec3(t.x,0.,t.y)*b.y; } if(b.z>.01){ c=textureGrad(tAlb,vec3(u.xy,l),dx.xy,dy.xy); t=gtN(textureGrad(tNrm,vec3(u.xy,l),dx.xy,dy.xy)); a+=c*b.z; ro+=t.zw*b.z; n+=vec3(t.x,t.y,0.)*b.z; } a.rgb*=a.rgb; }`)
       .replace('#include <map_fragment>', `vec3 N=normalize(vRn); vec3 b=pow(abs(N),vec3(5.)); b/=b.x+b.y+b.z; b=max(b-.14,0.); b/=b.x+b.y+b.z; 
 #ifdef PLAIN
@@ -65,17 +68,19 @@ uniform sampler2DArray tAlb,tNrm; uniform sampler2D tMacro; uniform vec3 uSunR,u
         float fp=sqrt(min(dot(dx,dx),dot(dy,dy)));
         if(big){ vec3 r1=cross(dy,N),r2=cross(N,dx); float det=dot(dx,r1); det=abs(det)<1e-9?1e-9:det; rG1=(dFdx(vFl.x)*r1+dFdy(vFl.x)*r2)/det; rG2=(dFdx(vFl.y)*r1+dFdy(vFl.y)*r2)/det; { vec2 gl=vec2(length(rG1),length(rG2)); rWob.yz*=smoothstep(2.1,1.5,gl); rG1/=max(1.,gl.x*.7); rG2/=max(1.,gl.y*.7); } /* a steep gradient = the mesh switches to another fault here */ }
       #if POM > 0
-        // relief: view ray through the height field, then toward the light
-        if(cd<9.){ float nv=dot(Vv,N); vec3 Vs=Vv/max(nv,.25); rA1=big?.030:.018; rA2=big?.085:0.; if(ly<5.){ rA1=0.; rA2=.13; rQ=q; } /* sea stacks and the arch: strata */ rFd=smoothstep(9.,5.5,cd)*min(1.,.3+nv*1.4)*smoothstep(.38,.62,max(b.x,max(b.y,b.z))); rLod=max(log2(fp*vec2(QG,rQ)*THN)+.5,0.);
-          float eT=(.4*rA1+.45*rA2)*rFd,eB=-(.6*rA1+.40*rA2+(big?.03:0.))*rFd; int nn=int(clamp(ceil(length(Vs-N*dot(Vs,N))*(eT-eB)*(ly<5.?rQ*THN*exp2(-rLod.y):QG*THN*exp2(-rLod.x))*.45),4.,float(POM))); float st=(eT-eB)/float(nn),e=eT,h=elevR(vRp+Vs*e),pe=e+st,ph=h-st;
-          for(int i=0;i<POM;i++){ if(h>=e||i>=nn) break; pe=e; ph=h; e-=st; h=elevR(vRp+Vs*e); } float ga=max(h-e,0.),gb=max(pe-ph,1e-5); e=mix(pe,e,clamp(gb/(ga+gb),0.,1.)); Q=vRp+Vs*e; el=e;
-        #if PSH > 0
-          float nl=dot(N,uSunR); if(nl>.01&&uSunR.y>0.){ vec3 Ls=uSunR/max(nl,.16); float rise=eT-e,oc=0.; rLod+=.5; for(int i=1;i<=PSH;i++){ float t=float(i)/float(PSH); t*=t*.6+.4; oc=max(oc,(elevR(Q+Ls*rise*t)-e-rise*t)/(.003+rise*t*.5)); } rSh=1.-clamp(oc*1.15-.05,0.,1.)*.9*step(.001,rise); }
-        #endif
-        }
+        // relief (core/relief.js): grain, ledges and fault cracks, then their own shadow, which goes on past the walked part
+        float conf=smoothstep(.38,.62,max(b.x,max(b.y,b.z)));
+        if(cd<uRelief.y&&conf>0.){ float nv=dot(Vv,N),near=smoothstep(uRelief.x,uRelief.x*.58,cd),e=0.; rA1=big?.044:.022; rA2=big?.125:0.; if(ly<5.){ rA1=0.; rA2=.20; rQ=q; } /* sea stacks and the arch: strata */ rLod=max(log2(fp*vec2(QG,rQ)*THN)+.5,0.); rSt=.4*rA1+.45*rA2; float sB=.6*rA1+.40*rA2+(big?.03:0.);
+          if(near>0.){ rDr=Vv/max(nv,.25); rFd=near*min(1.,.3+nv*1.4)*conf; rO0=vRp; RELIEF_WALK(ELR,rSt*rFd,-sB*rFd,length(rDr-N*dot(rDr,N))*(rSt+sB)*rFd*(ly<5.?rQ*THN*exp2(-rLod.y):QG*THN*exp2(-rLod.x))*.22,e) Q=vRp+rDr*e; e*=conf/max(rFd,1e-3); rFd=conf; }
+          else { rFd=conf; e=elevR(vRp); }
+          #if EDGE
+            // the outline: near the edge of the stone the view ray only grazes it, and where a crack or hollow is deeper than the graze, the ray gets through
+            { vec3 T=Vv-N*nv; float tl=length(T); if(near>.5&&nv<.34&&tl>.1){ T/=tl; vec2 ss=reliefScreen(T,dx,dy,N); float R=clamp(1./max(length(ss.x*dFdx(vRn)+ss.y*dFdy(vRn)),.05),.15,4.); if(elevR(vRp-T*R*nv)<-R*nv*nv*.5-.002) discard; } }
+          #endif
+          el=e; float nl=dot(N,uSunR); if(nl>.01&&uSunR.y>0.){ float lk=reliefLooks(cd),rise=max(rSt*rFd-e,.0005); rDr=uSunR/max(nl,.16); rO0=Q; rLod+=.5; RELIEF_SUN(ELR,e,lk>1.?rise:rise*.5,lk,rSh) rSh=mix(1.,rSh,smoothstep(uRelief.y,uRelief.y*.6,cd)); } }
       #endif
         bi(ly,Q*q,b,dx*q,dy*q,A,n,ro);
-        vec3 col=A.rgb*(.52+.70*m1.r)*(1.-.38*vFl.z); float crk=0.; if(big){ vec4 A2; vec3 n2; vec2 r2; float q2=.128; bi(4.,Q*q2,b,dx*q2,dy*q2,A2,n2,r2); n=n*.8+n2*1.25; col*=.45+2.6*dot(A2.rgb,vec3(.4)); col=mix(col,A2.rgb*1.15,.30); ro.y*=mix(1.,r2.y,.8); vec3 dq=Q-rP0; vec2 fa=vFl.xy+vec2(dot(dq,rG1),dot(dq,rG2))+rWob.x+(A.a-.5)*.16+(A2.a-.5)*.22; vec2 fw=max(vec2(fp*1.5),vec2(.004)); vec2 ck=crack(fa,rWob.yz,fw); { float e=max(.004,fp); vec2 sl=(crack(fa+e,rWob.yz,fw)-crack(fa-e,rWob.yz,fw))/(2.*e)*vec2(.030,.024); n+=(rG1*sl.x+rG2*sl.y)*smoothstep(30.,9.,cd); } fa=abs(fa); crk=max(ck.x,ck.y*.8); ro.y*=1.-.8*crk; col*=1.-.62*crk; col*=1.-.30*smoothstep(.20,.0,fa.x)*smoothstep(.3,.6,m2.g); } col*=mix(vec3(1.08,.97,.85),vec3(.93,1.,1.05),m1.g); col*=mix(1.,.62,smoothstep(.55,.72,m2.r)*smoothstep(.3,-.4,N.y));
+        vec3 col=A.rgb*(.52+.70*m1.r)*(1.-.38*vFl.z); float crk=0.; if(big){ vec4 A2; vec3 n2; vec2 r2; float q2=.128; bi(4.,Q*q2,b,dx*q2,dy*q2,A2,n2,r2); n=n*1.05+n2*1.7; col*=.45+2.6*dot(A2.rgb,vec3(.4)); col=mix(col,A2.rgb*1.15,.30); ro.y*=mix(1.,r2.y,.8); vec3 dq=Q-rP0; vec2 fa=vFl.xy+vec2(dot(dq,rG1),dot(dq,rG2))+rWob.x+(A.a-.5)*.16+(A2.a-.5)*.22; vec2 fw=max(vec2(fp*1.5),vec2(.004)); vec2 ck=crack(fa,rWob.yz,fw); { float e=max(.004,fp); vec2 sl=(crack(fa+e,rWob.yz,fw)-crack(fa-e,rWob.yz,fw))/(2.*e)*vec2(.030,.024); n+=(rG1*sl.x+rG2*sl.y)*smoothstep(30.,9.,cd); } fa=abs(fa); crk=max(ck.x,ck.y*.8); ro.y*=1.-.8*crk; col*=1.-.62*crk; col*=1.-.30*smoothstep(.20,.0,fa.x)*smoothstep(.3,.6,m2.g); } col*=mix(vec3(1.08,.97,.85),vec3(.93,1.,1.05),m1.g); col*=mix(1.,.62,smoothstep(.55,.72,m2.r)*smoothstep(.3,-.4,N.y));
         // moss where water would sit: tops, ledges, hollows
         float ms=clamp((N.y*.75+(m1.b-.5)*1.5+(m2.g-.5)*.8+(A.a-.5)*-.6-.50+.35*(vRk.y-1.)+crk*.25)*3.2,0.,1.)*step(.05,vRk.y)*(vRk.z>6.5||vRk.z<5.?1.:smoothstep(1.3,2.2,vRp.y)); if(ms>.02){ bi(7.,Q*.77,b,dx*.77,dy*.77,M,mn,mr); ms=clamp(ms*1.6+(M.a-.6)*.9*ms*(1.-ms)*4.,0.,1.); vec3 mc=M.rgb*mix(vec3(1.15,.95,.62),vec3(.75,.86,.70),m2.b)*1.05; col=mix(col,mc,ms); n=mix(n,mn*.9,ms); ro=mix(ro,mr,ms); }
         if(ly<5.){ vec4 A2; vec3 n2; vec2 r2; const float q2=.027; bi(4.,vRp*q2,b,dx*q2,dy*q2,A2,n2,r2); n+=n2*1.1*(1.-ms); col*=mix(.45+2.4*dot(A2.rgb,vec3(.4)),1.,ms*.7); ro.y*=mix(1.,r2.y,.7); } // sea stacks: strata you can see from the beach
@@ -117,7 +122,7 @@ export async function createRocks(ctx) {
   const t0 = performance.now(), { scene, physics, camera } = ctx, mat = await rockMaterial(ctx), matFar = await rockMaterial(ctx, false, { far: true }), loose = await rockMaterial(ctx, false, { plain: true }), looseFar = await rockMaterial(ctx, false, { plain: true, far: true }), gy = ctx.terrainMaps?.heightAt ?? height, boulders = [], cs = (v) => Math.max(0.05, v);
   for (const b of [...BOULDERS, ...SEA_ROCKS]) {
     const c = V(b.x, height(b.x, b.z) + b.ry * (1 - b.sink * 2), b.z), q = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), b.yaw), R = (b.rx + b.ry + b.rz) / 3, moss = b.id === 'rock16' || b.id === 'rock17' || b.id.startsWith('sea') ? 0 : 1; const B = { ...b, cy: c.y };
-    const n = Math.round(clamp(R * 5.5, 9, 24)); const lods = [n, Math.max(5, n >> 1), 4].map((k) => boulderGeometry(B, k, gy, moss)); const m = new THREE.Mesh(lods[0], mat); m.position.copy(c); m.quaternion.copy(q); m.castShadow = m.receiveShadow = true; m.name = b.id; scene.add(m); ctx.touch?.addMesh(m, 'rock'); boulders.push({ m, lods, R, l: 0 });
+    const n = Math.round(clamp(R * 7.5, 11, 30)); const lods = [n, Math.max(5, n >> 1), 4].map((k) => boulderGeometry(B, k, gy, moss)); const m = new THREE.Mesh(lods[0], mat); m.position.copy(c); m.quaternion.copy(q); m.castShadow = m.receiveShadow = true; m.name = b.id; scene.add(m); ctx.touch?.addMesh(m, 'rock'); boulders.push({ m, lods, R, l: 0 });
     physics.addStatic({ type: 'ellipsoid', c, radii: V(b.rx, b.ry, b.rz), q }, { climbable: true, tag: 'rock', ref: b }); if (boulders.length % 4 === 0) await rest();
   }
 
@@ -150,5 +155,5 @@ export async function createRocks(ctx) {
   const removeBoulder = (b) => { b.gone = true; b.m.visible = false; scene.remove(b.m); boulders.splice(boulders.indexOf(b), 1); }, removeStone = (e) => { const i = list.indexOf(e); if (i >= 0) list.splice(i, 1); stones.p.set(1e9, 0, 0); }, scattered = (x, z) => list.find((e) => Math.abs(e.x - x) < 0.01 && Math.abs(e.z - z) < 0.01), pebble = (p) => { let k = null, bd = 1e9; for (const e of list) { const d = Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z); if (d < e.s * 0.7 && d < bd) { bd = d; k = e; } } return k; };
   const bits = await rockMaterial(ctx, true);
   return { bits, removeBoulder, removeStone, scattered, pebble, boulders, stones, sea, timing: { total: performance.now() - t0 }, stats: () => ({ stones: list.length }),
-    update() { const c = camera.position, f = ctx.quality.far; for (const b of boulders) { const d = c.distanceTo(b.m.position) - b.R, l = d < 13 * f ? 0 : d < 42 * f ? 1 : 2; if (l !== b.l) { b.l = l; b.m.geometry = b.lods[l]; } const M = d > 9.5 ? matFar : mat; if (b.m.material !== M && (b.m.material === mat || b.m.material === matFar)) b.m.material = M; } stones.update(); shells.update(); wood.update(); sea.update(); } };
+    update() { const c = camera.position, f = ctx.quality.far; for (const b of boulders) { const d = c.distanceTo(b.m.position) - b.R, l = d < 13 * f ? 0 : d < 42 * f ? 1 : 2; if (l !== b.l) { b.l = l; b.m.geometry = b.lods[l]; } const M = d > Math.max(9.5, ctx.relief.value.y) ? matFar : mat; if (b.m.material !== M && (b.m.material === mat || b.m.material === matFar)) b.m.material = M; } stones.update(); shells.update(); wood.update(); sea.update(); } };
 }

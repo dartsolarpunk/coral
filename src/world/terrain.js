@@ -1,6 +1,6 @@
 // Island + sea floor. CDLOD mesh whose vertices read layout.height from a float texture (0.5 m texels, exact at every fine vertex),
 // eight-layer height-blended ground material, baked sky-visibility light map, wet sand that follows the waves.
-// Near the camera: relief marching with self-shadowing (sand ripples, cracks, stones, strata, paw prints), a micro layer at 0.3 mm per texel, sun glints,
+// Near the camera: walked relief that shades itself (core/relief.js; sand ripples, cracks, stones, strata, paw prints), a micro layer at 0.3 mm per texel, sun glints,
 // and water that stands in the relief (puddles after rain, ripple troughs and prints on the beach).
 // Mirror mask: opaque pixels carry alpha 1; standing water writes alpha = 1 - mirror strength (0 = perfect mirror, the sky's reflection is already in rgb).
 // Where core/shaderlib.js packs sun share and gloss into the alpha (values from 2 up) that wins: it reads the water's roughness, about .05.
@@ -10,6 +10,7 @@ import { NOISE, patch } from '../core/shaderlib.js';
 import { smoothstep, noise2, fbm2 } from '../core/util.js';
 import { QuadLod, LOD_VERT, LOD_DEFINES } from './lod.js';
 import { groundTextures, TILE, DEPTH, PIVOT, MTILE, NRM_DECODE, texelsRead } from './groundtex.js';
+import { RELIEF, reliefUniform } from '../core/relief.js';
 import { seaState, SEA_GLSL } from './sea.js';
 
 const NEAR = 512, NE = 0.5, NH = 128, FAR = 257, FE = 2.5, FH = WORLD_SIZE / 2;
@@ -130,7 +131,9 @@ float terrainH(vec2 p){ vec4 q=terrainRaw(p); return q.x+q.y; }
 vec3 terrainN(vec2 p){ vec4 q=terrainRaw(p); return vec3(q.z,sqrt(max(.01,1.-q.z*q.z-q.w*q.w)),q.w); }
 `;
 
-const F = (v, n = 5) => v.toFixed(n), LQ = TILE.map((t) => F(1 / t)), RDEP = DEPTH.map((d, i) => (i === 4 ? 0.17 : d)); // the cliff's drawn depth is .42 m; marching that far would smear, so the relief uses .17
+const F = (v, n = 5) => v.toFixed(n), LQ = TILE.map((t) => F(1 / t)), RDEP = [0.034, 0.058, 0.058, 0.060, 0.26, 0.068], /* metres the relief is drawn deep. More than DEPTH, which the water levels and the painted normals go by; the normals are turned up to match (NK) */ NK = RDEP.map((d, i) => F(i === 4 ? 1.2 : Math.min(1.9, (d / DEPTH[i]) ** 0.8), 2));
+/** height in metres of the broad lumps, on soft ground and on rock */
+const LUMP = ['.40', '.75'];
 /** functions + per-pixel globals of the ground material */
 const GROUND_FN = /* glsl */`
 vec3 gN,gRip=vec3(0.); vec2 gP,gVo; float gR,gAO,gSky,gCan,gFilm,gRock,gHz,gVb,gNy,gSh=1.,gGl=0.,gFp,gW=-1.,gWm=0.,gMir=0.,gSand,gT;
@@ -140,11 +143,10 @@ void tap(float l,vec2 uv,vec2 dx,vec2 dy,out vec4 a,out vec4 n){ vec3 u=vec3(uv,
   if(gVb>.01){ vec3 v=vec3(uv+gVo,l); vec4 a2=textureGrad(tAlb,v,dx,dy),n2=textureGrad(tNrm,v,dx,dy); float k=clamp(gVb+(a2.a-a.a)*1.2*gVb*(1.-gVb)*4.,0.,1.); a=mix(a,a2,k); n=mix(n,n2,k); }
 #endif
   a.rgb*=a.rgb; n=gtN(n); }
-#if POM > 0
 // height of the relief above the mesh in metres: dominant layer + paw prints
-float rLay,rLod,rPiv,rDep,rFade; bool rPr=false;
+float rLay,rLod,rPiv,rDep,rFade; bool rPr=false; vec2 rU,rP,rUd,rPd;
 float elev(vec2 uv,vec2 p){ float h=(textureLod(tHgt,vec3(uv,rLay),rLod).r-rPiv)*rDep; if(rPr){ vec2 q=textureLod(tPrint,p/PRM,0.).rg; h=h*(1.-.8*q.g)+(q.r-.502)*PRH*rFade; } return h; }
-#endif
+#define ELEV(e) elev(rU+rUd*(e),rP+rPd*(e))
 /** Sun glints on single grains. Cells have fixed places in the world and double in size with distance (two sizes cross-faded), each with its own mirror direction. */
 float glintAt(vec2 p,float c,vec2 hs){ vec2 q=p/c,i=floor(q),r=h22(i+3.1),m=(h22(i+41.7)-.5)*1.9; float d=length(q-i-.3-.4*r); vec2 e=hs-m; return smoothstep(.40,.12,d)*exp(-dot(e,e)*640.)*(.0016/c); }
 float glint(vec2 p,vec3 H,vec3 n,float fp){ vec2 hs=H.xz/max(H.y,.2)-n.xz/max(n.y,.2)*.35; float l=max(log2(fp*1.5/.0016),0.),k=floor(l); float c=.0016*exp2(k); return 13.*mix(glintAt(p,c,hs),glintAt(p,c*2.,hs),l-k); }
@@ -173,64 +175,80 @@ const float wD=0.;
   #endif
 #endif
  float wL=k*clamp(S.g*1.25+(m2.b-.5)*1.3*smoothstep(0.,.3,S.g),0.,1.),wG=k-wL;
-float sAmp=.35+1.1*smoothstep(.35,.65,m1.g+.4*(m2.a-.5)),sh=1.; vec3 V=(cameraPosition-vWp)/cd,Vs=V/max(dot(V,N),.2),Q=vWp;
+float cav=1.,sAmp=.35+1.1*smoothstep(.35,.65,m1.g+.4*(m2.a-.5)),sh=1.; vec3 V=(cameraPosition-vWp)/cd,Vs=V/max(dot(V,N),.2),Q=vWp;
 // --- standing water: level above the mesh in metres. Rain fills the cracks, then the basins; on the beach ground water stands in ripple troughs and prints
 #if G_WET
 float flatK=smoothstep(.955,.988,N.y)*(1.-wR)*step(.05,y)*(inN?1.:0.),tide=S.r*smoothstep(.62,.28,y),ckL=max(uPud.x*(1.-S.r),tide),poL=max(uPud.y*(1.-S.r*.9),tide*.8); gT=-.010+.0065*ckL+L.a*${F(POOL, 4)}*poL; bool wet=flatK>.01&&max(ckL,poL)>.01&&cd<70.;
 if(wet&&L.a*poL>.2&&cd<WAVES){ gRip=ripples(P,cd); Q-=Vs*max(gT,0.)*.72+vec3(gRip.x,0.,gRip.y)*max(gT,0.)*.8; } // the bed seen through the flat water, bent by it
 #endif
+#if G_FAR
+sh=1.-.10*smoothstep(.75,.15,uSunR.y);
+#else
 // --- relief: march the view ray through the height field of the strongest layer (parallax occlusion), then toward the light for self-shadowing
-#if POM > 0
-if(cd<9.5){ float w0=.0; vec3 du=vec3(0.); vec2 u0=vec2(0.); rDep=0.; rLay=0.; rPiv=.5; float q=1.;
+if(cd<uRelief.y){ float w0=.0,q=1.; rDep=0.; rLay=0.; rPiv=.5;
   #define DOM(w,l,q_,d,p_) if(w>w0){ w0=w; rLay=l; q=q_; rDep=d; rPiv=p_; }
-  DOM(wG,1.,${LQ[1]},0.,.5) DOM(wL,2.,${LQ[2]},${F(RDEP[2] * 0.5)},${F(PIVOT[2])})
+  DOM(wG,1.,${LQ[1]},${F(RDEP[1])},.42) DOM(wL,2.,${LQ[2]},${F(RDEP[2])},${F(PIVOT[2])})
+  #if G_EDGE
+  DOM(wS,0.,${LQ[0]},${F(RDEP[0])}*sAmp,${F(PIVOT[0])})
+  #endif
   #if G_DIRT
   DOM(wD,3.,${LQ[3]},${F(RDEP[3])},${F(PIVOT[3])})
   #endif
   #if G_EDGE
-  DOM(wS,0.,${LQ[0]},${F(RDEP[0])}*sAmp,${F(PIVOT[0])}) DOM(wP,5.,${LQ[5]},${F(RDEP[5])},${F(PIVOT[5])}) DOM(wR,4.,${LQ[4]},${F(RDEP[4])},${F(PIVOT[4])})
+  DOM(wP,5.,${LQ[5]},${F(RDEP[5])},${F(PIVOT[5])}) DOM(wR,4.,${LQ[4]},${F(RDEP[4])},${F(PIVOT[4])})
   #endif
-  rFade=smoothstep(9.5,5.5,cd); float sn=1.-.8*uSnowT; rDep*=rFade*smoothstep(.5,.8,w0)*sn*min(1.,.35+dot(V,N)*1.6); if(reef>.01) rDep=0.;
+  rFade=smoothstep(1.,.58,cd/(uRelief.x*(rLay==1.?.72:1.))); rDep*=smoothstep(.45,.75,w0)*(1.-.8*uSnowT); if(reef>.01) rDep=0.;
   #if G_DIRT
-  rPr=cd<9.&&max(max(wS,wD),uSnowT)>.3&&y>-.4&&textureLod(tPrint,P/PRM,5.).g>.004;
+  rPr=cd<min(9.,uRelief.x)&&max(max(wS,wD),uSnowT)>.3&&y>-.4&&textureLod(tPrint,P/PRM,5.).g>.004;
   #endif
   if(rDep>.0008||rPr){
-    vec3 an=abs(N); int ax=rLay==4.?(an.x>an.y*.9&&an.x>an.z?0:(an.z>an.y*.9?2:1)):1; vec3 W=Q*q; u0=ax==1?W.xz:(ax==0?W.zy:W.xy); if(rLay!=4.) u0+=vo;
-    vec3 vq=Vs*q; vec2 uS=ax==1?vq.xz:(ax==0?vq.zy:vq.xy); rLod=max(log2(gFp*q*THN)+.5,0.);
-    float eT=(1.-rPiv)*rDep+(rPr?.012*rFade:0.),eB=-rPiv*rDep-(rPr?.034*rFade:0.),len=length(uS)*(eT-eB)*THN*exp2(-rLod); int n=int(clamp(ceil(len*.55),3.,float(POM))); float st=(eT-eB)/float(n),e=eT,h=elev(u0+uS*e,Q.xz+Vs.xz*e),pe=e+st,ph=h-st;
-    for(int i=0;i<POM;i++){ if(h>=e||i>=n) break; pe=e; ph=h; e-=st; h=elev(u0+uS*e,Q.xz+Vs.xz*e); }
-    float a=max(h-e,0.),b=max(pe-ph,1e-5); e=mix(pe,e,clamp(b/(a+b),0.,1.)); Q+=Vs*e; u0+=uS*e;
-  #if PSH > 0
-    float nl=dot(N,uSunR); if(nl>.01&&uSunR.y>0.){ vec3 Ls=uSunR/max(nl,.13),lq=Ls*q; vec2 uL=ax==1?lq.xz:(ax==0?lq.zy:lq.xy); float rise=eT-e,oc=0.; rLod+=.5; if(rise>.0005){ for(int i=1;i<=PSH;i++){ float t=float(i)/float(PSH); t*=t*.6+.4; float er=e+rise*t; oc=max(oc,(elev(u0+uL*rise*t,Q.xz+Ls.xz*rise*t)-er)/(.0016+rise*t*.55)); } sh=1.-clamp(oc*1.15-.05,0.,1.)*.92; } }
+  #if G_EDGE
+    vec3 an=abs(N); int ax=rLay==4.?(an.x>an.y*.9&&an.x>an.z?0:(an.z>an.y*.9?2:1)):1;
+  #else
+    const int ax=1;
   #endif
-  } }
-sh=mix(1.-.10*smoothstep(.75,.15,uSunR.y)*(1.-wG),sh,smoothstep(9.5,6.,cd));
+    vec3 W=Q*q; rU=ax==1?W.xz:(ax==0?W.zy:W.xy); if(rLay!=4.) rU+=vo; rP=Q.xz;
+    rLod=max(log2(gFp*q*THN)+.5,0.); float e=0.,full=rDep,eT;
+  #if POM > 0
+    if(rFade>0.){ vec3 vq=Vs*q; rUd=ax==1?vq.xz:(ax==0?vq.zy:vq.xy); rPd=Vs.xz; rDep*=rFade*min(1.,.35+dot(V,N)*1.6); float eB=-rPiv*rDep-(rPr?.034*rFade:0.); eT=(1.-rPiv)*rDep+(rPr?.012*rFade:0.);
+      RELIEF_WALK(ELEV,eT,eB,length(rUd)*(eT-eB)*THN*exp2(-rLod)*.3,e) Q+=Vs*e; rU+=rUd*e; rP=Q.xz; if(!rPr){ e*=full/max(rDep,1e-4); rDep=full; } }
+    else
+  #endif
+    e=elev(rU,rP);
+    { float hb=textureLod(tHgt,vec3(rU,rLay),max(rLod,1.)+4.).r; cav=clamp(1.+((rDep>.0008?(e/rDep+rPiv):hb)-hb)*smoothstep(uRelief.y,uRelief.y*.6,cd)*(rLay==4.?.6:1.5),.45,1.18); } // lower than its surroundings = less sky
+    // the bumps' own shadow. It goes on past the walked relief with fewer looks
+    float nl=dot(N,uSunR); if(nl>.01&&uSunR.y>0.){ eT=(1.-rPiv)*rDep+(rPr?.012*rFade:0.); vec3 Ls=uSunR/max(nl,.13),lq=Ls*q; rUd=ax==1?lq.xz:(ax==0?lq.zy:lq.xy); rPd=Ls.xz; rLod+=.5; float rise=eT-e; if(rise>.0005&&length(rUd)*rise*THN*exp2(-rLod)>.4){ float lk=reliefLooks(cd); RELIEF_SUN(ELEV,e,lk>1.?rise:rise*.6,lk,sh) } }
+  }
+  sh=mix(1.-.10*smoothstep(.75,.15,uSunR.y),sh,smoothstep(uRelief.y,uRelief.y*.6,cd)); }
+else sh=1.-.10*smoothstep(.75,.15,uSunR.y);
 #endif
 P=Q.xz;
 // height blend: layers are folded in one by one, the taller texel wins across a soft seam
 vec4 a,n,A=vec4(0.),T=vec4(0.,0.,1.,1.); vec3 rn=vec3(0.); float H=-9.,kS=0.,kC=0.,kJ,el=0.,hollow=.72+.56*L.b;
 #define JOIN(w,nv,d_,p_) { float h=w+a.a*.8*min(1.,w*5.),j=clamp((h-H)*3.6+.5,0.,1.); A=mix(A,a,j); T.zw=mix(T.zw,n.zw,j); rn=mix(rn,nv,j); el=mix(el,(a.a-p_)*d_,j); H=max(H,h); kS*=1.-j; kC*=1.-j; kJ=j; }
 #define JOIN_SOFT(w,nv,d_,p_) JOIN(w,nv,d_,p_) el+=.014*kJ; // plants and leaves soak up the first water: only real basins flood
-if(wG>.02){ float q=${LQ[1]}; tap(1.,P*q+vo,dX*q,dY*q,a,n); a.rgb*=mix(vec3(1.),mix(vec3(1.25,1.05,.62),vec3(.80,1.04,.80),smoothstep(.3,.7,m1.b)),.75)*hollow; JOIN_SOFT(wG,vec3(n.x,0.,n.y),.022,.62) }
-if(wL>.02){ float q=${LQ[2]}; tap(2.,P*q+vo,dX*q,dY*q,a,n); a.rgb*=hollow; JOIN_SOFT(wL,vec3(n.x,0.,n.y),${F(DEPTH[2])},${F(PIVOT[2])}) }
+if(wG>.02){ float q=${LQ[1]}; tap(1.,P*q+vo,dX*q,dY*q,a,n); a.rgb*=mix(vec3(1.),mix(vec3(1.25,1.05,.62),vec3(.80,1.04,.80),smoothstep(.3,.7,m1.b)),.75)*hollow; JOIN_SOFT(wG,vec3(n.x,0.,n.y)*${NK[1]},.022,.62) }
+if(wL>.02){ float q=${LQ[2]}; tap(2.,P*q+vo,dX*q,dY*q,a,n); a.rgb*=hollow; JOIN_SOFT(wL,vec3(n.x,0.,n.y)*${NK[2]},${F(DEPTH[2])},${F(PIVOT[2])}) }
 #if G_EDGE
-if(wS>.02){ float q=${LQ[0]}; tap(0.,P*q+vo,dX*q,dY*q,a,n); a.rgb*=mix(vec3(1.10,1.02,.90),vec3(1.04,1.,.96),m2.a); n.xy*=sAmp; JOIN(wS,vec3(n.x,0.,n.y),${F(DEPTH[0])}*sAmp,${F(PIVOT[0])}) kS=mix(kS,1.,kJ); }
+if(wS>.02){ float q=${LQ[0]}; tap(0.,P*q+vo,dX*q,dY*q,a,n); a.rgb*=mix(vec3(1.10,1.02,.90),vec3(1.04,1.,.96),m2.a); n.xy*=sAmp; JOIN(wS,vec3(n.x,0.,n.y)*${NK[0]},${F(DEPTH[0])}*sAmp,${F(PIVOT[0])}) kS=mix(kS,1.,kJ); }
 #endif
 #if G_DIRT
-if(wD>.02){ float q=${LQ[3]}; tap(3.,P*q+vo,dX*q,dY*q,a,n); a.rgb*=hollow; JOIN(wD,vec3(n.x,0.,n.y),${F(DEPTH[3])},${F(PIVOT[3])}) }
+if(wD>.02){ float q=${LQ[3]}; tap(3.,P*q+vo,dX*q,dY*q,a,n); a.rgb*=hollow; JOIN(wD,vec3(n.x,0.,n.y)*${NK[3]},${F(DEPTH[3])},${F(PIVOT[3])}) }
 #endif
 #if G_EDGE
-if(wP>.02){ float q=${LQ[5]}; tap(5.,P*q+vo,dX*q,dY*q,a,n); if(reef>.01){ vec3 cc=mix(vec3(.40,.23,.17),vec3(.17,.21,.13),smoothstep(.35,.6,m2.a)); cc=mix(cc,vec3(.30,.25,.31),smoothstep(.55,.7,m2.r)); a.rgb=mix(a.rgb,cc*(.35+1.3*a.a),reef); } JOIN(wP,vec3(n.x,0.,n.y),${F(DEPTH[5])},${F(PIVOT[5])}) }
+if(wP>.02){ float q=${LQ[5]}; tap(5.,P*q+vo,dX*q,dY*q,a,n); if(reef>.01){ vec3 cc=mix(vec3(.40,.23,.17),vec3(.17,.21,.13),smoothstep(.35,.6,m2.a)); cc=mix(cc,vec3(.30,.25,.31),smoothstep(.55,.7,m2.r)); a.rgb=mix(a.rgb,cc*(.35+1.3*a.a),reef); } JOIN(wP,vec3(n.x,0.,n.y)*${NK[5]},${F(DEPTH[5])},${F(PIVOT[5])}) }
 #endif
 vec3 bw=vec3(0.,1.,0.);
 #if G_EDGE
 if(wR>.02){ float q=${LQ[4]}; vec3 b=pow(abs(N),vec3(5.)); b.y*=.8; b/=b.x+b.y+b.z; b=max(b-.12,0.); b/=b.x+b.y+b.z; bw=b; vec3 dx=dX3*q,dy=dY3*q,u=Q*q,cn=vec3(0.); vec4 ca=vec4(0.),c,t; vec2 ro=vec2(0.); gVb=0.;
   if(b.x>.01){ tap(4.,u.zy,dx.zy,dy.zy,c,t); ca+=c*b.x; ro+=t.zw*b.x; cn+=vec3(0.,t.y,t.x)*b.x; } if(b.z>.01){ tap(4.,u.xy,dx.xy,dy.xy,c,t); ca+=c*b.z; ro+=t.zw*b.z; cn+=vec3(t.xy,0.)*b.z; } if(b.y>.01){ tap(4.,u.xz,dx.xz,dy.xz,c,t); ca+=c*b.y; ro+=t.zw*b.y; cn+=vec3(t.x,0.,t.y)*b.y; }
   // the same rock again at 3x size for the big ledges and faults
-  const float g=.31; bool sx=b.x>b.z; vec2 su=sx?u.zy:u.xy,sd=sx?dx.zy:dx.xy,se=sx?dy.zy:dy.xy; tap(4.,su*g,sd*g,se*g,c,t); cn+=(sx?vec3(0.,t.y,t.x):vec3(t.xy,0.))*1.1; ca.rgb*=.35+3.1*dot(c.rgb,vec3(.4)); ro.y*=mix(1.,t.w,.8);
+  const float g=.31; float kx=smoothstep(.35,.65,b.x/(b.x+b.z+1e-4)),lm=0.,ao=0.; if(kx>.01){ tap(4.,u.zy*g,dx.zy*g,dy.zy*g,c,t); cn+=vec3(0.,t.y,t.x)*1.25*kx; lm+=dot(c.rgb,vec3(.4))*kx; ao+=t.w*kx; } if(kx<.99){ tap(4.,u.xy*g,dx.xy*g,dy.xy*g,c,t); cn+=vec3(t.xy,0.)*1.25*(1.-kx); lm+=dot(c.rgb,vec3(.4))*(1.-kx); ao+=t.w*(1.-kx); } ca.rgb*=.35+3.1*lm; ro.y*=mix(1.,ao,.8);
   a=ca; n=vec4(0.,0.,ro); JOIN(wR,cn*1.15,0.,0.) kC=mix(kC,1.,kJ); }
 #endif
-vec3 col=A.rgb*(.78+.44*m1.a);
+// lumps of half a metre to two, too broad for the tiles: they carry light and shade across lawns and paths at any distance
+{ const float ld=1.5/256.; vec2 lp=P*.093+.37; vec2 lg=(vec2(texture2D(tMacro,lp+vec2(ld,0.)).r,texture2D(tMacro,lp+vec2(0.,ld)).r)-texture2D(tMacro,lp).r)*(.093/ld); rn.xz-=lg*mix(${LUMP[0]},${LUMP[1]},wR)*smoothstep(-.2,.3,y); T.w*=mix(1.,.72+.42*m2.r,.8); }
+T.w*=min(cav,1.); vec3 col=A.rgb*(.78+.44*m1.a)*mix(1.,cav,.55);
 // --- micro detail: grains, crumbs, veins, crystals, moss leaflets. Coarse copy to 9 m, fine copy (0.3 mm per texel) to 3.5 m
 #if MICRO > 0
 if(cd<(MICRO>1?8.5:3.2)&&uSnowT<.9){ float ml=1.,mq=${F(1 / MTILE[1])},ms=wD+wP,w0=ms; vec3 am=vec3(.75,.55,.8); // normal, brightness, tint strength
@@ -245,7 +263,7 @@ if(cd<(MICRO>1?8.5:3.2)&&uSnowT<.9){ float ml=1.,mq=${F(1 / MTILE[1])},ms=wD+wP,
 #endif
 // --- paw prints pressed into sand, mud and snow
 #if G_DIRT
-#if POM > 0
+#if !G_FAR
 if(rPr){
 #else
 if(cd<7.&&max(max(wS,wD),uSnowT)>.3&&y>-.4&&textureLod(tPrint,P/PRM,5.).g>.004){ float rFade=smoothstep(7.,5.,cd);
@@ -297,21 +315,21 @@ export async function createTerrain(ctx) {
   // what kinds of ground each node holds: 4 = the strip the waves wash, 3 = sand above it, 2 = rock, gravel, sea floor and all past the splat map, 1 = worn trail, 0 = grass and leaf litter only
   const kinds = [], O4 = {}; { const n = WORLD_SIZE / L0, a = new Uint8Array(n * n), sp = maps.tSplat.image.data; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x0 = -FH + i * L0, z0 = -FH + j * L0; let k = 0, lo = 99, hi = -99; const off = Math.max(Math.abs(x0 + 4), Math.abs(z0 + 4)) > 122; if (off) { bounds(x0, z0, L0, O4); lo = O4.min; hi = O4.max; k = 2; } else for (let v = -1; v <= L0 / NE + 1; v++) for (let u = -1; u <= L0 / NE + 1; u++) { const q = Math.round((z0 + NH) / NE + v) * NEAR + Math.round((x0 + NH) / NE + u), h = maps.near[q]; lo = Math.min(lo, h); hi = Math.max(hi, h); if (sp[q * 4] > 3 && h > -0.5) k = 3; else if (k < 2 && (h < 0 || sp[q * 4 + 3] > 3 || Math.hypot(maps.near[q + 1] - h, maps.near[q + NEAR] - h) / NE > 0.48)) k = 2; else if (k < 1 && sp[q * 4 + 2] > 3) k = 1; } if (lo < 1.05 && hi > -0.6) k = 4; a[j * n + i] = k; } kinds.push({ n, a });
     for (let l = 1; l < 5; l++) { const p = kinds[l - 1], m = p.n >> 1, b = new Uint8Array(m * m); for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const k = j * 2 * p.n + i * 2; b[j * m + i] = Math.max(p.a[k], p.a[k + 1], p.a[k + p.n], p.a[k + p.n + 1]); } kinds.push({ n: m, a: b }); } }
-  const r0 = () => 26 + 8 * ctx.quality.terrain; const lod = new QuadLod({ half: FH, root: 128, cell: 0.5, r0: r0(), bounds, kinds: 7, kind(x, z, s, l, d) { const K = kinds[l], k = K ? K.a[Math.floor((z + FH) / s) * K.n + Math.floor((x + FH) / s)] ?? 4 : 4; return d > 12 ? (k > 3 ? 6 : k > 1 ? 5 : 4) : Math.min(k, 3); } });
+  const r0 = () => 26 + 8 * ctx.quality.terrain; const lod = new QuadLod({ half: FH, root: 128, cell: 0.5, r0: r0(), bounds, kinds: 7, kind(x, z, s, l, d) { const K = kinds[l], k = K ? K.a[Math.floor((z + FH) / s) * K.n + Math.floor((x + FH) / s)] ?? 4 : 4; return d > Math.max(12, ctx.relief?.value.y ?? 0) ? (k > 3 ? 6 : k > 1 ? 5 : 4) : Math.min(k, 3); } });
 
   const prints = pawPrints(ctx, mapU, sea), pud = puddles(ctx, maps); let tier = '';
-  // one material for each kind of ground, so that no pixel carries the code for ground that is not there: grass and litter, trail, everything; then the same past 12 m, where relief, grains and prints have faded out. wet = after rain or in snow
+  // one material for each kind of ground, so that no pixel carries the code for ground that is not there: grass and litter, trail, everything; then the same past the metres where bumps shade each other (relief.lit, 12 at least), where relief, grains and prints have faded out. wet = after rain or in snow
   const KIND = { litter: [0, 0, 0, 0], trail: [1, 0, 0, 0], rock: [1, 1, 0, 0], shore: [1, 1, 2, 0], far: [1, 0, 0, 1], farRock: [1, 1, 0, 1], farShore: [1, 1, 2, 1], wet: [1, 0, 1, 0], farWet: [1, 0, 1, 1] }, mats = {}; // trail, all layers, standing water (2: and waves), far
   for (const k in KIND) { const [G_DIRT, G_EDGE, G_WET] = KIND[k], m = (mats[k] = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 })); m.defines = { ...m.defines, ...LOD_DEFINES, G_DIRT, G_EDGE, G_WET, PRM: PRINT_M.toFixed(1), PRH: PRINT_H.toFixed(3), VARY: low ? '.03' : '.07', PRN: prints.res.toFixed(1) }; }
   /** detail steps by tier: relief march, relief shadow, micro taps */
-  const detail = () => { const t = ctx.quality.key; if (t === tier) return; tier = t; const d = { waves: (DETAIL[t] || DETAIL.medium).waves, ...ctx.quality.relief }; for (const k in mats) { const far = KIND[k][3], m = mats[k]; Object.assign(m.defines, { THN: texelsRead(tex.res, ctx.quality), POM: far ? 0 : d.pom, PSH: far ? 0 : d.shadow, MICRO: far ? 0 : d.micro, WAVES: d.waves }); m.needsUpdate = true; } }; detail();
-  const U = { ...mapU, ...sea.uniforms, uLod: lod.uLod, tAlb: { value: tex.albedo }, tNrm: { value: tex.normal }, tHgt: { value: tex.height }, tMic: { value: tex.micro }, ...pud.u, uTimeG: ctx.uniforms.uTime, uWindG: ctx.uniforms.uWind, tLight: { value: light.rt.texture }, tSplat: { value: maps.tSplat }, tMacro: { value: tNoise }, uShadowR: { value: ctx.quality.shadowRange }, uSunR: ctx.uniforms.uSunDir, uSunC: ctx.uniforms.uSunColor, uSnowT: ctx.uniforms.uSnow, tPrint: { value: prints.texture } };
+  const detail = () => { const t = ctx.quality.key; if (t === tier) return; tier = t; const d = { waves: (DETAIL[t] || DETAIL.medium).waves, ...ctx.quality.relief }; for (const k in mats) { const far = KIND[k][3], m = mats[k]; Object.assign(m.defines, { THN: texelsRead(tex.res, ctx.quality), POM: far ? 0 : d.pom, PSH: far ? 0 : d.shadow, MICRO: far ? 0 : d.micro, G_FAR: far, WAVES: d.waves }); m.needsUpdate = true; } }; detail();
+  const relief = reliefUniform(ctx), U = { ...mapU, uRelief: relief, ...sea.uniforms, uLod: lod.uLod, tAlb: { value: tex.albedo }, tNrm: { value: tex.normal }, tHgt: { value: tex.height }, tMic: { value: tex.micro }, ...pud.u, uTimeG: ctx.uniforms.uTime, uWindG: ctx.uniforms.uWind, tLight: { value: light.rt.texture }, tSplat: { value: maps.tSplat }, tMacro: { value: tNoise }, uShadowR: { value: ctx.quality.shadowRange }, uSunR: ctx.uniforms.uSunDir, uSunC: ctx.uniforms.uSunColor, uSnowT: ctx.uniforms.uSnow, tPrint: { value: prints.texture } };
   for (const k in mats) { patch(mats[k], 'island', U, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${TERRAIN_GLSL}${LOD_VERT}\nvarying vec3 vWp,vNg;
       vec4 hRaw(vec2 p){ if(max(abs(p.x),abs(p.y))<127.4) return texelFetch(tHNear,ivec2(floor((p+128.)*2.+.5)),0); return terrainRaw(p); }`)
       .replace('#include <beginnormal_vertex>', `float mo; vec4 lp=lodPos(position.xz,mo); vec4 ha=hRaw(lp.xy),hb=mo>0.?hRaw(lp.zw):ha; vec2 nxz=mix(ha.zw,hb.zw,mo); vec3 objectNormal=vec3(nxz.x,sqrt(max(.01,1.-dot(nxz,nxz))),nxz.y); vNg=objectNormal;`)
       .replace('#include <begin_vertex>', `vec2 pxz=mix(lp.xy,lp.zw,mo); vec3 transformed=vec3(pxz.x,mix(ha.x+ha.y,hb.x+hb.y,mo),pxz.y); vWp=transformed;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nprecision highp sampler2DArray; varying vec3 vWp,vNg; uniform sampler2DArray tAlb,tNrm,tHgt,tMic; uniform sampler2D tLight,tSplat,tMacro,tHNear,tPrint; uniform float uShadowR,uSnowT,uTimeG; uniform vec2 uWindG; uniform vec3 uSunR,uSunC; uniform vec4 uPud,uRing[6]; ${SEA_GLSL}${NRM_DECODE}${GROUND_FN}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nprecision highp sampler2DArray; varying vec3 vWp,vNg; uniform sampler2DArray tAlb,tNrm,tHgt,tMic; uniform sampler2D tLight,tSplat,tMacro,tHNear,tPrint; uniform float uShadowR,uSnowT,uTimeG; uniform vec2 uWindG; uniform vec3 uSunR,uSunC; uniform vec4 uPud,uRing[6]; ${SEA_GLSL}${NRM_DECODE}${RELIEF}${GROUND_FN}`)
       .replace('#include <map_fragment>', GROUND_MAP)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gR;')
       .replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(gN,0.)).xyz);\n#include <normal_fragment_maps>')
@@ -331,5 +349,5 @@ export async function createTerrain(ctx) {
     const tmp = [mats.wet, mats.farWet].map((m, i) => { const o = new THREE.Mesh(lod.geometries[i], m); o.receiveShadow = true; return o; }), g = new THREE.Group(); g.add(...tmp); const r = ctx.renderer, t = r.getRenderTarget(); r.setRenderTarget(ctx.pipeline?.rtA ?? t); const p = r.compileAsync ? r.compileAsync(g, ctx.camera, ctx.scene) : Promise.resolve(); r.setRenderTarget(t); p.then(() => { wetReady = true; set(); }, set); };
   ctx.events.on('quality', () => { detail(); lod.r0 = r0(); U.uShadowR.value = ctx.quality.shadowRange; });
   const timing = { textures: t1 - t0, maps: t2 - t1, light: performance.now() - t2 };
-  return { mesh, meshes, lod, timing, lightmap: light.rt.texture, puddles: ctx.puddles, update(dt = 0) { prints.follow(); prints.wear(dt); pud.update(dt); rainy(); const c = ctx.camera.position; lod.update(ctx.camera, Math.max(0, c.y - Math.max(-13, ctx.terrainMaps.heightAt(c.x, c.z)))); } };
+  return { mesh, meshes, lod, timing, lightmap: light.rt.texture, puddles: ctx.puddles, update(dt = 0) { relief.set(); prints.follow(); prints.wear(dt); pud.update(dt); rainy(); const c = ctx.camera.position; lod.update(ctx.camera, Math.max(0, c.y - Math.max(-13, ctx.terrainMaps.heightAt(c.x, c.z)))); } };
 }

@@ -14,7 +14,7 @@ Everything is made in code or baked from the panther graphic. No outside models,
 | Island ground | 1 | morphing quadtree | 8 ground materials, baked light map | yes | `src/world/terrain.js` |
 | Ocean and Mirror Pond | 2 | distance grid | waves, foam, caustics | swim, float | `src/world/ocean.js` |
 | Glass Garden and sun-shards | 1 + 12 | 1 | ray-traced glass in the shader | crystals | `src/life/shards.js` |
-| Tumble Yard: seesaw, gate, plate, swing, logs, crates, coconuts | about 25 | 1 | wood, rope, stone, coconut | rigid bodies | `src/game/props.js` |
+| Tumble Yard: seesaw, gate, plate, swing, logs, crates, coconuts | about 25 | 1 | crate wood, driftwood, log bark, sawn ends, rope, dressed stone, husk: colour, height, slope, roughness and cavity each, drawn in code (`src/core/surfaces.js`) | rigid bodies | `src/game/props.js` |
 | Birds, butterflies, insects, crabs, fish, dolphins, whale | about 230 | skipped when far | in shader | avoid the panther | `src/life/wildlife.js` |
 | Little floatplane, camp, fuel cans | 1 + 1 + 8 | 1 | enamel, wood, cloth, metal in shader | she walks on it, rigid crate | `src/story/plane.js`, `camp.js` |
 | Bird and rat of the crew | 2 | 1 | colours in the mesh | friends, never prey | `src/story/animals.js` |
@@ -22,6 +22,8 @@ Everything is made in code or baked from the panther graphic. No outside models,
 | Wild boars, dragon lizards, eagles, falcons | 5 + 3 + 3 + 3 | 3 each (24k, 16k, 14k, 14k triangles up close) | bristle, scale and feather tiles drawn in code | yes: hit, pushed, some carried | `src/wild`, `assets/wild-*.bin` |
 | Eagle nest, fish | 1 + 1 | 1 | | | `src/wild/wild.js` |
 | Sounds | about 70 | | | | `src/life/audio.js`, `src/life/bigcat.js`, `src/wild/voices.js` |
+
+Sources and credits: `docs/CREDITS.md`.
 
 The plane, bird, rat, next island, engine sound and the tune of the closing scene are original and made in code for this game. The plane is not modelled on any real maker's aircraft.
 
