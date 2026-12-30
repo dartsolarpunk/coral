@@ -108,8 +108,8 @@ export async function createController(ctx, animator = null) {
   const anchor = (s) => { const k = s && (s.c || s.a); if (k) supportPos.copy(k); };
   // ---- walking on branches. walk = {limb under the paws, t along it, that axis point last frame}
   const walk = { l: null, t: 0, p: V(), d: V(), r: 0 }; const isBranch = (s) => !!s && s.type === 'capsule' && (s.tag === 'limb' || s.tag === 'perch');
-  let sideT = 0, tipT = 0, beamT = 0, beamErr = 0, beamAt = null, beamOk = false; // beamT = seconds on this log or beam, beamErr = turn needed to stand along it
-  const beamUnder = (s) => { const k = beams.of(s); if (!k) { beamAt = null; return null; } if (s !== beamAt) { beamAt = s; beamT = 0; beamOk = beams.alone(s, k, pos); } return beamOk ? k : null; };
+  let sideT = 0, tipT = 0, beamT = 0, beamErr = 0, beamAt = null, beamOk = false, beamHeld = false; // beamT = seconds on this log or beam, beamErr = turn needed to stand along it
+  const beamUnder = (s) => { const k = beams.of(s); if (!k) { beamAt = null; return null; } if (s !== beamAt) { beamAt = s; beamT = 0; beamHeld = mag > 0.3; beamOk = beams.alone(s, k, pos); } return beamOk ? k : null; };
   /** At a fork the paws take the branch the stick points along. */
   function pickLimb(s) {
     let l = walk.l && walk.l.tree === s.ref.tree ? walk.l : s.ref, best = -9, pick = l; if (mag < 0.2) return l;
@@ -123,7 +123,8 @@ export async function createController(ctx, animator = null) {
     else { const q = beam || s; a.subVectors(q.b, q.a); const l2 = a.x * a.x + a.z * a.z; if (l2 < 0.04) return 0; const t = clamp(((pos.x - q.a.x) * a.x + (pos.z - q.a.z) * a.z) / l2), l = Math.sqrt(l2); ox = q.a.x + a.x * t - pos.x; oz = q.a.z + a.z * t - pos.z; ux = a.x / l; uz = a.z / l; r = beam ? beam.half : lerp(s.r, s.r2, t); walk.l = null;
       if (beam) { beamT += h; const al = fwd.x * ux + fwd.z * uz, sg = al >= 0 ? 1 : -1; beamErr = wrapAngle(Math.atan2(ux * sg, uz * sg) - yaw); if (mag > 0.1) { const w = wantDir.x * ux + wantDir.z * uz; if (Math.abs(w) > 0.35) end = (w > 0 ? 1 - t : t) * l; } } }
     const along = wantDir.x * ux + wantDir.z * uz, sx = wantDir.x - ux * along, sz = wantDir.z - uz * along, side = Math.hypot(sx, sz) * mag, high = pos.y - ph.groundY(pos.x, pos.z) > 1.5, lim = high ? F.wobble : 0.3;
-    sideT = mag > 0.85 && side > 0.8 ? sideT + h : Math.max(0, sideT - 2.5 * h); if (sideT > lim) { sideT = 0; if (high) { slip(sx / (side + 1e-3) * mag, sz / (side + 1e-3) * mag); return -1; } return 0; }
+    if (beam) { if (mag < 0.3 || beamT > 1) beamHeld = false; if (beamHeld) sideT = 0; } // the push that brought her up here does not carry her off the other side
+    sideT = mag > 0.85 && side > 0.8 && !(beam && beamHeld) ? sideT + h : Math.max(0, sideT - 2.5 * h); if (sideT > lim) { sideT = 0; if (high) { slip(sx / (side + 1e-3) * mag, sz / (side + 1e-3) * mag); return -1; } return 0; }
     // too thin or too steep further out: the first push only makes it feel its way, a hard one takes it over the end
     if (walk.l) { const st = walk.l.stand, q = walk.l.len, sg = along > 0 ? 1 : -1; const over = st ? (sg > 0 ? walk.t - st[1] : st[0] - walk.t) * q : 1; if (over > -0.05 && mag > 0.1 && Math.abs(along) > 0.35 && (sg > 0 || (st && st[0] > 0.02))) { out = sg; tipT = mag > 0.8 ? tipT + h : Math.max(0, tipT - h); if (tipT > lim * 1.35 && high) { tipT = 0; const q = state.wobbleSide * (fwd.x * ux + fwd.z * uz >= 0 ? 1 : -1); slip(uz * q + ux * sg * 0.35, -ux * q + uz * sg * 0.35); return -1; } } else tipT = Math.max(0, tipT - 2 * h); }
     if (end < 0.22) { tipT = mag > 0.85 ? tipT + h : Math.max(0, tipT - 2 * h); if (tipT < 0.45) { mag = 0; if (high) out = 1; } } else if (end < 9) { tipT = 0; mag = Math.min(mag, 0.25 + end * 0.55); } // the end of a log: she stops there, a long push takes her over it

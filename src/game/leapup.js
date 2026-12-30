@@ -87,7 +87,7 @@ export function createLeapUp(K, grip, beams) {
   return { T, find, go, steer, get on() { return T.on; }, end() { if (T.on) stop(); },
     /** Jump pressed (taps 1 or 2). Returns the target when there is something to get onto. */
     ask(taps, base) {
-      const sp = Math.hypot(vel.x, vel.z), stick = K.mag > 0.25; if (taps === 1 && (!stick || sp > 5.6)) return null; const u = stick ? K.wantDir : away.set(Math.sin(K.yaw), 0, Math.cos(K.yaw)); if (stick && sp > 2 && u.x * vel.x + u.z * vel.z < 0) return null;
+      const sp = Math.hypot(vel.x, vel.z), stick = K.mag > 0.25; if (taps === 1 && (!stick || sp > 8.8)) return null; const u = stick ? K.wantDir : away.set(Math.sin(K.yaw), 0, Math.cos(K.yaw)); if (stick && sp > 2 && u.x * vel.x + u.z * vel.z < 0) return null;
       const q = taps === 1 ? find(u.x, u.z, UP.single, UP.nearSingle, base) : find(u.x, u.z, UP.max, UP.near + Math.min(1, sp * 0.12), base); if (!q) return null; if (taps === 2 && sp > 5 && q.rise < 1.1) return null; /* at a run a low thing is leapt over, not onto */ return q;
     } };
 }
