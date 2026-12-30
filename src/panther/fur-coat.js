@@ -66,12 +66,13 @@ ivec2 at=ivec2(gl_InstanceID%${W},gl_InstanceID/${W}); uvec4 r0=texelFetch(uR0,a
 vec2 h1=unpackHalf2x16(r1.y), h3=unpackHalf2x16(r1.w), q1=unpackHalf2x16(r2.y); vec3 N=vec3(unpackHalf2x16(r1.x),h1.x), T=vec3(h1.y,unpackHalf2x16(r1.z)), B=cross(N,T), ka=vec3(unpackHalf2x16(r2.x),q1.x)/32., kb=vec3(q1.y,unpackHalf2x16(r2.z))/32., kc=vec3(unpackHalf2x16(r2.w),unpackHalf2x16(r0.w&0xffffu).x)/32.; vWet=h3.x; vNap=h3.y;
 float s0=aRow.x, turn=aSpot.w*6.2832, ca=cos(turn), sa=sin(turn); vec2 d=mat2(ca,sa,-sa,ca)*aKid.xy*aSpot.z*uReach; vec2 kd=vec2(aCurl.x*d.x+aCurl.y*d.y,aCurl.y*d.x+aCurl.z*d.y); cardP=root+T*d.x+B*d.y-N*.5*dot(d,kd); cardN0=normalize(N+T*kd.x+B*kd.y); { float x=d.x+s0*vLen*.8; cardN=normalize(N+T*(aCurl.x*x+aCurl.y*d.y)+B*(aCurl.y*x+aCurl.z*d.y)); } // its own place on the curved skin, lit like the skin it lies along
 float id=fract(aKid.z+aSpot.w*7.31), layer=floor(aKid.w), id2=fract(aKid.w+aSpot.w*3.77), id3=fract(id*57.3+id2*13.1); vec2 cuv=aSpot.xy+vec2(aJac.x*d.x+aJac.y*d.y,aJac.z*d.x+aJac.w*d.y)*min(1.,aCurl.w/uReach);
+hidden=dot(normalize(normalMatrix*cardN),normalize(-(modelViewMatrix*vec4(cardP,1.)).xyz))<-.30||vLen<.0026+.0034*id2;
 #ifdef FUR_RELIEF
-{ vec2 q=textureLod(uRelief,cuv,1.5).xy*2.-1.; cardN=normalize(cardN+(T*q.x+B*sign(aJac.w)*q.y)*.85); } // lit by the same folds and muscles as the underfur
+if(!hidden){ vec2 q=textureLod(uRelief,cuv,1.5).xy*2.-1.; cardN=normalize(cardN+(T*q.x+B*sign(aJac.w)*q.y)*.85); } // lit by the same folds and muscles as the underfur
 #endif
 vec3 objectNormal=cardN;`;
 export const CARD_BODY = /* glsl */`
-{ float s=aRow.x, s2=s*s, L=vLen; cardH=0.; vec3 toEye=normalize(-(modelViewMatrix*vec4(cardP,1.)).xyz); vRib.w=dot(normalize(normalMatrix*cardN),toEye); hidden=vRib.w<-.42||L<.0026+.0034*id2; vRib.xyz=vec3(id2,id*.98+layer,s); vEdge=vec2(aRow.y,0.); vStrand=T; vBlue=vec3(0.); transformed=cardP;
+{ float s=aRow.x, s2=s*s, L=vLen; cardH=0.; vec3 toEye=normalize(-(modelViewMatrix*vec4(cardP,1.)).xyz); vRib.w=dot(normalize(normalMatrix*cardN),toEye); vRib.xyz=vec3(id2,id*.98+layer,s); vEdge=vec2(aRow.y,0.); vStrand=T; vBlue=vec3(0.); transformed=cardP;
   if(!hidden){ vec3 k1=ka*3., k2=kb*1.5, c1=3.*k1-3.*k2+kc, c2=(-5.*k1+8.*k2-3.*kc)*1.5, c3=(k1-2.*k2+kc)*4.5; float dry=1.-.8*vWet, len=.78+.42*id3+.34*id*id; // the parent's curve, as long as this lock is
     vec3 o=s*(c1+s*(c2+s*c3)), tan1=c1+s*(2.*c2+3.*s*c3); float up=clamp(dot(kc,cardN)/L*2.6,0.,1.), lift=(.10*(id2-.45)+.26*pow(id2,24.)*layer)*dry; /* a coat pressed flat cannot sink into the skin */ vec3 side=cross(cardN,T);
     lift+=clamp(vNap,-.25,.7)*.45*dry; vec3 add=cardN0*L*lift*s*(1.-.35*s)+side*L*((id-.5)*.15*s*mix(1.,.4,vWet)+.03*sin(s*4.+id3*6.28)*s)+(side*sin(uTime*(7.+7.*id)+id3*40.-s*2.5)+cardN*.6*sin(uTime*(6.+6.*id3)+id*70.-s*2.))*L*s2*uAir*.12*dry+(side*(id3-.5)*.6+cardN*.25*id)*L*uStand*s;
