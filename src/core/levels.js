@@ -50,8 +50,8 @@ const ROWS = {
     { k: 0.5, every: 2, small: 0.009, dense: 5e4, cube: 192, cat: 192, fresh: 8, catEvery: 2, burst: 1, grass: true, far: 500 }, { k: 0.7, every: 1, small: 0.006, dense: 1e5, cube: 192, cat: 192, fresh: 6, catEvery: 1, burst: 1, grass: true, far: 700 }),
   // Coral's coat (panther/fur.js, fur-coat.js). parents = hairs spread over the whole body, kids = strips around each, bends = segments of a strip, hairs = single hairs cut out of a strip: parents x kids x hairs is what she wears up close, and
   // it thins out with distance and with `detail`, while the rest grow wider. strands = long loose hairs of 24 segments on top, guides = hairs the solver moves a frame, steps = through the undercoat, near = contacts a hair looks at, lod = body mesh under it
-  fur: row({ parents: 3500, kids: 11, bends: 2, hairs: 5, strands: 0, guides: 130, steps: 6, near: 5, lod: 1 }, { parents: 6000, kids: 14, bends: 3, hairs: 5, strands: 1500, guides: 260, steps: 8, near: 8, lod: 0 },
-    { parents: 9000, kids: 15, bends: 4, hairs: 5, strands: 5000, guides: 400, steps: 12, near: 12, lod: 0 }, { parents: 16000, kids: 15, bends: 4, hairs: 5, strands: 12000, guides: 400, steps: 12, near: 12, lod: 0 }),
+  fur: row({ parents: 3800, kids: 14, bends: 2, hairs: 3, strands: 0, guides: 130, steps: 6, near: 5, lod: 1 }, { parents: 6500, kids: 18, bends: 2, hairs: 3, strands: 1500, guides: 260, steps: 8, near: 8, lod: 0 },
+    { parents: 9500, kids: 20, bends: 3, hairs: 4, strands: 5000, guides: 400, steps: 12, near: 12, lod: 0 }, { parents: 16000, kids: 20, bends: 3, hairs: 4, strands: 12000, guides: 400, steps: 12, near: 12, lod: 0 }),
   adaptive: row(true, true, true),
 };
 export const LEVELS = {}; for (const l of ['low', 'medium', 'high', 'ultra']) LEVELS[l] = Object.fromEntries(Object.entries(ROWS).map(([k, r]) => [k, r[l]]));
