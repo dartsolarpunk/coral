@@ -65,7 +65,7 @@ async function boot() {
   ctx.scene.add(model.group); ctx.player.group = model.group;
   const animator = await part('motion', 'Stretching', () => createAnimator(ctx, { bones: model.bones, group: model.group }));
   const face = createFace(ctx, { bones: model.bones, group: model.group, model, animator });
-  const fur = await part('fur', 'Brushing the coat', () => (q.has('fur') ? createFur(ctx, { ...model, map: model.material.map }) : null));
+  const fur = await part('fur', 'Brushing the coat', () => (q.get('fur') === '0' ? null : createFur(ctx, { ...model, map: model.material.map })));
   const props = await part('props', 'Stacking crates', () => createProps(ctx));
   const controller = await part('controller', 'Finding footing', () => createController(ctx, animator));
   const camera = await part('camera', 'Framing the view', () => createCamera(ctx, controller));
@@ -88,12 +88,13 @@ async function boot() {
     plants.update(dt); saplings.update(dt); hud.update(dt); const aboard = story.update(dt, input); // aboard: Coral sits in the plane, or the closing scene runs
     if (!aboard) { catapult.before(dt, input); controller.update(dt, input); }
     if (P.mode === 'swim') { wetFor += dt; dryAt = -1; } else if (wetFor > 1) { wetFor = 0; dryAt = 0.5; }
-    if (dryAt > 0 && (dryAt -= dt) <= 0 && P.speed < 4) animator.shake();
+    if (dryAt > 0 && (dryAt -= dt) <= 0 && P.speed < 4) { animator.shake(); fur?.shake(); }
     if (aboard) story.pose(dt, animator); else animator.update(dt, controller.state); pose.update(dt); if (!aboard) { fight.update(dt, input); carry.update(dt, input); catapult.update(dt, input); } stones.update(dt); critters.update(dt); P.mouthPos = animator.info.mouthPos;
     props.update(dt); fort.update(dt); vines.update(dt); treasures.update(dt); if (!story.camera(dt, input)) camera.update(dt, input); face.update(dt, controller.state);
-    model.setLOD(camera.dist > 9 ? 1 : 0); model.update(dt); fur?.update(dt);
-    weather.update(dt); terrain.update(dt); rocks.update(dt); ocean.update(dt); deep.update(dt); reef.update(dt); shards.update(dt); life.update(dt); wild.update(dt); audio.update(dt); soundtrack.update();
-    ctx.physics.update(dt);
+    // the skin under a grown coat needs no detail unless the face fills the screen
+    model.setLOD(camera.mode === 'play' && camera.arm > (fur?.grown > 0.95 ? 1.9 : 9) ? 1 : 0); model.update(dt); fur?.update(dt);
+    weather.update(dt); terrain.update(dt); rocks.update(dt); ocean.update(dt); deep.update(dt); reef.update(dt); shards.update(dt); life.update(dt); wild.update(dt); audio.update(dt);
+    soundtrack.update(); ctx.physics.update(dt);
   };
   ctx.step = (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); ctx.pipeline.render(dt); };
 

@@ -15,7 +15,7 @@ Run, climb and swim as a blue panther on a living island. Hand-coded in Three.js
 | Jump | button on the look stick, or tap the stick | Space |
 | Climb | walk into a tree or boulder and keep holding forward | same |
 
-Settings (the gear) swap the sticks and change graphics, weather, time of day and sound. Find the 12 sun-shards.
+Settings (the gear) swap the sticks and change graphics, weather, time of day and sound. They also link to DART Meadow Studio and to its Buy Me a Coffee page. Find the 12 sun-shards.
 
 ## Run it yourself
 
