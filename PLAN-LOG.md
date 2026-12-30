@@ -124,6 +124,14 @@
 - Tools: dev/terrain.js `ctx.eye/wx/walk/pool/flicker/cost`; `node dev/ground-cost.mjs <rootA> <rootB> [tier] [size] [terrain|rocks]` compares CPU time of software GL; dev/groundtex.js?micro=1&l=0&rep=.33.
 - Gaps: relief has no silhouette (edges of boulders stay smooth); puddles reflect sky and sun, and the surroundings only where traced light is on (quality.rt 1+); the white rain rings are weather.js sprites, drawn over the shader's own rings; the bed under puddles does not receive the caustics of rain rings on the low tier beyond 9 m; no GPU timing on a phone. Software-GL cost of the ground pass alone against main before it: medium x1.22 over nine views (x1.44 with the lens 1 m away), low x1.21, boulders x1.23 at 5 m and x1.43 at 1.6 m.
 
+## Eyes and tongue (src/panther/eyes.js, tongue.js, gaze.js, tongue-moves.js, face.js)
+- Eye: cornea over a sunken bowl of iris, view ray refracted in the shader, round pupil that opens at night and when she hunts, limbal ring, shade and tear line of the lids, third eyelid in the inner corner. Lids are part of the same mesh and draw call.
+- Gaze: saccades (22 ms + 130 ms per radian), fixation on a world point with each eye aimed by itself, small drift, blinks on big jumps, slow blink at the camera. Numbers in `GAZE`.
+- Tongue: anchored in the throat, free of the jaw, four joints on springs that soften toward the tip, plus cupping in the shader. Moves: swallow, pant, roar, groom, nose lick, yawn. `HABIT` sets how often.
+- Upper lid: arched rim, `LID.arch`; it travels further than the corners need, so it closes on the lower lid along its whole length.
+- Cost: 0.02 to 0.04 ms a frame in node, 8k + 2k triangles, one more draw call while the mouth is open.
+- Checked in node with software WebGL2 (whole game, day, night, low and medium, traced light, plane ride, closing scene, walkthrough by groups); touch-check needs a real browser and was not run; not on a phone.
+- Also tried on the resculpted head (branch coral-sculpt): fits with no changes. The merge is on branch coral-face-newhead.
 ## Coral's voice and the Run switch (src/life/bigcat.js, hud.js, controller.js)
 - bigcat.js makes `roar0-2`, `effort0-2`, `hurt` and `purr` with a model of a big cat's throat: uneven folds, a 31 cm tube that the jaw opens, breath noise. No recordings. Each has a fixed seed, so what was measured is what plays. The old roar had 63% of its power under 200 Hz, where a phone speaker gives little; the new takes have 60 to 65% of theirs between 200 and 1600 Hz and is about 3 LU louder above 350 Hz in the finished mix (peak 0.79, nothing clipped).
 - `ROAR` (when the jaw opens and shuts) is the shared clock: panther/animator.js uses the same numbers. Change both. A new roar starts only once the last one is over (`ROAR.end`). Takes alternate at random, never the same twice.
@@ -139,6 +147,19 @@
 - Leaves turn about their foot in wind, part around Coral's body and the two nearest wild animals, and each plant has a spring; roars, landings and hits shake them.
 - Checked in software rendering on a computer: walkthrough 82 of 82, wild-check fight 8 of 8 and back 1 of 1, all tiers, night, rain, snow, storm. Triangles: medium 546k to 894k at eight places (597k to 905k before), high up to 4% more than before.
 - Gaps: not run on a real phone or tablet, frame rate unknown there. touch-check not run.
+
+## Mirrors: water and glass (src/world/mirror.js)
+- Before: water marched the screen (nothing on low) and fell back to a blurred sky; glass knew the sky and a ground colour only. Now both show trees, rocks, ground, clouds and Coral, on every quality level.
+- Water: second view from under the surface, near plane laid into the water, at 0.34 / 0.5 / 0.7 of the picture size (low / medium / high), with mips. The shader finds where a wave-bent ray lands through the mirror's own depth (3 lookups in place of the 12 to 24 step march). The march is still there for the water that has no mirror this frame. Sea farther than 30 m: every second frame. Low: every second frame.
+- Glass: 64 / 128 / 192 pixel cube sides, one side at a time; Coral is redrawn every 3rd / 2nd / every frame. Rays are corrected for the ground plane and for where she stands. Clear reflections are set stronger than real glass (ball .27, crystal .16 head on, Coral herself .72), or nobody would see them.
+- Cost on medium, counted in node: 90k to 210k extra triangles and 15 to 50 draw calls beside water, 0.35 ms of script to list plants and ground for it. At most one extra big view a frame. If the frame rate stays too low at the smallest picture size, mirrors come less often, then the sea goes back to the march.
+- Play is unchanged: the same input ends on the same spot to 0.1 mm with and without mirrors.
+- Also tried with branch `trees` as it stood on Dec 30: the new trees show in the water and in the ball.
+- Checked with software drawing of the whole game (day, dusk, night, storm, diving, flying, closing film, all three levels, switching between them). Not run on a phone or tablet: frame rate is unknown.
+- With the traced light: order in the water is mirror, then screen march, then rays, then sky. Mirror pictures keep the baked shade (`uTraced` is 0 while they are drawn), because the composite does not reach them. Water uses 15 of 16 texture slots: do not add another to it.
+- New plants are listed for mirrors through `plants.list()`, which calls `ctx.flora.list(0.5)` (half the detail). Anything new that only keeps what the camera sees belongs in `plants.list()` or `ctx.mirror.cull` too.
+- Walkthrough in Node with the light and the new plants: 81 of 82 in three separate parts; the shard test needs the tree part run before it in the same page, and gives the same result on main. 266 shaders pass the strict GLSL ES 3.00 check. touch-check not run.
+- Approximated: one mirror plane at a time (pond or sea); swell is bent into a flat mirror; small animals and the tallest grass right at her feet are missing; crystals do not see each other; surroundings beyond the ground plane sit on a 16 m shell; puddles are not included.
 
 ## Light (src/core/rt.js, vol.js, perf.js, pipeline.js, world/weather.js)
 - **Traced light** (quality.rt 1-2, half size): sky light and one bounce, sun shadow rays, glossy reflections. Rays hit two distance-field volumes made from the physics colliders, crowns as soft ellipsoids, the ground height map, Coral as 14 capsules and the depth buffer. History + edge-aware blur. Solid things need a static collider to block or bounce light; the tag picks the colour (`_pack` in rt.js, `PALETTE`). The composite (`traced` in pipeline.js) divides out what a material already got from sky and ground (`uAmbient`, `uAmbDown`), so while it is on (`ctx.uniforms.uTraced` = 1) weatherize() switches off baked sky visibility and made-up bounce in terrain and rocks.

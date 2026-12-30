@@ -5,6 +5,7 @@ import { createHud } from './game/hud.js';
 import { createWeather } from './world/weather.js';
 import { createTerrain } from './world/terrain.js';
 import { createRocks } from './world/rocks.js';
+import { createMirror } from './world/mirror.js';
 import { createOcean } from './world/ocean.js';
 import { createUnderwater } from './world/underwater.js';
 import { createReef } from './world/reef.js';
@@ -21,6 +22,7 @@ import { createStones } from './world/stones.js';
 import { createPantherModel } from './panther/model.js';
 import { createFur } from './panther/fur.js';
 import { createAnimator } from './panther/animator.js';
+import { createFace } from './panther/face.js';
 import { createController } from './game/controller.js';
 import { createCamera } from './game/camera.js';
 import { createProps } from './game/props.js';
@@ -48,10 +50,12 @@ async function boot() {
   const weather = (ctx.weather = await part('weather', 'Painting the sky', () => createWeather(ctx)));
   const terrain = await part('terrain', 'Raising the island', () => createTerrain(ctx));
   const rocks = await part('rocks', 'Placing boulders', () => createRocks(ctx));
+  const mirror = q.has('nomirror') ? null : createMirror(ctx);                   // before everything that reflects; ?nomirror=1 to compare
   const ocean = await part('ocean', 'Filling the ocean', () => createOcean(ctx));
   const deep = await part('deep', 'Diving under', () => createUnderwater(ctx, ocean));
   const reef = await part('reef', 'Growing the reef', () => createReef(ctx));
   const plants = await part('plants', 'Growing the forest', () => createPlants(ctx));
+  if (mirror) mirror.cull = (c) => { if (plants.list) plants.list(); else plants.update(1e-6); const l = terrain.lod, r0 = l.r0; l.r0 = r0 * 0.4; l.update(c, Math.max(0, Math.abs(c.position.y - ctx.terrainMaps.heightAt(c.position.x, c.position.z)))); l.r0 = r0; };
   const fort = await part('fort', 'Nailing up the loft', () => createFort(ctx, { trees: plants.trees }));
   const saplings = await part('saplings', 'Planting saplings', () => createSaplings(ctx));
   const shards = await part('shards', 'Cutting the glass', () => createShards(ctx));
@@ -59,6 +63,7 @@ async function boot() {
   const model = await part('panther', 'Waking the panther', () => createPantherModel(ctx));
   ctx.scene.add(model.group); ctx.player.group = model.group;
   const animator = await part('motion', 'Stretching', () => createAnimator(ctx, { bones: model.bones, group: model.group }));
+  const face = createFace(ctx, { bones: model.bones, group: model.group, model, animator });
   const fur = await part('fur', 'Brushing the coat', () => (q.has('fur') ? createFur(ctx, { ...model, map: model.material.map }) : null));
   const props = await part('props', 'Stacking crates', () => createProps(ctx));
   const controller = await part('controller', 'Finding footing', () => createController(ctx, animator));
@@ -68,7 +73,7 @@ async function boot() {
   const vines = await part('vines', 'Hanging the vines', () => createVines(ctx, { trees: plants.trees }));
   const treasures = await part('treasures', 'Hiding old treasures', () => createTreasures(ctx));
   const audio = await part('audio', 'Tuning the surf', () => createAudio(ctx));
-  Object.assign(ctx, { deep, controller, cam: camera, props, fort, hud, animator, model, fur, audio });
+  Object.assign(ctx, { deep, controller, cam: camera, props, fort, hud, animator, model, face, fur, audio });
   const story = await part('story', 'Dusting off an old secret', () => createStory(ctx));
   if (q.has('rt')) ctx.fx.rt = +q.get('rt'); if (q.has('vol')) ctx.fx.vol = +q.get('vol'); if (q.has('rt') || q.has('vol')) ctx.fxUser = { ...ctx.fx };
 
@@ -83,7 +88,7 @@ async function boot() {
     if (P.mode === 'swim') { wetFor += dt; dryAt = -1; } else if (wetFor > 1) { wetFor = 0; dryAt = 0.5; }
     if (dryAt > 0 && (dryAt -= dt) <= 0 && P.speed < 4) animator.shake();
     if (aboard) story.pose(dt, animator); else animator.update(dt, controller.state); pose.update(dt); if (!aboard) { fight.update(dt, input); carry.update(dt, input); catapult.update(dt, input); } stones.update(dt); critters.update(dt); P.mouthPos = animator.info.mouthPos;
-    props.update(dt); fort.update(dt); vines.update(dt); treasures.update(dt); if (!story.camera(dt, input)) camera.update(dt, input);
+    props.update(dt); fort.update(dt); vines.update(dt); treasures.update(dt); if (!story.camera(dt, input)) camera.update(dt, input); face.update(dt, controller.state);
     model.setLOD(camera.dist > 9 ? 1 : 0); model.update(dt); fur?.update(dt);
     weather.update(dt); terrain.update(dt); rocks.update(dt); ocean.update(dt); deep.update(dt); reef.update(dt); shards.update(dt); life.update(dt); wild.update(dt); audio.update(dt);
     ctx.physics.update(dt);

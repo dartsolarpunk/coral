@@ -146,6 +146,8 @@ export async function createFlora(ctx, { spots = [], forest = () => 0, tex, gras
   const skin = (m) => patch(m, 'leafskin', { uLeafC: { value: tex.color }, uLeafN: { value: tex.relief } }, (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aLayer; varying vec3 vSk;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSk=vec3(uv,aLayer);'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform mediump sampler2DArray uLeafC,uLeafN; varying vec3 vSk;').replace('#include <color_fragment>', '#include <color_fragment>\n{ vec4 k=texture(uLeafC,vSk); if(k.a<.45) discard; diffuseColor.rgb*=k.rgb*k.rgb; }').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.88,.38,texture(uLeafN,vSk).w);'); });
   const api = { tex, root, skin, LAYER: LEAF, plants, mat, stats: { plants: NP, leaves: nLeaf, count, ms: [Math.round(tGrow), Math.round(performance.now() - t0)] },
     update(dt) { const T = env.temperature; uni.uCold.value = smoothstep(10, -2, T); uni.uHeat.value = smoothstep(33, 42, T); uni.uDroop.value = 0.35 * uni.uCold.value + 0.18 * uni.uHeat.value + 0.25 * U.uSnow.value + 0.10 * U.uWet.value; others(); springs(dt); select(); },
+    /** Lists what ctx.camera sees now with a share k of the detail, for a small second view (plants.list). The budget governor keeps its own value. */
+    list(k = 1) { const k0 = K; K *= k; select(); K = k0; },
     report() { return { lists: lists.map((l) => l.n), tris: last, shadow: sh.n * sh.tris, K: +K.toFixed(2) }; } };
   return (ctx.flora = api);
 }
