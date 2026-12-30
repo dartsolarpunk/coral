@@ -18,7 +18,7 @@ export function createLantern(ctx, { root, rest, follow, cat }) {
   const flameM = new THREE.MeshBasicMaterial({ color: 0xffffff }), flame = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6).scale(1, 1.9, 1), flameM); flame.position.y = y0 - 0.29; g.add(flame);
   // ---- glow
   const gm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec2 v; void main(){ v=uv*2.-1.; vec4 c=modelViewMatrix*vec4(0.,0.,0.,1.); c.z+=.25; gl_Position=projectionMatrix*(c+vec4(position.xy*2.6,0.,0.)); }', fragmentShader: 'varying vec2 v; uniform float k; void main(){ float d=dot(v,v); if(d>1.) discard; float a=pow(1.-d,3.)*.13+.010/(.012+d*2.6)*(1.-d)*(1.-d); gl_FragColor=vec4(vec3(1.,.52,.17)*a*k,1.); }' }), glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), gm); glow.layers.set(ctx.LAYER.FX); glow.position.y = y0 - 0.28; glow.frustumCulled = false; g.add(glow);
-  const light = new THREE.PointLight(0xff9a45, 0, 13, 1.7); light.layers.enableAll(); light.position.y = y0 - 0.28; g.add(light);
+  const light = new THREE.PointLight(0xffb878, 0, 13, 1.7); light.layers.enableAll(); light.position.y = y0 - 0.28; g.add(light);
   // ---- pendulum: position of the lamp on a sphere around the hook
   const hook = rest.clone(), last = rest.clone(), hv = V(), p = V(), v = V(), a = V(), wv = { x: 0, z: 0 }, q = new THREE.Quaternion(), down = V(0, -1, 0), LEN = CHAIN + DROP; p.copy(rest); p.y -= LEN; let spin = 0, spinV = 0, hitT = 0;
   const col = physics.addStatic({ type: 'sphere', c: p.clone(), r: R * 0.8 }, { tag: 'lantern', walkable: false, climbable: false, rigid: false });
