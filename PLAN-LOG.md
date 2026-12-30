@@ -192,3 +192,12 @@ Status: contract agreed first, code follows on branch `controls`. Whoever adds o
 
 ## Links in Settings (src/game/hud.js)
 - Own section "DART Meadow Studio" above How to play: Buy Me a Coffee and dartmeadow.studio. `out(label, url)` makes an `a.wide` that opens a new tab, so the game stays open behind it. Nothing is saved or sent.
+
+## Soundtrack (src/life/soundtrack.js, src/game/musicbox.js, assets/music/)
+- Twelve MP3s by drymeadow. `node tools/add-tracks.mjs <folder> [--cover picture]` rebuilds assets/music/ from a folder of MP3s: same audio bit for bit, the picture inside taken out into a small JPEG, names from the tags, `tracks.json` as the list. Reorder or rename in tracks.json by hand if wanted.
+- One `<audio>` element streams one track at a time through the game's mixer (`audio.wire`, `audio.song(level)` in audio.js); nothing is fetched before the title screen, pictures only when Settings opens. The composed score in audio.js plays only when tracks.json is missing or empty, and in the single-file build.
+- Starts at `soundtrack.begin()` (title screen). Browsers that want a tap first (iPhone, Android in a tab) get it on the first tap anywhere, Play included; until then the title shows "Tap for music". An installed app on Android may start by itself.
+- The island's own sounds stay silent until Play (`g.world` in audio.js), as before. Ducks for the roar, goes dull under water, stops while the closing scene runs its own tune, while the game is in the background, or when Sound or Music is off.
+- Loudness: constants LEVEL and TITLE in soundtrack.js, set by measurement with dev/mix.mjs, not by ear. Songs sit about 3 dB under quiet surf at the default 60 %.
+- Settings are saved under `music` in the settings key: `{on, volume, shuffle, off: [track ids]}`.
+- Checks: `node tools/music-check.mjs` (playlist and player), dev/music.html (the panel alone, in any browser). Cover: a frame of the game itself (west beach, 18.4 h) with the title set over it.

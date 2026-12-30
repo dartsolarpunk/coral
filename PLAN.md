@@ -26,6 +26,7 @@ A one-map browser game. The player is Justin's blue panther (assets/panther-grap
 | E Sky + weather | src/world/sky.js, weather.js, particles.js | `createWeather(ctx)` -> `{update, set(name), names}` |
 | F Player + HUD | src/game/controller.js, camera.js, hud.js, props.js | `createController(ctx, animator)`, `createCamera`, `createHud`, `createProps` |
 | G Wildlife, glass, sound | src/life/wildlife.js, src/life/shards.js, src/life/audio.js | `createWildlife`, `createShards`, `createAudio` |
+| Soundtrack | src/life/soundtrack.js, src/game/musicbox.js, tools/add-tracks.mjs, assets/music/ | `createSoundtrack(ctx, {saved})` -> `{tracks, list, begin, play(i), next, prev, pause(b), setOn(b), setVolume(v), update}`, also `ctx.soundtrack`; `createMusicBox(parent, {save, say, soundOn})` = the Music part of Settings |
 | W Wild animals | src/wild/*, tools/bake-wild.py, assets/wild-*.bin | `createWild(ctx)` -> `{update, animals, troops, hurtCoral}` |
 | Lead | src/main.js, index.html, core/*, layout.js, build | |
 
