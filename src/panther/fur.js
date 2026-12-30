@@ -143,6 +143,7 @@ const FRAG_LIGHT = /* glsl */`#include <lights_fragment_end>
     vec3 l=directionalLights[0].direction, v=normalize(vViewPosition), hh=normalize(l+v), lc=directionalLights[0].color; float ndl=dot(hairN,l);
     float full=max(dot(BRDF_Lambert(diffuseColor.rgb)*lc*max(dot(normal,l),0.),vec3(1.)),1e-5), lit=clamp(dot(reflectedLight.directDiffuse,vec3(1.))/full,0.,1.)*smoothstep(-.02,.30,ndl);
     float a=dot(normalize(hairT+hairN*.06),hh), b=dot(normalize(hairT-hairN*.16),hh), s1=pow(max(1.-a*a,0.),mix(46.,120.,vWet)), s2=pow(max(1.-b*b,0.),9.); float gl=.35+1.3*hairId*hairId;
+    reflectedLight.directSpecular*=mix(.4,1.,vWet)+.6*(1.-hairK)*(1.-vWet); // the surface's own shine would look like plastic on dry hair
     reflectedLight.directSpecular+=lc*lit*hairAo*((hairTint*.75+vec3(.10,.30,.38))*s1*gl*mix(.12,.45,vWet)*(1.-.6*pow(1.-saturate(dot(hairN,v)),3.))+(hairTint*.85+.015)*s2*.07*(.5+hairId));
     float back=pow(max(dot(-l,v),0.),5.)*pow(1.-abs(dot(hairN,v)),3.); reflectedLight.directDiffuse+=lc*hairTint*back*.5; } // sun through the tips
 #endif`;
