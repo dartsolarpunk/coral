@@ -99,9 +99,9 @@ export async function createWeather(ctx) {
   const morning = (h) => smoothstep(4.6, 6, h) * smoothstep(8.6, 6.6, h), starM = new THREE.Matrix4(), starAx = V3(0, 0.45, -0.89).normalize();
 
   function grade() {
-    const g = ctx.pipeline.grade, y = sunD.y, low = smoothstep(0.42, 0.06, y) * smoothstep(-0.2, 0.0, y), n = env.night, ov = S.over; let e = lerp(1.06, 1.12, low); e = lerp(e, 1.12, smoothstep(0.17, -0.2, y)); e *= lerp(1, 1.4, ov * (1 - n)) * lerp(1, 1.12, ov * n); ctx.pipeline.exposure = damp(ctx.pipeline.exposure, e, force ? 1e3 : 2, ctx.time.dt || 0.016);
+    const g = ctx.pipeline.grade, y = sunD.y, low = smoothstep(0.42, 0.06, y) * smoothstep(-0.2, 0.0, y), n = env.night, ov = S.over; let e = lerp(1.14, 1.2, low); e = lerp(e, 1.16, smoothstep(0.17, -0.2, y)); e *= lerp(1, 1.4, ov * (1 - n)) * lerp(1, 1.12, ov * n); ctx.pipeline.exposure = damp(ctx.pipeline.exposure, e, force ? 1e3 : 2, ctx.time.dt || 0.016);
     const cold = clamp((6 - env.temperature) / 12), hot = clamp((env.temperature - 31) / 6) * (1 - n); g.tint.set(1 + 0.045 * low * (1 - ov) + 0.03 * hot - 0.12 * n - 0.03 * cold, 1 - 0.005 * low, 1 - 0.05 * low * (1 - ov) - 0.05 * hot + 0.16 * n + 0.04 * cold);
-    g.sat = (S.sat + 0.14 * low * (1 - ov)) * lerp(1.06, 0.94, n); g.punch = lerp(0.24, 0.07, n); g.contrast = lerp(1.06, 1.03, n) + 0.02 * low - 0.02 * env.fog; g.vignette = lerp(0.2, 0.3, Math.max(n, S.storm)); g.heat = S.heat; g.flash = S.flash * 0.10; g.local = lerp(0.52, 0.24, n); g.crisp = lerp(0.5, 0.25, n);
+    g.sat = (S.sat + 0.14 * low * (1 - ov)) * lerp(1.06, 0.94, n); g.punch = lerp(0.24, 0.07, n); g.contrast = lerp(1.06, 1.03, n) + 0.02 * low - 0.02 * env.fog; g.vignette = lerp(0.2, 0.3, Math.max(n, S.storm)); g.heat = S.heat; g.flash = S.flash * 0.10; g.local = lerp(0.52, 0.24, n); g.crisp = lerp(0.5, 0.25, n); g.dim = lerp(0.68, 1.3, n);
   }
 
   // ---- shadow camera: follows the player, centre pushed along the view, snapped to texels, sun steps in tiny increments
