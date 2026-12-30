@@ -314,6 +314,17 @@ Whoever adds or changes a button on the play screen goes by this.
 - The strap presses her coat flat: `ctx.uniforms.uPress` (a plane, read by `pressed()` in fur.js). Keep it when hair gets longer, or the strap sinks into the fur.
 - Gaps: not on a phone or tablet: frame rate while a trunk parts, how aiming with the thumb on the button feels. Leaves of a felled tree pass through things. Sea rocks and the loft cannot be cut.
 
+## Mayhem: fire, explosions, wreckage, limp bodies (src/mayhem/)
+- `ctx.mayhem`: `explode(pos, {power})` (0.55 fuel can, 1 drum, 1.7 plane), `knock(vel, {hurt})` Coral, `ignite(animal | 'coral')`, `catchFire(body)`, `fires.ground(pos)`, `fires.near(pos, r)` 0..1, `down`, `burning`. Events: `explosion {pos, power, reach}`, `treeFire {plant, ref}`, `coralDown {by}`, `coralUp`, `smashed {pos, body}`. Coral never dies, friends, treasures and shards are never touched, nothing is saved.
+- **What catches**: grass (3 steps at most, 9 patches at most), crates and boards, felled wood, trees except the Elder and the giants, animals, Coral. Rain and water put it out. **What blows up**: fuel cans (they come back), the red-brown drum by the plane (back after 4 minutes, out of sight), the plane (a crash, a dive into the sea with more than 11.5 m/s, or 4.6 s of laser or fire).
+- **Plane**: wreck.js cuts the hull once at loading into 13 pieces and the propeller, each a body. story.js puts the whole plane back on its beach after 13 s (34 s when the wreck lies there); farther than 150 m out Coral is brought back too. A mission ends as with the old crash. `planeCrash {pos, pieces: true}`.
+- **Limp**: ragdoll.js, verlet points and sticks per bone chain, `SPECS` for coral, boar, dragon, bird. While `mayhem.down` main.js skips controller, animator, fight, carry and jaws. Animals: `a.slack` (`a.limp` is their limping walk).
+- **Laser**: `FELL(r)` in laser.js sets the time by thickness: 1.2 s for 0.13 m, 2 for 0.2, about 4 for 0.34, 8 for 0.46, over a minute for 0.83. The beam saws from side to side by itself (`guide`). Boulders shed rubble first (`patience` in stone.js is about twice as long now), steel drips and the hole grows.
+- **Looks**: pyro.js, three instanced meshes on the FX layer; fire light is a box that reads the depth, so no material knows about it. char.js gives a burning thing its own burnt skin. Numbers in the `fire` row of levels.js.
+- Cost, software GPU, 844x390, Medium and High: nothing while nothing burns, two grass fires within the noise, a big blast that fills the view +50% drawing for about a second. Script 0.1 to 0.8 ms.
+- Checked in Node on Mesa: 340 shaders strict-valid, 103 play tests (bark lab and shards tests fail in the rig on main as well), crash and flight again, can, drum, tree on her, crate on her, rain. Not on a phone or tablet. Probes: rig `m1.mjs` with `s_*.mjs`.
+- Own work after looks the user showed; no code or files of the Blender add-ons used.
+
 ## Coral's full coat (src/panther/fur-coat.js, shake-off.js; numbers in the `fur` row of core/levels.js)
 
 - **Parents and children**, like the scalp of the Skyboard rider: 6,000 parents over the whole body on Medium (9,000 High, 16,000 on a computer, 3,500 on Low), each with a family of strips cut into single hairs in the pixel shader, about 70 child hairs a parent. `scatter()` spreads the parents evenly, closer where the skin curves or the hair is short, and any first part of the list is an even spread too.
