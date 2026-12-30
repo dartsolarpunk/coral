@@ -42,6 +42,7 @@ function findLeather(geo, map, eyes) {
   const at = [], nose = [0, 0, 0], P = geo.attributes.position, U = geo.attributes.uv, si = geo.attributes.skinIndex, S = 1024; let n = 0; try {
     const cv = document.createElement('canvas'); cv.width = cv.height = S; const c2 = cv.getContext('2d', { willReadFrequently: true }); c2.drawImage(map.image, 0, 0, S, S); const D = c2.getImageData(0, 0, S, S).data, seen = new Set(), px = (u) => Math.min(S - 1, Math.max(0, Math.floor((u - Math.floor(u)) * S)));
     for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (z < 0.6 || (z < 0.78 && y > 0.775) || partOf(si.getX(i)) !== PART.head) continue; // the hollow of the ear is dark blue, but not bare
+      if (Math.abs(x) > 0.017 && y > (z < 0.9 ? 0.665 : 0.670) && y < (Math.abs(x) > 0.022 ? 0.709 : 0.7035) && z > 0.82) continue; // nor are the dark spots her whiskers grow from
       const o = (px(U.getY(i)) * S + px(U.getX(i))) * 4, R = D[o], G = D[o + 1], B = D[o + 2]; if (!(B < 112 && B - G < 36) && !(R > B * 0.8 && R > 60)) continue;
       const k = `${Math.round(x * 400)},${Math.round(y * 400)},${Math.round(z * 400)}`; if (seen.has(k)) continue; seen.add(k); at.push(x, y, z); if (Math.abs(x) < 0.03 && R < B && !eyes.some((e) => Math.hypot(Math.abs(x) - e[0], y - e[1], z - e[2]) < 0.04)) { nose[0] += x; nose[1] += y; nose[2] = Math.max(nose[2], z); n++; } } // one point per 2.5 mm
   } catch (e) { console.warn('fur: coat colours not readable', e); }
@@ -60,7 +61,8 @@ function groom(geo, eyes, bare) {
     const nose = Math.hypot(px, py - bare.nose[1], (pz - bare.nose[2]) * 0.8); if (pz > 0.6) { L *= 0.30 + 0.70 * smoothstep(0.03, 0.16, nose); // shorter on the muzzle
       if (part[i] === PART.head) { let d = 0.02 * 0.02; const A = bare.at; for (let q = 0; q < A.length; q += 3) { const x = A[q] - px, y = A[q + 1] - py, z = A[q + 2] - pz, e = x * x + y * y + z * z; if (e < d) d = e; } L *= smoothstep(0.0006, 0.007, Math.sqrt(d)); } } // none on the nose, lids and lips
     for (const e of eyes) L *= smoothstep(0.0158, 0.0225, Math.hypot(Math.abs(px) - e[0], py - e[1], pz - e[2]));
-    if (ao) L *= smoothstep(0.12, 0.42, ao.getX(i)) * 0.85 + 0.15 * smoothstep(0.05, 0.12, ao.getX(i)); if (py < 0.03 && ny < -0.45) L = 0; // mouth and pads stay bare
+    if (ao) { const a = ao.getX(i); L *= pz < 0.6 ? 0.62 + 0.38 * smoothstep(0.08, 0.42, a) : smoothstep(0.12, 0.42, a) * 0.85 + 0.15 * smoothstep(0.05, 0.12, a); } // shorter in folds and between the toes, but never bare there
+    if (py < 0.03 && ny < -0.45) L = 0; // mouth and pads stay bare
     if (Math.abs(pz) < 0.4 && ny < -0.3 && py > 0.3) { const e = smoothstep(0.3, 0.7, -ny); L *= 1 + 0.35 * e; lay[i] += 0.14 * e; } // belly
     if (pz > 0.3 && pz < 0.62 && py < 0.62 && nz > 0.1) { L *= 1.25; lay[i] += 0.10; } // throat and chest
     if (Math.abs(px) > 0.055 && py < 0.73 && py > 0.6 && pz > 0.68 && pz < 0.8) { L *= 1.3; lay[i] += 0.06; } // cheeks
@@ -312,7 +314,7 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, hai
     /** Call after the animator has posed the bones and the camera has moved. */
     update(dt) {
       // the coat is never given up: without it she is a black cat. A slow device thins it through quality.detail (Dec 30: Auto took it off for good on their iPhone)
-      const cam = ctx.camera, dist = cam.position.distanceTo(ctx.player.pos), tan = Math.tan((cam.fov * Math.PI) / 360), reach = dist * tan / 0.554; // distance as seen through the usual lens
+      const cam = ctx.camera, dist = cam.position.distanceTo(ctx.player.pos), tan = Math.tan((cam.fov * Math.PI) / 360) * (cam.view?.enabled ? cam.view.height / cam.view.fullHeight : 1), reach = dist * tan / 0.554; // distance as seen through the usual lens
       const goal = !on || swap !== null || lvl === 'off' ? 0 : smoothstep(FAR, FAR - 4, reach); amount += clamp(goal - amount, -dt * 5, dt * 4); if (swap !== null && amount <= 0.001) { show(swap); swap = null; } grow();
       const vis = live && amount > 0.02; if (live) { live.shell.visible = vis; live.fringe.visible = false; if (live.guard) live.guard.visible = false; live.full.mesh.visible = vis && api.full !== false; } stats.level = lvl; if (!vis) { sim.wake(); stats.steps = stats.triangles = stats.hairs = 0; return; }
       const t0 = performance.now(); group.updateMatrixWorld(true); skeleton.update(); grassT -= dt; sim.gather(); sim.step(dt, { grass: grassT > 0, shaking: shakeT > 0, coupling: api.coupling, stand: stand > 0.02 ? stand : 0, lite: uni.uUnder.value > 0.9 && steps < 9 }); shakeT -= dt; stand += ((shakeT > 0 ? 1 : 0) - stand) * (1 - Math.exp(-dt * (shakeT > 0 ? 9 : 0.75))); uni.uAir.value = sim.stats.air; uni.uStand.value = uni.uStandF.value = stand; shed(dt); live.tex.needsUpdate = true;
