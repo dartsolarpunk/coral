@@ -92,7 +92,7 @@ export async function createSaplings(ctx) {
   }
   const G0 = new Stem(4, 0.035); const pick = () => { const h = R.range(3.4, 4.7); let r = R.range(0.031, 0.037) * Math.sqrt(h / 4); while (!folds(r, h)) r -= 0.001; return [h, r]; };
   for (const q of ctx.skinnyTrees || []) if (folds(q.r, q.h)) grow(q.x, q.z, q.h, q.r, q.yaw);
-  const ok = (x, z, gap) => { const pd = L.pathDistance(x, z), sf = L.surface(x, z); return (sf === 'grass' || (sf === 'sand' && L.height(x, z) > 0.9)) && pd > 2.3 && L.normal(x, z, 0.8)[1] > 0.9 && far(x, z, PL.pond) > PL.pond.r + 2 && far(x, z, PL.crystals) > 6 && far(x, z, PL.yard) > 13 && !list.some((t) => far(x, z, t) < gap) && open(x, z); };
+  const ok = (x, z, gap) => { const pd = L.pathDistance(x, z), sf = L.surface(x, z); return (sf === 'grass' || (sf === 'sand' && L.height(x, z) > 0.9)) && pd > 2.3 && L.normal(x, z, 0.8)[1] > 0.9 && far(x, z, PL.pond) > PL.pond.r + 2 && far(x, z, PL.crystals) > 6 && far(x, z, PL.yard) > 13 && far(x, z, PL.elder) > 13 /* the Elder is seen whole */ && !list.some((t) => far(x, z, t) < gap) && open(x, z); };
   for (const pts of [L.PATH, L.PATH_W, L.PATH_E]) for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = 5; d < l; d += 9) { const t = d / l; for (let k = 0; k < 24; k++) { const x = lerp(a[0], b[0], t) + R.range(-6.5, 6.5), z = lerp(a[1], b[1], t) + R.range(-6.5, 6.5); if (L.pathDistance(x, z) < 6.5 && ok(x, z, 5)) { grow(x, z, ...pick()); break; } } } } // first of all beside the trails, where she passes
   const want = Math.min(MAX - 4, list.length + 12); for (let i = 0; i < 900 && list.length < want; i++) { const a = R() * 6.283, d = Math.sqrt(R()) * 88, x = Math.cos(a) * d, z = Math.sin(a) * d; if (ok(x, z, 6)) grow(x, z, ...pick()); }
 
@@ -104,7 +104,10 @@ export async function createSaplings(ctx) {
     if (!t.held) { const b = Math.hypot(S.tx, S.tz); if (b > 1.1) { const m = t.foldTo(S.tx / b, S.tz / b); if (b > m) { const k = m / b; S.tx *= k; S.tz *= k; const vr = (S.vx * S.tx + S.vz * S.tz) / m; if (vr > 0) { S.vx -= (vr * S.tx / m) * 1.25; S.vz -= (vr * S.tz / m) * 1.25; if (vr > 1.5) ev.emit('saplingDown', { tree: t, speed: vr }); } } } }
     t.shake *= Math.exp(-2.2 * dt); S.nodes(); const on = !t.busy && Math.hypot(S.tx, S.tz) < 0.55; if (on !== t.s.enabled) t.s.enabled = on;
   }
-  const api = { list, grow, folds, Stem, group: root,
+  const calm = ctx.weatherize(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })), calmLeaf = ctx.weatherize(new THREE.MeshStandardMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.6 }), { snow: 0.6, wet: 0.5 });
+  const api = { list, grow, folds, Stem, group: root, still: [calm, calmLeaf],
+    /** The laser took it down: it is no longer one of the folding trees. -> its shape */
+    cut(t) { const i = list.indexOf(t); if (i >= 0) list.splice(i, 1); ph.removeStatic(t.s); t.gone = true; ev.emit('saplingCut', { tree: t }); return geo; },
     /** Closest standing sapling to a point, for her to jump on. */
     near(x, z, r) { let b = null, d = r; for (const t of list) { const q = Math.hypot(t.x - x, t.z - z); if (q < d) { d = q; b = t; } } return b; },
     update(dt) {

@@ -108,7 +108,7 @@ export class Physics {
   }
   sdfNormal(s, p, out = V()) {
     if (s.type === 'capsule' && !s.skin) { t1.subVectors(s.b, s.a); t2.subVectors(p, s.a); t2.addScaledVector(t1, -clamp(t2.dot(t1) / t1.lengthSq())); const l = t2.length(); if (l > 1e-5) return out.copy(t2).multiplyScalar(1 / l); }
-    const e = s.type === 'field' ? 0.14 : 0.01, q = t3; /* rough rock: the slope a paw feels, not every grain */ const f = (x, y, z) => this.sdf(s, q.set(p.x + x, p.y + y, p.z + z)); return out.set(f(e, 0, 0) - f(-e, 0, 0), f(0, e, 0) - f(0, -e, 0), f(0, 0, e) - f(0, 0, -e)).normalize(); }
+    const e = s.type === 'field' ? 0.14 : s.skin ? 0.05 : 0.01, q = t3; /* rough rock: the slope a paw feels, not every grain */ const f = (x, y, z) => this.sdf(s, q.set(p.x + x, p.y + y, p.z + z)); return out.set(f(e, 0, 0) - f(-e, 0, 0), f(0, e, 0) - f(0, -e, 0), f(0, 0, e) - f(0, 0, -e)).normalize(); }
   /** Statics whose cell contains x,z. Do not mutate. */
   near(x, z) { return this.grid.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) || NONE; }
 

@@ -69,7 +69,8 @@ vec3 shadeHit(vec3 p,int m){ vec3 n,q=(p-uV0)/X0;
 `;
 
 /** Leaf crowns as soft ellipsoids [x, y, z, rx, ry, rz, density]: climbing trees from the blueprint, forest trees from plants.js. Also used by core/sunmaps.js. */
-export function crowns(ctx) {
+export function crowns(ctx) { if (ctx.plants?.crowns) return ctx.plants.crowns; // the baked trees know where their leaves are
+ 
   const out = []; for (const t of CLIMB_TREES) { const y = height(t.x, t.z); if (t.kind === 'elder') out.push([t.x + 0.3, y + t.h * 0.66, t.z, 9.5, 5.6, 9.5, 0.55]); else if (t.kind === 'palm') out.push([t.x + t.h * t.lean, y + t.h * 0.97, t.z, 2.7, 1.1, 2.7, 0.45]); else if (t.kind === 'giant') { const d = t.deck ?? y + t.h * 0.6; out.push([t.x, (d + y + t.h) / 2 + 1, t.z, 8.5, (y + t.h - d) * 0.55, 8.5, 0.5]); } else out.push([t.x + t.h * t.lean * 0.7, y + t.h * 0.78, t.z, t.h * 0.36, t.h * 0.24, t.h * 0.36, 0.62]); }
   for (const s of ctx.physics.statics) if (s.crown) out.push(s.crown); // forest trees: plants.js hangs [x, y, z, rx, ry, rz, density] on the lowest piece of each trunk
   return out;

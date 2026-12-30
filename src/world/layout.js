@@ -57,7 +57,7 @@ export function fortClear(x, y, z, m = 0) {
 export const CLIMB_TREES = (() => {
   const t = [{ id: 'elder', kind: 'elder', x: 0, z: 26, h: 21, r: 1.25, lean: 0.02 }];
   const add = (kind, x, z, h, r, lean = 0.05) => t.push({ id: kind + t.length, kind, x, z, h, r, lean });
-  add('broad', -26, 30, 11, 0.42); add('broad', -41, 31, 12.5, 0.48); add('broad', -34, 48, 10.5, 0.4); add('broad', -48, 44, 11.5, 0.45); add('broad', -24, 44, 10, 0.38);
+  add('broad', -26, 30, 11, 0.42); add('broad', -41.35, 31.35, 12.5, 0.48); add('broad', -34, 48, 10.5, 0.4); add('broad', -48, 44, 11.5, 0.45); add('broad', -24, 44, 10, 0.38);
   add('broad', 20, 42, 10.5, 0.4); add('broad', 34, 50, 12, 0.46); add('broad', 26, 58, 9.5, 0.38);
   add('broad', 46, 4, 10, 0.42); add('broad', 9, 4, 9.5, 0.4);
   add('broad', -10, -22, 11, 0.44); add('broad', -46, -20, 10.5, 0.42); add('broad', 24, -48, 11, 0.44);
@@ -98,7 +98,7 @@ export const TREASURES = [
 /** Twelve glass sun-shards to find. where: ground | tree:<index in CLIMB_TREES> | rock:<index in BOULDERS> | gate */
 export const SHARDS = [
   { x: 14, z: 70, where: 'ground' }, { x: 30, z: 27, where: 'ground' }, { x: 6, z: -30, where: 'ground' }, { x: -28, z: -44, where: 'ground' },
-  { x: 0, z: 26, where: 'tree:0' }, { x: -41, z: 31, where: 'tree:2' }, { x: 34, z: 50, where: 'tree:7' }, { x: 80, z: 22, where: 'tree:18' },
+  { x: 0, z: 26, where: 'tree:0' }, { x: -41.35, z: 31.35, where: 'tree:2' }, { x: 34, z: 50, where: 'tree:7' }, { x: 80, z: 22, where: 'tree:18' },
   { x: 58, z: -28, where: 'rock:0' }, { x: -14, z: -34, where: 'rock:11' }, { x: -62, z: -9, where: 'gate' }, { x: -56, z: 28, where: 'rock:10' },
 ];
 

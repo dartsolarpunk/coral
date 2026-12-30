@@ -5,9 +5,8 @@ Everything is made in code or baked from the panther graphic. No outside models,
 | Asset | Count | Detail levels | Textures | Collides | Where |
 |---|---|---|---|---|---|
 | Blue panther | 1 | 89k / 29k / 9k triangles (52k of them in the head) + 10k eyes and tongue, 111 bones | coat, relief and roughness maps baked from a 10M-point sculpt a side (`tools/sculpt`), 2048 on phones and 4096 on computers, colours from `panther-graphic.png`; fur: up to 7,000 strands of 24 segments on phones, 16,000 on computers, moved by the hair solver of Journey of the Skyboard (DART Meadow) | yes: head, chest, hips, paws | `src/panther`, `assets/panther.*`, `assets/coral-*` |
-| Elder Tree | 1 | leaf clusters with cross-fade | bark, leaf, moss | climbable, 10 standing limbs | `src/world/trees.js` |
-| Broadleaf and palm trees | 13 + 7 climbable | leaf clusters with cross-fade | bark, broad leaf, frond | climbable, with perches | `src/world/trees.js` |
-| Forest trees and small palms | about 145 | leaf clusters with cross-fade | shared | trunks over 12 cm | `src/world/plants.js` |
+| Elder Tree | 1 | one watertight mesh, 4 levels + leaf sprays with cross-fade | bark, leaf, ivy, moss | climbable, limbs solid, standing limbs, lantern | `tools/bake-trees-species.py`, `src/world/plants.js` |
+| Broadleaf trees, palms, dead trees | 22 baked species, 24 named + about 135 in the forest | one watertight mesh each, 3-4 levels + leaf sprays | bark, leaf, frond | climbable by thickness, limbs solid, with perches | `tools/bake-trees-species.py`, `src/world/plants.js` |
 | Ferns, broad leaves, bushes, flowers, tussocks, reeds, ground cover, hanging vines | 16 kinds, every plant grown from its own seed | leaf by leaf, 16 to 2 triangles a leaf | 22 leaf and flower textures painted in code at load | leaves part around Coral and two animals | `src/world/flora/` |
 | Grass | tufts of about 19 blades each | fades with distance | tuft texture painted in code | bends around the panther | `src/world/grass.js` |
 | Boulders | 18 | 3 | granite, moss, lichen | climbable | `src/world/rocks.js` |
