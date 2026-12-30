@@ -4,17 +4,21 @@ import * as layout from '../world/layout.js';
 import { Physics } from './physics.js';
 import { Touch } from './touch.js';
 import { Pipeline, LAYER } from './pipeline.js';
-import { weatherize } from './shaderlib.js';
+import { weatherize, sunlit } from './shaderlib.js';
+import { createSunMaps } from './sunmaps.js';
 import { emitter, rng } from './util.js';
 import { createPerf } from './perf.js';
 
-/** rt: ray-traced light 0 off, 1 (1 bounce ray + 1 sun ray per half-res pixel), 2 (2 + 1). vol: marched fog and light 0 off, 1, 2. Both can be forced by the settings (see setFx). */
+/** Three qualities are offered in Settings (Auto, Medium, High); `low` is only for small GPUs, where Auto may need it, and `ultra` is High on a computer. `key` is the name here, `tier` what modules look
+ *  their own tables up by. maxPixelRatio and maxPixels: sharpness, whichever is less, so that a tablet is not asked for three times the pixels of a phone. minScale: how far the picture may soften to hold the frame rate.
+ *  tex: 1 = full textures, 0.5 = half size. leafShadow: [pixels, metres] of the sharp shadow map for grass and small leaves, farShadow: pixels of the whole-island map (core/sunmaps.js).
+ *  rt: ray-traced light 0 off, 1 (1 bounce ray + 1 sun ray per half-res pixel), 2 (2 + 1). vol: marched fog and light 0 off, 1, 2. Both can be forced by the settings (see setFx). */
 export const TIERS = {
-  low:    { tier: 'low',    maxPixelRatio: 1.0,  msaa: 0, shadow: 1024, shadowRange: 26, ssao: false, bloom: true, rays: false, rt: 0, vol: 0, leaf: 0.45, grass: 0.35, ocean: 96,  terrain: 0.6, far: 0.7, ssr: 0,  particles: 0.4, minScale: 0.55, adaptive: true, targetFps: 30 },
-  medium: { tier: 'medium', maxPixelRatio: 1.35, msaa: 0, shadow: 2048, shadowRange: 34, ssao: false, bloom: true, rays: true,  rt: 0, vol: 1, leaf: 0.75, grass: 0.7,  ocean: 144, terrain: 1.0, far: 1.0, ssr: 12, particles: 0.7, minScale: 0.55, adaptive: true, targetFps: 40 },
-  high:   { tier: 'high',   maxPixelRatio: 1.75, msaa: 4, shadow: 2048, shadowRange: 42, ssao: true,  bloom: true, rays: true,  rt: 1, vol: 1, leaf: 1.0,  grass: 1.0,  ocean: 200, terrain: 1.4, far: 1.3, ssr: 24, particles: 1.0, minScale: 0.6,  adaptive: true, targetFps: 50 },
-  ultra:  { tier: 'ultra',  maxPixelRatio: 2.0,  msaa: 4, shadow: 4096, shadowRange: 48, ssao: true,  bloom: true, rays: true,  rt: 2, vol: 2, leaf: 1.0,  grass: 1.0,  ocean: 200, terrain: 1.4, far: 1.3, ssr: 24, particles: 1.0, minScale: 0.6,  adaptive: true, targetFps: 55 },
+  low:    { key: 'low',    tier: 'low',    maxPixelRatio: 1.0,  maxPixels: 0.8e6, tex: 0.5, aniso: 1, msaa: 0, shadow: 1024, shadowRange: 26, leafShadow: [0, 4],    farShadow: 512,  ssao: false, bloom: true, rays: false, rt: 0, vol: 0, leaf: 0.45, grass: 0.35, ocean: 96,  terrain: 0.6, far: 0.7,  ssr: 0,  particles: 0.4, minScale: 0.6,  adaptive: true, targetFps: 30 },
+  medium: { key: 'medium', tier: 'medium', maxPixelRatio: 1.25, maxPixels: 1.3e6, tex: 0.5, aniso: 2, msaa: 0, shadow: 1536, shadowRange: 32, leafShadow: [1024, 5], farShadow: 1024, ssao: false, bloom: true, rays: true,  rt: 0, vol: 1, leaf: 0.75, grass: 0.55, ocean: 144, terrain: 1.0, far: 0.9,  ssr: 12, particles: 0.7, minScale: 0.7,  adaptive: true, targetFps: 40 },
+  high:   { key: 'high',   tier: 'high',   maxPixelRatio: 2.0,  maxPixels: 2.2e6, tex: 1,   aniso: 8, msaa: 4, shadow: 3072, shadowRange: 44, leafShadow: [2048, 9], farShadow: 2048, ssao: true,  bloom: true, rays: true,  rt: 1, vol: 1, leaf: 1.0,  grass: 1.0,  ocean: 200, terrain: 1.4, far: 1.35, ssr: 24, particles: 1.0, minScale: 0.7,  adaptive: true, targetFps: 48 },
 };
+TIERS.ultra = { ...TIERS.high, key: 'ultra', maxPixels: 4.2e6, shadow: 4096, shadowRange: 50, leafShadow: [3072, 10], rt: 2, vol: 2, targetFps: 55 };
 
 export function createCtx(canvas, tier = 'medium') {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false });
@@ -35,10 +39,10 @@ export function createCtx(canvas, tier = 'medium') {
     /* written by weather.js for the ray tracer and the fog march: sky light as radiance, sunlight (or moon, or lightning) / pi, mist (density at the ground, height, extra in hollows, everywhere), its drift, shaft strength in clear air */
     uAmbient: { value: new THREE.Color(0.4, 0.5, 0.62) }, uSunRad: { value: new THREE.Color(1.1, 1, 0.85) }, uVol: { value: new THREE.Vector4(0, 2, 0, 0) }, uVolOfs: { value: new THREE.Vector3() }, uShaft: { value: 1.5 },
     /* uTraced: 1 while core/rt.js lights the scene. uAmbDown: what the materials already get from below, as a share of uAmbient (the traced light replaces it) */ uTraced: { value: 0 }, uAmbDown: { value: new THREE.Color(0.4, 0.4, 0.4) } };
-  ctx.weatherize = (mat, o) => weatherize(mat, ctx.uniforms, o);
-  ctx.physics = new Physics(ctx); ctx.touch = new Touch(ctx); /* fine contact surfaces: call ctx.touch.addMesh / addBatch for anything solid you draw */ ctx.pipeline = new Pipeline(ctx); ctx.perf = createPerf(ctx);
+  ctx.weatherize = (mat, o) => weatherize(mat, ctx.uniforms, o); /** the grass and far shadows alone, for a sunlit material that is not weatherized */ ctx.sunlit = sunlit;
+  ctx.physics = new Physics(ctx); ctx.touch = new Touch(ctx); /* fine contact surfaces: call ctx.touch.addMesh / addBatch for anything solid you draw */ ctx.pipeline = new Pipeline(ctx); ctx.perf = createPerf(ctx); createSunMaps(ctx);
   /** Settings on top of the tier: {rt: null|0|1|2, vol: null|0|1|2}, null = whatever the tier says. */
-  const fx = (ctx.fx = { rt: null, vol: null }), own = () => { const T = TIERS[ctx.quality.tier]; ctx.quality.rt = fx.rt ?? T.rt; ctx.quality.vol = fx.vol ?? T.vol; };
+  const fx = (ctx.fx = { rt: null, vol: null }), own = () => { const T = TIERS[ctx.quality.key]; ctx.quality.rt = fx.rt ?? T.rt; ctx.quality.vol = fx.vol ?? T.vol; };
   ctx.setFx = (o) => { Object.assign(fx, o); own(); ctx.pipeline.resize(); };
   ctx.setQuality = (name) => { Object.assign(ctx.quality, TIERS[name]); own(); ctx.pipeline.scale = 1; ctx.pipeline.resize(); ctx.events.emit('quality', ctx.quality); };
   return ctx;

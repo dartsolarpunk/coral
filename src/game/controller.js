@@ -156,6 +156,7 @@ export async function createController(ctx, animator = null) {
     if (input.walk) vt = Math.min(vt, F.stroll); if (input.sneak) { vt = Math.min(vt, F.sneak); latchT = Math.max(0, latchT - h * 0.8); } // Walk and Sneak. Pressed against a trunk she hides behind, she takes her time before she climbs it
     vt *= 1 - 0.38 * clamp(Math.sin(tilt) / 0.7) - 0.4 * clamp((depth - 0.12) / 0.5);
     if (lockT > 0) vt = 0;
+    if (P.load > 0) vt *= 1 - 0.4 * P.load; // something heavy in her mouth (game/carry.js)
     if (P.hurt > 0) vt *= 1 - 0.38 * P.hurt; // hurt by a wild animal: slower until it heals (wild/wild.js)
     let vF = vel.x * fwd.x + vel.z * fwd.z, vS = vel.x * fwd.z - vel.z * fwd.x; const err = vt > 0 ? wrapAngle(Math.atan2(wantDir.x, wantDir.z) - yaw) : 0, ae = Math.abs(err);
     // hard reversal: dig in, slide, then whip round
@@ -214,8 +215,8 @@ export async function createController(ctx, animator = null) {
     const sp = Math.hypot(vel.x, vel.z); if (mag > 0.1) { const cap = Math.max(sp, 3.5); vel.x += wantDir.x * F.airAccel * mag * h; vel.z += wantDir.z * F.airAccel * mag * h; const s2 = Math.hypot(vel.x, vel.z); if (s2 > cap) { vel.x *= cap / s2; vel.z *= cap / s2; } yawRate = damp(yawRate, clamp(wrapAngle(Math.atan2(wantDir.x, wantDir.z) - yaw) * 4, -2.2, 2.2), 8, h); } else yawRate = damp(yawRate, 0, 6, h);
     yaw = wrapAngle(yaw + yawRate * h); fwd.set(Math.sin(yaw), 0, Math.cos(yaw)); pos.addScaledVector(vel, h); collide(h);
     pitch = dampAngle(pitch, clamp(Math.atan2(vel.y, Math.max(sp, 4)) * 0.62, -0.75, 0.6), 8, h); roll = dampAngle(roll, 0, 8, h); state.sliding = damp(state.sliding, 0, 8, h);
-    if (mag > 0.3 && wall.s?.climbable && wall.s.ref !== noLatch && (wall.s.tag !== 'limb' || (wall.s.r > 0.07 && grip.steep(wall.s))) && wall.s.bb.max.y - pos.y > 0.7 && headOn(wall.s, wall.n)) return startClimb(wall.s, Math.max(sp, 1), Math.max(0, -vel.y));
-    if (mag > 0.3 && noLatch !== rock.cliff.ref && rock.grab(pos, wantDir)) return startClimb(rock.cliff, Math.max(sp, 1));
+    if (!ctx.jaws?.wanting && mag > 0.3 && wall.s?.climbable && wall.s.ref !== noLatch && (wall.s.tag !== 'limb' || (wall.s.r > 0.07 && grip.steep(wall.s))) && wall.s.bb.max.y - pos.y > 0.7 && headOn(wall.s, wall.n)) return startClimb(wall.s, Math.max(sp, 1), Math.max(0, -vel.y));
+    if (!ctx.jaws?.wanting && mag > 0.3 && noLatch !== rock.cliff.ref && rock.grab(pos, wantDir)) return startClimb(rock.cliff, Math.max(sp, 1));
     const wl = ph.waterAt(pos.x, pos.z), vy = vel.y; ph.groundAt(pos.x, pos.z, pos.y, vy > 0 ? 0.05 : 0.38 - Math.min(0, vy * h), gC, grip.slipping ? notSlip : undefined); state.waterDepth = Math.max(0, wl - gC.y);
     if (pos.y < wl - 0.5 && wl - gC.y > 0.6) { splash(clamp(-vy / 14, 0.15, 1.2)); vel.x *= 0.55; vel.z *= 0.55; vel.y *= 0.45; setMode('swim'); return; }
     if (pos.y < gC.y + 0.01) {

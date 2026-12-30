@@ -9,7 +9,7 @@ import { height, pathDistance, PLACES, CLIMB_TREES, BOULDERS, WORLD_SIZE, shoreR
 import { NOISE, patch } from '../core/shaderlib.js';
 import { smoothstep, noise2, fbm2 } from '../core/util.js';
 import { QuadLod, LOD_VERT, LOD_DEFINES } from './lod.js';
-import { groundTextures, TILE, DEPTH, PIVOT, MTILE, NRM_DECODE } from './groundtex.js';
+import { groundTextures, TILE, DEPTH, PIVOT, MTILE, NRM_DECODE, texelsRead } from './groundtex.js';
 import { seaState, SEA_GLSL } from './sea.js';
 
 const NEAR = 512, NE = 0.5, NH = 128, FAR = 257, FE = 2.5, FH = WORLD_SIZE / 2;
@@ -257,9 +257,9 @@ export async function createTerrain(ctx) {
   ctx.terrainMaps.minMax = (x, z, s, o) => { if (x < -FH || z < -FH || x + s > FH || z + s > FH) { if (x + s <= -FH || z + s <= -FH || x >= FH || z >= FH) { o.min = o.max = -14.5; return true; } o.min = -20; o.max = 40; return true; } return bounds(x, z, s, o); };
   const r0 = () => 26 + 8 * ctx.quality.terrain; const lod = new QuadLod({ half: FH, root: 128, cell: 0.5, r0: r0(), bounds });
 
-  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 }); mat.defines = { ...mat.defines, ...LOD_DEFINES }; mat.defines.PRM = PRINT_M.toFixed(1); mat.defines.PRH = PRINT_H.toFixed(3); mat.defines.THN = tex.res.toFixed(1); mat.defines.VARY = low ? '.03' : '.07'; const prints = pawPrints(ctx, mapU, sea), pud = puddles(ctx, maps); mat.defines.PRN = prints.res.toFixed(1); let tier = '';
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 }); mat.defines = { ...mat.defines, ...LOD_DEFINES }; mat.defines.PRM = PRINT_M.toFixed(1); mat.defines.PRH = PRINT_H.toFixed(3); mat.defines.VARY = low ? '.03' : '.07'; const prints = pawPrints(ctx, mapU, sea), pud = puddles(ctx, maps); mat.defines.PRN = prints.res.toFixed(1); let tier = '';
   /** detail steps by tier: relief march, relief shadow, micro taps */
-  const detail = () => { const t = ctx.quality.tier; if (t === tier) return; tier = t; const d = DETAIL[t] || DETAIL.medium; mat.defines.POM = d.pom; mat.defines.PSH = d.shadow; mat.defines.MICRO = d.micro; mat.defines.WAVES = d.waves; mat.needsUpdate = true; }; detail();
+  const detail = () => { const t = ctx.quality.tier; if (t === tier) return; tier = t; const d = DETAIL[t] || DETAIL.medium; mat.defines.THN = texelsRead(tex.res, ctx.quality); mat.defines.POM = d.pom; mat.defines.PSH = d.shadow; mat.defines.MICRO = d.micro; mat.defines.WAVES = d.waves; mat.needsUpdate = true; }; detail();
   const U = { ...mapU, ...sea.uniforms, uLod: lod.uLod, tAlb: { value: tex.albedo }, tNrm: { value: tex.normal }, tHgt: { value: tex.height }, tMic: { value: tex.micro }, ...pud.u, uTimeG: ctx.uniforms.uTime, uWindG: ctx.uniforms.uWind, tLight: { value: light.rt.texture }, tSplat: { value: maps.tSplat }, tMacro: { value: tNoise }, uShadowR: { value: ctx.quality.shadowRange }, uSunR: ctx.uniforms.uSunDir, uSunC: ctx.uniforms.uSunColor, uSnowT: ctx.uniforms.uSnow, tPrint: { value: prints.texture } };
   patch(mat, 'island', U, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${TERRAIN_GLSL}${LOD_VERT}\nvarying vec3 vWp,vNg;

@@ -20,6 +20,8 @@ export const MTILE = [0.30, 0.36, 0.30, 0.42, 0.28];
 /** bump depth of the micro layers in metres */
 const MDEPTH = [0.0010, 0.0020, 0.0007, 0.0014, 0.0016];
 export const MOMENT = 1.75;
+/** texels across one repeat that the GPU really reads: Medium and Low sit on the half-size mip level (pipeline._sharp), and textureLod counts from there */
+export const texelsRead = (res, q) => (res * (q.tex < 1 && res >= 512 ? 0.5 : 1)).toFixed(1);
 /** GLSL: turns a normal-array texel into xy = normal -1..1, z = roughness, w = AO */
 export const NRM_DECODE = `vec4 gtN(vec4 n){ n.xy=n.xy*2.-1.; n.z=sqrt(sqrt(clamp(n.z*${MOMENT.toFixed(2)}-dot(n.xy,n.xy),.004,1.))); return n; }`;
 
@@ -126,7 +128,7 @@ void main(){ vec4 q=texture2D(tH,vUv); float hx=texture2D(tH,vUv+vec2(uTexel,0.)
 /** Renders the arrays once; returns {albedo, normal, height, micro, tile, res}. */
 export async function groundTextures(ctx) {
   if (ctx.groundTex) return ctx.groundTex;
-  const r = ctx.renderer, N = { low: 512, medium: 768, high: 1024, ultra: 1024 }[ctx.quality.tier] || 768, n = TILE.length;
+  const r = ctx.renderer, N = { low: 512, medium: 1024, high: 1024 }[ctx.quality.tier] || 1024, /* Medium reads them at half size (pipeline._sharp), so that High is one tap away */ n = TILE.length;
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
   const hrt = new THREE.WebGLRenderTarget(N, N, { type: THREE.HalfFloatType, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false });
   const mk = (fs, u) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms: u, depthTest: false, depthWrite: false, toneMapped: false });

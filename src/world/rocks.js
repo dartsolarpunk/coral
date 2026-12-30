@@ -5,7 +5,7 @@ import { height, normal, BOULDERS, SEA_ROCKS, PLACES, SPAWN, pathDistance, shore
 import { createSeaRocks } from './searocks.js';
 import { patch } from '../core/shaderlib.js';
 import { rng, noise3, fbm3, smoothstep, clamp, lerp } from '../core/util.js';
-import { groundTextures, TILE, MTILE, NRM_DECODE } from './groundtex.js';
+import { groundTextures, TILE, MTILE, NRM_DECODE, texelsRead } from './groundtex.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), rest = () => new Promise((r) => setTimeout(r));
 const ico = new Map(); function sphere(n) { if (!ico.has(n)) { const g = new THREE.IcosahedronGeometry(1, n); g.deleteAttribute('uv'); g.deleteAttribute('normal'); ico.set(n, mergeVertices(g, 1e-4)); } return ico.get(n); }
@@ -31,7 +31,7 @@ function stoneGeometry(seed, n) { const g = sphere(n).clone(), p = g.attributes.
  *  Close up: relief marched along the strongest axis (grain + ledges + the fault cracks, with self-shadowing), crystals at 0.4 mm per texel, rain water in the hollows of flat tops. */
 async function rockMaterial(ctx) {
   const T = await groundTextures(ctx), mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }); const U = { tAlb: { value: T.albedo }, tNrm: { value: T.normal }, tMacro: { value: ctx.terrainMaps?.noise ?? null }, uSunR: ctx.uniforms.uSunDir, uSunC: ctx.uniforms.uSunColor, tHgt: { value: T.height }, tMic: { value: T.micro }, uPud: ctx.puddles?.uniforms.uPud ?? { value: new THREE.Vector4() } };
-  const D = { low: [0, 0, 0], medium: [6, 3, 2], high: [14, 6, 2], ultra: [16, 7, 2] }; let tier = ''; const detail = () => { const t = ctx.quality.tier; if (t === tier) return; tier = t; const d = D[t] || D.medium; mat.defines = { ...mat.defines, POM: d[0], PSH: d[1], MICRO: d[2], THN: T.res.toFixed(1) }; mat.needsUpdate = true; }; detail(); ctx.events.on('quality', detail);
+  const D = { low: [0, 0, 0], medium: [6, 3, 2], high: [14, 6, 2], ultra: [16, 7, 2] }; let tier = ''; const detail = () => { const t = ctx.quality.tier; if (t === tier) return; tier = t; const d = D[t] || D.medium; mat.defines = { ...mat.defines, POM: d[0], PSH: d[1], MICRO: d[2], THN: texelsRead(T.res, ctx.quality) }; mat.needsUpdate = true; }; detail(); ctx.events.on('quality', detail);
   patch(mat, 'rock', U, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRock; attribute vec2 aFlt; varying vec3 vRk,vRp,vRn; varying vec3 vFl;').replace('#include <project_vertex>', `#include <project_vertex>
       { vec4 q=vec4(transformed,1.); vec3 n=objectNormal;
