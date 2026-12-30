@@ -95,7 +95,11 @@ varying float vLen,vWet; varying vec3 vStrand; uniform vec3 uRim; uniform float 
 #ifdef FUR_RIBBON
 varying vec3 vRib;
 #else
-varying vec4 vTan,vKnotA; varying vec3 vKnotB,vCurv; uniform sampler2D uStrand; uniform vec2 uStrandTile; uniform int uSteps;
+varying vec4 vTan,vKnotA; varying vec3 vKnotB,vCurv; uniform sampler2D uStrand;
+#ifdef FUR_RELIEF
+uniform sampler2D uRelief;
+#endif
+uniform vec2 uStrandTile; uniform int uSteps;
 #endif`;
 const FRAG_HAIR = /* glsl */`
 #ifdef FUR_RIBBON
@@ -129,6 +133,9 @@ const FRAG_HAIR = /* glsl */`
 #endif
   hairTint=diffuseColor.rgb; diffuseColor.rgb=(diffuseColor.rgb*mix(.9,1.05,hairK)+vec3(.002,.012,.020)*hairK)*hairAo*(.60+.80*hairId)*(1.-.30*vWet);`;
 const FRAG_NORMAL = /* glsl */`#include <normal_fragment_maps>
+  #ifdef FUR_RELIEF
+  { vec3 T=normalize(vTan.xyz-normal*dot(vTan.xyz,normal)), B=cross(normal,T)*sign(vTan.w); vec2 q=texture2D(uRelief,vMapUv,1.5).xy*2.-1.; normal=normalize(normal+(T*q.x+B*q.y)*.85); } // folds and muscles of a sculpted coat show through the fur
+  #endif
   hairN=normal; roughnessFactor=mix(roughnessFactor,.20,vWet); hairT=normalize(vStrand+1e-4+normal*(hairId-.5)*.34); normal=normalize(normal+(hairId-.5)*.25*cross(hairT,normal));`;
 const FRAG_LIGHT = /* glsl */`#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
@@ -145,8 +152,9 @@ const FRAG_AO = /* glsl */`#include <aomap_fragment>
 /** Sky reflected by hair: the normal that a bundle of cylinders shows to the eye, so sky and ground run along the coat like on silk. */
 const SILK_ENV = THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'getIBLRadiance( geometryViewDir, normalize(mix(geometryNormal,geometryViewDir-hairT*dot(geometryViewDir,hairT),.45)), material.roughness )');
 
-export function createFur(ctx, { group, skeleton, bones, geometries: G, map, uniforms: MU }) {
-  const rand = ctx.rng(4242), U = ctx.uniforms, eyes = [BONES[BONE_INDEX.eyeL].slice(2, 5)], uni = { uGuide: { value: null }, uStrand: { value: strandTexture(rand) }, uStrandTile: { value: new THREE.Vector2(1 / TILE_U, 1 / TILE_V) }, uFurLen: { value: 1 }, uSteps: { value: 6 }, uCapN: { value: 0 }, uPixel: { value: 0.001 }, uHairW: { value: 0.00007 }, uRim: MU.uRim, uRimPow: MU.uRimPow, uGlow: MU.uGlow, uNight: U.uNight };
+export function createFur(ctx, { group, skeleton, bones, geometries: G, map, material: skin, uniforms: MU }) {
+  const rand = ctx.rng(4242), U = ctx.uniforms, eyes = [BONES[BONE_INDEX.eyeL].slice(2, 5)], uni = { uGuide: { value: null }, uStrand: { value: strandTexture(rand) }, uStrandTile: { value: new THREE.Vector2(1 / TILE_U, 1 / TILE_V) }, uFurLen: { value: 1 }, uSteps: { value: 6 }, uCapN: { value: 0 }, uPixel: { value: 0.001 }, uHairW: { value: 0.00007 }, uRelief: { value: null }, uRim: MU.uRim, uRimPow: MU.uRimPow, uGlow: MU.uGlow, uNight: U.uNight };
+  const relief = skin?.normalMap && skin.normalMap !== MU.uFurTex?.value ? (uni.uRelief.value = skin.normalMap) : null; // a baked relief of its own, not just the tiling hair map
   const lods = [], LODS = (l) => (lods[l] ??= unmirror(G['lod' + l])), grooms = [], bare = findLeather(G.lod0, map, eyes), groomed = (l) => (grooms[l] ??= groom(LODS(l), eyes, bare)), sim = createSim(ctx, { group, skeleton, bones, skin: G.lod1 }), coats = new Map(); let lvl = 'off', cfg = null, live = null, swap = null, amount = 0, on = true, mode = 'auto';
   // ---- guides: picked farthest first, so the first N are an even spread for any N
   const base = groomed(1), skin1 = LODS(1), Pa = skin1.attributes.position.array, Na = skin1.attributes.normal.array, seeds = [];
@@ -157,9 +165,9 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, uni
 
   // ---- material: the engine's standard surface (sun, shadows, sky and weather all come from it) with hair on top
   function material(kind, c) { const ribbon = kind === 'guard', soft = kind !== 'coat';
-    const m = new THREE.MeshStandardMaterial({ map, roughness: 0.5, metalness: 0, envMapIntensity: 1, transparent: soft, depthWrite: !soft, side: ribbon ? THREE.DoubleSide : THREE.FrontSide }); m.defines = { ...m.defines, FUR_NEAR: c.near }; if (ribbon) m.defines.FUR_RIBBON = 1; if (kind === 'fringe') m.defines.FUR_FRINGE = 1;
+    const m = new THREE.MeshStandardMaterial({ map, roughness: 0.5, metalness: 0, envMapIntensity: 1, transparent: soft, depthWrite: !soft, side: ribbon ? THREE.DoubleSide : THREE.FrontSide }); m.defines = { ...m.defines, FUR_NEAR: c.near }; if (ribbon) m.defines.FUR_RIBBON = 1; else if (relief) m.defines.FUR_RELIEF = 1; if (kind === 'fringe') m.defines.FUR_FRINGE = 1;
     const caps = { uCapA: { value: Array.from({ length: c.near }, () => new THREE.Vector4()) }, uCapB: { value: Array.from({ length: c.near }, () => new THREE.Vector4()) }, uCapM: { value: new Array(c.near).fill(0) } }; m.userData.caps = caps;
-    patch(m, `pantherFur${c.near}${kind}`, { ...uni, ...caps }, (s) => {
+    patch(m, `pantherFur${c.near}${kind}${relief ? 'r' : ''}`, { ...uni, ...caps }, (s) => {
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERT_HEAD}\nattribute float aBake; varying float vBake; varying vec3 vStrand;\n${ribbon ? 'attribute vec2 aSeg; uniform float uPixel,uHairW; varying vec3 vRib;' : 'attribute vec4 aTan; attribute vec3 aCurv; varying vec4 vTan,vKnotA; varying vec3 vKnotB,vCurv;'}`).replace('#include <skinning_vertex>', `#include <skinning_vertex>\nvBake=aBake;\n${ribbon ? VERT_RIBBON : VERT_SHELL}`);
       if (ribbon) s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
         { vec2 sd=normalize(vec2(-vStrand.y,vStrand.x)+1e-5); float w=uHairW*(1.-.75*vRib.z*vRib.z), pw=max(w,-mvPosition.z*uPixel*.55); mvPosition.xy+=sd*aSeg.y*pw; gl_Position=projectionMatrix*mvPosition; vRib.xy=vec2(w/pw,fract(aGw.x*57.3)); }`);
