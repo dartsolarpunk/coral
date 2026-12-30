@@ -206,7 +206,7 @@ export function broadTree(t, seed) {
   for (let k = 0; k < 3; k++) { const a = a0 + k * 2.094 + r.range(-0.15, 0.15), y = H * topH + (k - 1) * 0.12, L = S.limb(axis(y), a, 0.09, 5.3 * (H / 11), t.r * 0.6, 0.05, 1, null, { lift: 0.75, keep: 2.9, wob: 0.1, step: 0.45, rPow: 1.25 }); perch.push(L); clear.push(L.at(0.24)); S.foliate(L, 6, 1.7, 2, { t0: 0.52 }); }
   for (let k = 0; k < 6; k++) { const u = lerp(0.67, 0.87, k / 5), a = a0 + 1.05 + k * 2.4; const L = S.limb(axis(H * u), a, lerp(0.35, 0.95, k / 5), lerp(3.9, 2.0, k / 5) * (H / 11), lerp(0.13, 0.07, k / 5), 0.03, 1, null, { lift: 0.3, wob: 0.14 }); S.foliate(L, k < 3 ? 5 : 4, 1.5, 2, { t0: 0.38 }); }
   const T = S.limb(axis(H * top), r() * 6.28, 1.3, 0.9, 0.06, 0.03, 1, null, { lift: 0 }); S.foliate(T, 4, 1.2, 2, { t0: 0.1 }); S.group();
-  const lb = lobes(5, 2.2, r), roots = (a, y) => 1 + lb.f(a) * (0.75 * Math.exp(-Math.max(0, y + 0.15) / 0.42) + 0.06) - 0.03; const bark = S.mesh(trunkTube(S, axis, radius, H * top, 16, 7, 20, 8, roots)); return { S, bark, axis, radius, topH, perch, crown: [c.x, H * 0.7, c.z, H * 0.42], bound: [c.x, H * 0.55, c.z, H * 0.72] };
+  const lb = lobes(5, 2.2, r), roots = (a, y) => 1 + lb.f(a) * (0.75 * Math.exp(-Math.max(0, y + 0.15) / 0.42) + 0.06) - 0.03; const bark = S.mesh(trunkTube(S, axis, radius, H * top, 16, 7, 20, 8, roots)); return { S, bark, axis, radius, roots, topH, perch, crown: [c.x, H * 0.7, c.z, H * 0.42], bound: [c.x, H * 0.55, c.z, H * 0.72] };
 }
 
 /** The Elder: strangler-fig giant with buttresses, aerial roots, a wide limb platform at 60 % and a crow's nest near the top. */
@@ -227,7 +227,7 @@ export function elderTree(t) {
   S.group(4.4);
   const lb = lobes(6, 7, r), roots = (a, y) => 1 + lb.f(a) * (1.35 * Math.exp(-Math.max(0, y) / 1.15) + 0.1) + 0.05 * Math.sin(a * 11 + y * 0.5) * smoothstep(9, 0, y) - 0.03;
   const bark = S.mesh(trunkTube(S, axis, radius, H * 0.943, 48, 16, 30, 12, roots, (b, lod) => { for (const [p, w, dx, dz] of air) { const e = v3(p.x + dx, -0.6, p.z + dz), pts = [], n = lod ? 3 : 7; for (let i = 0; i <= n; i++) { const s = i / n, q = e.clone().lerp(p, s); q.x += Math.sin(s * 9 + p.x) * 0.12 * (1 - s) * s * 4; q.z += Math.sin(s * 6.5 + p.z) * 0.12 * (1 - s) * s * 4; pts.push(q); } b.tube(pts, (s) => w * (s < 0.12 ? 1.7 : 1), lod ? 3 : 5, { sway: () => [0, 0, 0, 0], layer: 2, uRep: 1, ao: (s) => lerp(0.6, 1, s) }); } }));
-  return { S, bark, axis, radius, topH: 0.86, perch, perch2, lobes: lb, crown: [0.3, H * 0.66, 0, 9.5], bound: [0.3, H * 0.56, 0, 14] };
+  return { S, bark, axis, radius, roots, topH: 0.86, perch, perch2, lobes: lb, crown: [0.3, H * 0.66, 0, 9.5], bound: [0.3, H * 0.56, 0, 14] };
 }
 
 /** Curved coconut palm. */

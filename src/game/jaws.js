@@ -35,8 +35,9 @@ export async function createJaws(ctx, { trees = [] } = {}) {
   for (const t of trees) { if (!t?.curve || t.kind === 'palm') continue; const H = t.h, n = t.kind === 'broad' ? 2 : 4, a0 = R0() * 6.28; for (let k = 0; k < n; k++) { const y = J.first + 0.15 + k * J.step * 1.02, f = y / H; if (f > (t.topH ?? 0.8) - 0.1) break; t.curve(f, c); const an = a0 + k * 0.62, r = (t.radiusAt?.(f) ?? t.r) * 0.94; d.set(Math.cos(an), 0, Math.sin(an)); if (ph.near(c.x + d.x * (r + 0.6), c.z + d.z * (r + 0.6)).some((s) => s.ref !== t && !s.dyn && ph.sdf(s, a.copy(c).addScaledVector(d, r + 0.6)) < 0.35)) continue; const R = bark(c, d, r); if (R) add('wood', a.copy(c).addScaledVector(d, R), d, 0.3 + 0.05 * R0(), { t, f, r: R, low: (() => { const y1 = Math.max(0.02, (y - 0.85) / H), e = V(); t.curve(y1, e); const q = bark(e, d, t.radiusAt?.(y1) ?? t.r); return q ? e.addScaledVector(d, q).sub(c).addScaledVector(d, -R) : V(0, -0.85, 0); })() }); }
     for (const q of t.perches || []) { if (!q.limb || !q.dir) continue; d.copy(q.dir); a.copy(q.pos).addScaledVector(d, clamp(q.len * 0.45, 0.5, 1.8)); a.y -= (q.r || 0.15) * 1.6; b.set(-d.z, 0, d.x).multiplyScalar(R0() < 0.5 ? 1 : -1); const gone = L.fortClear?.(a.x, a.y, a.z, 1); if (gone) continue; add('wood', a, b, 0.32, { t, q, off: a.clone().sub(q.pos), limb: true }); } }
   const kinds = { wood: stubGeo(), rock: nubGeo() }, mesh = {}; for (const k in kinds) { const l = knobs.filter((q) => q.kind === k), m = (mesh[k] = new THREE.InstancedMesh(kinds[k], ctx.weatherize(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 })), Math.max(1, l.length))); m.count = l.length; m.name = 'knobs-' + k; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; l.forEach((q, i) => { q.i = i; q.m = m; q.skin = () => ({ mesh: m, id: i }); }); ctx.scene.add(m); }
-  function lay(k) { Z.copy(k.dir); X.crossVectors(UP, Z).normalize(); Y.crossVectors(Z, X); M.makeBasis(X, Y, Z); Q.setFromRotationMatrix(M); const w = (k.kind === 'wood' ? 0.2 : 0.24) * k.w; k.m.setMatrixAt(k.i, M.compose(k.p, Q, S.set(w, w, k.len))); k.m.instanceMatrix.needsUpdate = true; }
-  knobs.forEach(lay);
+  function lay(k) { if (k.i < 0) return; Z.copy(k.dir); X.crossVectors(UP, Z).normalize(); Y.crossVectors(Z, X); M.makeBasis(X, Y, Z); Q.setFromRotationMatrix(M); const w = (k.kind === 'wood' ? 0.2 : 0.24) * k.w; k.m.setMatrixAt(k.i, M.compose(k.p, Q, S.set(w, w, k.len))); k.m.instanceMatrix.needsUpdate = true; }
+  // only those within sight are drawn: small things, gone at 55 m
+  const from = V(1e9); function sight() { if (from.distanceToSquared(P.pos) < 16) return; from.copy(P.pos); for (const k in mesh) mesh[k].count = 0; for (const k of knobs) { if (k.p.distanceToSquared(P.pos) > 3025) { k.i = -1; continue; } k.i = k.m.count++; lay(k); } }
 
   // ---------------------------------------------------------------- hanging by the teeth: a short, damped swing under the tip, belly to the wall
   const Bup = V(), mouthL = V(0, 0.66, 0.93), H = V(), solid = (s) => !s.dyn && s.tag !== 'limb'; let riding = null;
@@ -72,14 +73,14 @@ export async function createJaws(ctx, { trees = [] } = {}) {
 
   // ---------------------------------------------------------------- the button
   let want = 0, near = null, keep = 0, stretch = false; const mouth = V(), tgt = V(), glow = [];
-  const api = { knobs, mesh, glow, get near() { return near; }, get riding() { return (riding?.top ? null : riding) || ctx.vines?.riding || null; }, get wanting() { return want > 0; },
+  const api = { knobs, mesh, glow, get near() { return near; }, get riding() { return (riding?.top ? null : riding) || ctx.vines?.riding || null; }, /** She goes for something with her teeth right now: claws keep out of it (grip.js, controller.js). */ get wanting() { return want > 0 && !!near; },
     /** The Pick up button was pressed. True = it was meant for her jaws. */
     tap() {
       if (riding?.top) return true; if (riding) { const R = riding; off(R); ctx.controller.dismount({ mode: 'air', yaw: R.yaw, vel: V(R.k.n.x * 0.8 + R.vx * 0.5, 0.2, R.k.n.z * 0.8 + R.vz * 0.5), dur: 0.24, arc: 0 }); ev.emit('jaws', { kind: R.k.kind, pos: R.k.tip.clone(), grab: false }); return true; }
       if (ctx.vines?.riding) { ctx.vines.letGo(); return true; } if (P.mode !== 'air' || ctx.carry?.held || ctx.controller.riding) return false; want = J.early; stretch = false; return !!near || !ctx.carry?.target;
     },
     update(dt, input) {
-      const ctl = ctx.controller; if (!ctl) return; glow.length = 0; want -= dt; const free = ctl.mode === 'air' && !ctl.riding && !ctx.carry?.held; if (input?.grab && free) want = Math.max(want, 0.12); if (!free) want = Math.min(want, 0);
+      const ctl = ctx.controller; if (!ctl) return; sight(); glow.length = 0; want -= dt; const free = ctl.mode === 'air' && !ctl.riding && !ctx.carry?.held; if (input?.grab && free) want = Math.max(want, 0.12); if (!free) want = Math.min(want, 0);
       if (P.mouthPos && riding && P.group && riding.t > 0.25) { a.copy(P.mouthPos).sub(P.group.position).applyQuaternion(Q.copy(P.group.quaternion).invert()); if (a.lengthSq() < 3) mouthL.lerp(a, 1 - Math.exp(-10 * dt)); }
       const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw), v = ctl.vel; mouth.set(P.pos.x + fx * 0.8, P.pos.y + 0.72, P.pos.z + fz * 0.8); let best = null, bs = 1e9;
       /** How well a leap leads to q: 0 = straight into her mouth. Null when it does not. */

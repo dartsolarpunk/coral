@@ -174,7 +174,7 @@ export class RayTracer {
   /** Leaf crowns as soft ellipsoids: climbing trees from the blueprint, forest trees from their trunk colliders. */
   _crowns() {
     const out = [], n = this.ctx.physics.statics.length; for (const t of CLIMB_TREES) { const y = height(t.x, t.z); if (t.kind === 'elder') out.push([t.x + 0.3, y + t.h * 0.66, t.z, 9.5, 5.6, 9.5, 0.55]); else if (t.kind === 'palm') out.push([t.x + t.h * t.lean, y + t.h * 0.97, t.z, 2.7, 1.1, 2.7, 0.45]); else if (t.kind === 'giant') { const d = t.deck ?? y + t.h * 0.6; out.push([t.x, (d + y + t.h) / 2 + 1, t.z, 8.5, (y + t.h - d) * 0.55, 8.5, 0.5]); } else out.push([t.x + t.h * t.lean * 0.7, y + t.h * 0.78, t.z, t.h * 0.36, t.h * 0.24, t.h * 0.36, 0.62]); }
-    for (const s of this.ctx.physics.statics) if (s.tag === 'trunk' && s.type === 'capsule') { const k = s.r < 0.14 ? 0.55 : 1, L = s.a.distanceTo(s.b) / 0.6, r = Math.max(1, L * 0.3) * k; out.push([s.a.x + (s.b.x - s.a.x) * 1.45, s.a.y + (s.b.y - s.a.y) * 1.45, s.a.z + (s.b.z - s.a.z) * 1.45, r, r * 0.8, r, 0.6 * k]); }
+    for (const s of this.ctx.physics.statics) if (s.crown) out.push(s.crown); // forest trees: plants.js hangs [x, y, z, rx, ry, rz, density] on the lowest piece of each trunk
     this._crownN = n; return (this.crowns = out);
   }
   /** Pack the colliders near one volume into its data texture: cell heads, primitives, index lists. */
