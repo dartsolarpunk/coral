@@ -104,7 +104,10 @@ export async function createSaplings(ctx) {
     if (!t.held) { const b = Math.hypot(S.tx, S.tz); if (b > 1.1) { const m = t.foldTo(S.tx / b, S.tz / b); if (b > m) { const k = m / b; S.tx *= k; S.tz *= k; const vr = (S.vx * S.tx + S.vz * S.tz) / m; if (vr > 0) { S.vx -= (vr * S.tx / m) * 1.25; S.vz -= (vr * S.tz / m) * 1.25; if (vr > 1.5) ev.emit('saplingDown', { tree: t, speed: vr }); } } } }
     t.shake *= Math.exp(-2.2 * dt); S.nodes(); const on = !t.busy && Math.hypot(S.tx, S.tz) < 0.55; if (on !== t.s.enabled) t.s.enabled = on;
   }
-  const api = { list, grow, folds, Stem, group: root,
+  const calm = ctx.weatherize(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })), calmLeaf = ctx.weatherize(new THREE.MeshStandardMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.6 }), { snow: 0.6, wet: 0.5 });
+  const api = { list, grow, folds, Stem, group: root, still: [calm, calmLeaf],
+    /** The laser took it down: it is no longer one of the folding trees. -> its shape */
+    cut(t) { const i = list.indexOf(t); if (i >= 0) list.splice(i, 1); ph.removeStatic(t.s); t.gone = true; ev.emit('saplingCut', { tree: t }); return geo; },
     /** Closest standing sapling to a point, for her to jump on. */
     near(x, z, r) { let b = null, d = r; for (const t of list) { const q = Math.hypot(t.x - x, t.z - z); if (q < d) { d = q; b = t; } } return b; },
     update(dt) {

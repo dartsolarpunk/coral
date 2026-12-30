@@ -45,8 +45,11 @@ export async function createShards(ctx) {
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(list.filter((s) => s.found).map((s) => s.index))); } catch { /* ignore */ } };
   let gateOpen = false; ctx.events.on('gate', (e) => { gateOpen = !!e.open; });
   const anchor = (s) => { const [kind, n] = s.where.split(':');
+    if (s.drop) { s.pos.x += (s.x - s.pos.x) * 0.06; s.pos.z += (s.z - s.pos.z) * 0.06; s.pos.y += Math.max(s.drop.y - s.pos.y, -0.09); return; }
     if (kind === 'tree') { const t = s.ref || (s.ref = physics.statics.filter((q) => q.tag === 'tree' && q.ref && q.ref.id === L.CLIMB_TREES[+n].id)); if (!t.length) { s.ref = null; s.pos.y = L.height(s.x, s.z) + L.CLIMB_TREES[+n].h; return; } const ref = t[0].ref, pc = ref.perches && ref.perches[0]; if (pc) s.pos.set(pc.pos.x, pc.pos.y + 0.75, pc.pos.z); else { let top = t[0]; for (const q of t) if (q.b.y > top.b.y) top = q; s.pos.set(top.b.x, top.b.y + (top.r2 || 0.2) + 0.75, top.b.z); } }
     else if (kind === 'rock') { const b = L.BOULDERS[+n], q = s.ref || (s.ref = physics.statics.find((o) => o.tag === 'rock' && o.ref && (o.ref === b || o.ref.id === b.id))); s.pos.set(b.x, (q ? q.bb.max.y > 0 && q.radii ? q.c.y + q.radii.y : q.bb.max.y : L.height(b.x, b.z) + b.ry * 1.3) + 0.7, b.z); } };
+  // the laser took down what it stood on: it comes to rest beside it, still to be found
+  const falls = (s) => { s.where = 'fallen'; const g = Math.max(L.height(s.x, s.z), L.waterLevel(s.x, s.z)); s.drop = { y: g + 0.7 }; }; ctx.events.on('treeCut', ({ ref, trunk }) => { if (trunk) for (const s of list) { const [k, n] = s.where.split(':'); if (k === 'tree' && L.CLIMB_TREES[+n].id === ref.id) { s.x = s.pos.x; s.z = s.pos.z; const a = Math.atan2(s.z - ref.z, s.x - ref.x), d = Math.max(1.5, Math.hypot(s.x - ref.x, s.z - ref.z)); s.x = ref.x + Math.cos(a) * d; s.z = ref.z + Math.sin(a) * d; falls(s); } } }); ctx.events.on('rockGone', ({ ref }) => { for (const s of list) { const [k, n] = s.where.split(':'); if (k === 'rock' && L.BOULDERS[+n].id === ref?.id) falls(s); } });
   const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), eu = new THREE.Euler(), sc = V(), tp = V(); let syncT = 0;
 
   // the piece of glass closest to the camera gets the live cube of its surroundings (world/mirror.js)

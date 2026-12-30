@@ -53,6 +53,8 @@ export class Touch {
   }
   /** A solid thing drawn as one mesh. Follows mesh.geometry, mesh.visible and mesh.matrixWorld. tag = the collider tag it belongs to. moves: its place changes while she is near (matrixWorld is read every frame). */
   addMesh(mesh, tag = 'rock', { moves = false } = {}) { mesh.updateWorldMatrix(true, false); this.items.push({ mesh, tag, moves, i: -1, geo: null, ix: null, old: null, far: 0, m: new THREE.Matrix4(), mi: new THREE.Matrix4(), s: 1, c: V(), r: -1 }); }
+  /** It is gone, or has become something else. */
+  remove(mesh) { this.items = this.items.filter((q) => q.mesh !== mesh); }
   /** Instances of a THREE.BatchedMesh. bend(i, p) moves a world point of the resting instance to where the shader draws it. step = instances per thing, the first one counts. */
   addBatch(batch, count, bend = null, tag = 'tree', step = 1) { const at = batch.geometry.attributes; if (at.normal) plain(at.normal); plain(at.position); for (let i = 0; i < count * step; i += step) this.items.push({ mesh: batch, tag, i, bend, geo: null, ix: null, old: null, far: 0, m: new THREE.Matrix4(), mi: new THREE.Matrix4(), s: 1, c: V(), r: -1 }); }
 

@@ -89,6 +89,8 @@ export async function createVines(ctx, { trees = [] } = {}) {
   }
   const G0 = { y: 0, n: V(), s: null }, solid = (s) => !s.vine && !s.dyn && !api.riding?.skip.has(s.ref);
 
+  // its tree or its limb was cut (laser): the vine goes with it
+  ev.on('treeCut', (e) => { for (const v of vines) if (v.t === e.ref && !v.gone && e.falls(v.A.x, v.A.y, v.A.z)) { if (v.ride) drop(v.ride); v.gone = true; for (const q of [...v.p, ...v.l]) q.y = -900; skin(v); for (const k of ['position', 'normal', 'uv']) g.attributes[k].needsUpdate = true; leaves.instanceMatrix.needsUpdate = true; } });
   const near = { v: null, d: 0, len: 0, p: V() };
   const api = { vines, riding: null, group, near,
     /** Catch the vine `near` points at, right now. */
@@ -99,15 +101,14 @@ export async function createVines(ctx, { trees = [] } = {}) {
     skin: (v) => (v.hull ||= (() => { const q = new THREE.BufferGeometry(); for (const k of ['position', 'normal']) q.setAttribute(k, g.attributes[k]); q.setIndex(g.index); q.setDrawRange(v.vi2 * N * SV * 6, N * SV * 6); q.boundingSphere = g.boundingSphere; return new THREE.Mesh(q); })()),
     update(dt) {
       const ctl = ctx.controller; if (!ctl) return; const inAir = ctl.mode === 'air' && !ctl.riding && !ctx.carry?.held; if (P.mouthPos && api.riding) { a.copy(P.mouthPos); const gq = P.group; if (gq) { b.copy(a).sub(gq.position).applyQuaternion(q4.copy(gq.quaternion).invert()); if (b.lengthSq() < 3) mouthL.lerp(b, 1 - Math.exp(-10 * dt)); } }
-      let best = null, bd = 6, bl = 0; for (const v of vines) {
-        v.cool = Math.max(0, v.cool - dt); v.limb.curve(v.at, v.A);
-        const d = Math.hypot(v.A.x - P.pos.x, v.A.z - P.pos.z); v.d = d;
+      let best = null, bd = 6, bl = 0; for (const v of vines) { if (v.gone) continue;
+        v.cool = Math.max(0, v.cool - dt); v.limb.curve(v.at, v.A); const d = Math.hypot(v.A.x - P.pos.x, v.A.z - P.pos.z); v.d = d;
         if (inAir && !v.cool && d < 12) { // the nearest bit of rope to her teeth, now and a moment ahead
           const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw); for (const ah of [0]) { c.set(P.pos.x + sy * 0.8 + ctl.vel.x * ah, P.pos.y + 0.72 + ctl.vel.y * ah, P.pos.z + cy * 0.8 + ctl.vel.z * ah); for (let i = 2; i <= N; i++) { const q = v.p[i], dy = q.y - c.y; if ((i < N || dy < 0) && Math.abs(dy) > v.step * 0.75 && (i > 2 || dy > 0)) continue; const e = Math.hypot(q.x - c.x, dy * 0.6, q.z - c.z); if (e < bd) { bd = e; best = v; bl = clamp(i * v.step, v.len * 0.36, v.len - 0.25); hit.copy(q); } } } } }
       near.v = best; if (best) { near.d = bd; near.len = bl; near.p.copy(hit); }
-      if (inAir) { let v = null, vd = 5.5; for (const q of vines) if (!q.cool && q.d < vd) { vd = q.d; v = q; } const sp = Math.hypot(ctl.vel.x, ctl.vel.z); // a leap that is nearly right bends toward the vine
+      if (inAir) { let v = null, vd = 5.5; for (const q of vines) if (!q.gone && !q.cool && q.d < vd) { vd = q.d; v = q; } const sp = Math.hypot(ctl.vel.x, ctl.vel.z); // a leap that is nearly right bends toward the vine
         if (v && sp > 2) { const q = v.p[Math.round(N * 0.7)], e = wrapAngle(Math.atan2(q.x - P.pos.x, q.z - P.pos.z) - Math.atan2(ctl.vel.x, ctl.vel.z)); if (Math.abs(e) < 0.7 && P.pos.y + 0.7 > v.p[N].y - 0.4 && P.pos.y + 0.7 < v.A.y - v.len * 0.3) { const an = Math.atan2(ctl.vel.x, ctl.vel.z) + clamp(e, -3 * dt, 3 * dt), s2 = sp < 5.5 ? Math.min(5.5, sp + 9 * dt) : sp; ctl.vel.x = Math.sin(an) * s2; ctl.vel.z = Math.cos(an) * s2; } } }
-      let any = false; for (const v of vines) { const see = v.d < 60; if (!see && v.done) continue; if (v.ride) { v.ride.bite.copy(P.mouthPos || v.ride.g); if (v.ride.bite.distanceToSquared(v.ride.g) > 0.6) v.ride.bite.copy(v.ride.g); } rope(v, dt); skin(v); v.done = !see; any = true; } if (any) { for (const k of ['position', 'normal', 'uv']) g.attributes[k].needsUpdate = true; leaves.instanceMatrix.needsUpdate = true; }
+      let any = false; for (const v of vines) { if (v.gone) continue; const see = v.d < 60; if (!see && v.done) continue; if (v.ride) { v.ride.bite.copy(P.mouthPos || v.ride.g); if (v.ride.bite.distanceToSquared(v.ride.g) > 0.6) v.ride.bite.copy(v.ride.g); } rope(v, dt); skin(v); v.done = !see; any = true; } if (any) { for (const k of ['position', 'normal', 'uv']) g.attributes[k].needsUpdate = true; leaves.instanceMatrix.needsUpdate = true; }
     } };
   vines.forEach((v, i) => { v.vi2 = i; v.d = 0; for (let k = 0; k < 30; k++) rope(v, 0.03); skin(v); }); ctx.vines = api; return api;
 }

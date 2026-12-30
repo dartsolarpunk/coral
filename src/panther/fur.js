@@ -81,8 +81,10 @@ function strandTexture(rand, S = 512) {
 }
 
 const VERT_HEAD = /* glsl */`
-attribute vec4 aFur,aGi; attribute vec3 aGw; uniform highp sampler2D uGuide; uniform float uFurLen; uniform vec4 uCapA[FUR_NEAR],uCapB[FUR_NEAR]; uniform int uCapM[FUR_NEAR],uCapN; varying float vLen,vWet;
+attribute vec4 aFur,aGi; attribute vec3 aGw; uniform highp sampler2D uGuide; uniform float uFurLen; uniform vec4 uPress; uniform vec4 uCapA[FUR_NEAR],uCapB[FUR_NEAR]; uniform int uCapM[FUR_NEAR],uCapN; varying float vLen,vWet;
 vec3 furN,furT; vec4 gBend; vec2 gRest;
+/** A strap round her head presses the coat flat: uPress = its plane at rest. Hairs in front of it, which lie back towards it, are held down further. */
+float pressed(vec3 p){ float d=dot(p,uPress.xyz)+uPress.w; return p.y<.5?1.:mix(.3,1.,smoothstep(.006,d>0.?.026:.014,abs(d))); }
 /** Where segment k of the hair that grows at p is now, relative to p. */
 vec3 hairAt(vec3 p0,int k,float L){
   ivec3 g=ivec3(aGi.xyz+.5); vec4 A=texelFetch(uGuide,ivec2(k,g.x),0)*aGw.x+texelFetch(uGuide,ivec2(k,g.y),0)*aGw.y+texelFetch(uGuide,ivec2(k,g.z),0)*aGw.z; vec2 R=texelFetch(uGuide,ivec2(k,0),0).xy; R.x*=1.-.5*A.w; gBend=A; gRest=R;
@@ -92,12 +94,12 @@ vec3 hairAt(vec3 p0,int k,float L){
   float up=dot(off,furN), lo=.12*gRest.x*L; return off+furN*max(0.,lo-up); // nor into the skin it grows from
 }`;
 const VERT_SHELL = /* glsl */`
-{ vLen=aFur.w*uFurLen; vTan=vec4(normalize((skinMatrix*vec4(aTan.xyz,0.)).xyz),aTan.w); vCurv=aCurv; furN=normalize(objectNormal); furT=normalize((skinMatrix*vec4(aFur.xyz,0.)).xyz); vec3 p0=transformed, U=normalize(vTan.xyz-furN*dot(vTan.xyz,furN)), W=cross(furN,U)*sign(aTan.w);
+{ vLen=aFur.w*uFurLen*pressed(position); vTan=vec4(normalize((skinMatrix*vec4(aTan.xyz,0.)).xyz),aTan.w); vCurv=aCurv; furN=normalize(objectNormal); furT=normalize((skinMatrix*vec4(aFur.xyz,0.)).xyz); vec3 p0=transformed, U=normalize(vTan.xyz-furN*dot(vTan.xyz,furN)), W=cross(furN,U)*sign(aTan.w);
   vec3 a=hairAt(p0,8,vLen), b=hairAt(p0,16,vLen), c=hairAt(p0,24,vLen); vKnotA=vec4(dot(a,U),dot(a,W),dot(b,U),dot(b,W)); float top=max(dot(c,furN),dot(b,furN)); vKnotB=vec3(dot(c,U),dot(c,W),max(top,1e-5)); vWet=gBend.w;
   transformed+=furN*(top+.0003); vStrand=normalize(normalMatrix*(c-a+(furT+furN*.2)*1e-4)); vTan.xyz=normalize(normalMatrix*vTan.xyz); }`;
 const VERT_RIBBON = /* glsl */`
 { float s=aSeg.x/${SEG}.; furN=normalize(objectNormal); furT=normalize((skinMatrix*vec4(aFur.xyz,0.)).xyz); vRib.w=dot(normalize(normalMatrix*furN),normalize(-(modelViewMatrix*vec4(transformed,1.)).xyz)); hidden=vRib.w<-.35; vWet=0.; vLen=0.; vStrand=furT; // on the far side of her
-  if(!hidden){ vLen=aFur.w*uFurLen; float id=aLock.w, id2=fract(id*57.3), id3=fract(id*131.7), s2=s*s; vec3 side=cross(furN,furT), lock=(skinMatrix*vec4(aLock.xyz,0.)).xyz;
+  if(!hidden){ vLen=aFur.w*uFurLen*pressed(position); float id=aLock.w, id2=fract(id*57.3), id3=fract(id*131.7), s2=s*s; vec3 side=cross(furN,furT), lock=(skinMatrix*vec4(aLock.xyz,0.)).xyz;
     vec3 off=hairAt(transformed,int(aSeg.x+.5),vLen); vWet=gBend.w; float dry=1.-.75*vWet, up=gRest.x*vLen;
     off+=furN*up*(.35+.35*id2+1.1*pow(id2,9.))*dry; // most lie just over the coat, a few stand up
     off+=side*vLen*((id3-.5)*.34*s+sin(s*(3.+3.*id2)+id*6.28)*.045*smoothstep(0.,.4,s))*dry; // each leans and curls its own way
@@ -181,7 +183,7 @@ const FRAG_AO = /* glsl */`#include <aomap_fragment>
 const SILK_ENV = THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'getIBLRadiance( geometryViewDir, normalize(mix(geometryNormal,geometryViewDir-hairT*dot(geometryViewDir,hairT),.45)), material.roughness )');
 
 export function createFur(ctx, { group, skeleton, bones, geometries: G, map, hair = map, material: skin, uniforms: MU }) {
-  const rand = ctx.rng(4242), U = ctx.uniforms, eyes = [BONES[BONE_INDEX.eyeL].slice(2, 5)], uni = { uGuide: { value: null }, uStrand: { value: strandTexture(rand) }, uStrandTile: { value: new THREE.Vector2(1 / TILE_U, 1 / TILE_V) }, uFurLen: { value: 1 }, uSteps: { value: 6 }, uCapN: { value: 0 }, uPixel: { value: 0.001 }, uHairW: { value: 0.0001 }, uHairN: { value: 1 }, uRelief: { value: null }, uRim: MU.uRim, uRimPow: MU.uRimPow, uGlow: MU.uGlow, uNight: U.uNight, uSkin: { value: SKIN }, uUnder: MU.uUnder ?? { value: 0 } };
+  const rand = ctx.rng(4242), U = ctx.uniforms, eyes = [BONES[BONE_INDEX.eyeL].slice(2, 5)], uni = { /** set by a strap she wears (src/laser/headset.js): plane in the space of the unposed body, w = 9 without one */ uPress: (ctx.uniforms.uPress ||= { value: new THREE.Vector4(0, 0, 0, 9) }), uGuide: { value: null }, uStrand: { value: strandTexture(rand) }, uStrandTile: { value: new THREE.Vector2(1 / TILE_U, 1 / TILE_V) }, uFurLen: { value: 1 }, uSteps: { value: 6 }, uCapN: { value: 0 }, uPixel: { value: 0.001 }, uHairW: { value: 0.0001 }, uHairN: { value: 1 }, uRelief: { value: null }, uRim: MU.uRim, uRimPow: MU.uRimPow, uGlow: MU.uGlow, uNight: U.uNight, uSkin: { value: SKIN }, uUnder: MU.uUnder ?? { value: 0 } };
   const relief = skin?.normalMap && skin.normalMap !== MU.uFurTex?.value ? (uni.uRelief.value = skin.normalMap) : null; // a baked relief of its own, not just the tiling hair map
   const lods = [], LODS = (l) => (lods[l] ??= unmirror(G['lod' + l])), grooms = [], bare = findLeather(G.lod0, map, eyes), groomed = (l) => (grooms[l] ??= groom(LODS(l), eyes, bare)), sim = createSim(ctx, { group, skeleton, bones, skin: G.lod1 }), coats = new Map(); let lvl = 'off', cfg = null, live = null, swap = null, amount = 0, on = true, mode = 'auto';
   // ---- guides: picked farthest first, so the first N are an even spread for any N
