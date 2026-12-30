@@ -91,14 +91,14 @@ export async function createWeather(ctx) {
     U.uSunRad.value.copy(sun.color).multiplyScalar(sun.intensity / Math.PI);
     const calm = clamp(1 - env.wind.length() / 9), dawn = smoothstep(4.4, 5.9, S.hour) * smoothstep(8.8, 7.0, S.hour), dusk = smoothstep(17.2, 18.6, S.hour) * smoothstep(21.5, 19.6, S.hour), dry = S.t > 5 ? 0.3 : 1; const m = clamp((S.fog - 0.008) / 0.01) * clamp(1 - S.rain * 1.2) * (1 - S.snow);
     // x at the ground, y its height, z extra in the hollows (pond, grove, Fern Hollow, Glass Garden), w everywhere
-    U.uVol.value.set(m * 0.018 + dawn * calm * dry * 0.008 + S.rainMem * calm * 0.006 + S.storm * 0.004 + S.snow * 0.006, 1.5 + 1.6 * m + S.storm * 2, (dawn * 0.023 + dusk * 0.012 + n * 0.012) * calm * dry * (1 - S.rain) + S.rainMem * calm * 0.018 + m * 0.02, m * 0.003 + S.rain * 0.0035 + S.storm * 0.004);
+    U.uVol.value.set(m * 0.012 + dawn * calm * dry * 0.007 + S.rainMem * calm * 0.006 + S.storm * 0.004 + S.snow * 0.006, 1.5 + 1.6 * m + S.storm * 2, (dawn * 0.023 + dusk * 0.012 + n * 0.012) * calm * dry * (1 - S.rain) + S.rainMem * calm * 0.018 + m * 0.013, m * 0.003 + S.rain * 0.0035 + S.storm * 0.004);
     U.uShaft.value = lerp(2.6, 7, low) * lerp(1, 1.6, n) * clamp(1.15 - S.rain) * lerp(1, 0.45, m); volOfs.x -= (env.wind.x * 0.6 + 0.12) * dt * 0.021; volOfs.z -= (env.wind.z * 0.6 + 0.07) * dt * 0.021; volOfs.y += 0.004 * dt;
   }
   const fogClean = C(0.5);
   const morning = (h) => smoothstep(4.6, 6, h) * smoothstep(8.6, 6.6, h), starM = new THREE.Matrix4(), starAx = V3(0, 0.45, -0.89).normalize();
 
   function grade() {
-    const g = ctx.pipeline.grade, y = sunD.y, low = smoothstep(0.42, 0.06, y) * smoothstep(-0.2, 0.0, y), n = env.night, ov = S.over; let e = lerp(1.06, 0.92, low); e = lerp(e, 1.12, smoothstep(0.17, -0.2, y)); e *= lerp(1, 1.4, ov * (1 - n)) * lerp(1, 1.12, ov * n); ctx.pipeline.exposure = damp(ctx.pipeline.exposure, e, force ? 1e3 : 2, ctx.time.dt || 0.016);
+    const g = ctx.pipeline.grade, y = sunD.y, low = smoothstep(0.42, 0.06, y) * smoothstep(-0.2, 0.0, y), n = env.night, ov = S.over; let e = lerp(1.06, 1.12, low); e = lerp(e, 1.12, smoothstep(0.17, -0.2, y)); e *= lerp(1, 1.4, ov * (1 - n)) * lerp(1, 1.12, ov * n); ctx.pipeline.exposure = damp(ctx.pipeline.exposure, e, force ? 1e3 : 2, ctx.time.dt || 0.016);
     const cold = clamp((6 - env.temperature) / 12), hot = clamp((env.temperature - 31) / 6) * (1 - n); g.tint.set(1 + 0.045 * low * (1 - ov) + 0.03 * hot - 0.12 * n - 0.03 * cold, 1 - 0.005 * low, 1 - 0.05 * low * (1 - ov) - 0.05 * hot + 0.16 * n + 0.04 * cold);
     g.sat = (S.sat + 0.14 * low * (1 - ov)) * lerp(1, 0.92, n); g.contrast = lerp(1.06, 1.03, n) + 0.02 * low - 0.02 * env.fog; g.vignette = lerp(0.2, 0.3, Math.max(n, S.storm)); g.heat = S.heat; g.flash = S.flash * 0.10; g.local = lerp(0.27, 0.16, n);
   }
