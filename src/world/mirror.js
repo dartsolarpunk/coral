@@ -33,9 +33,10 @@ vec4 mirrorRef(vec3 p,vec3 r,float rough,float dist){
 /** Glass: what a ray from p along d sees around it. around(p,d).a = how much to trust it. */
 const AROUND_GLSL = /* glsl */`
 uniform samplerCube tPr,tPrA; uniform vec4 uPrC,uPrG,uPrCat; // centre + strength, ground plane, Coral's middle + 1 when she is close
+float catA=0.; // how much of the last around() was Coral
 float aroundK(vec3 p){ return uPrC.w*smoothstep(13.,9.,distance(p,uPrC.xyz)); }
 vec3 around(vec3 p,vec3 d){ vec3 o=p-uPrC.xyz; float b=dot(o,d),t=-b+sqrt(max(b*b-dot(o,o)+256.,0.)); float g=dot(uPrG.xyz,d); if(g<-.02){ float q=(uPrG.w-dot(uPrG.xyz,p))/g; if(q>0.) t=min(t,q); } // the ground close by, else a 16 m shell
-  vec3 c=textureLod(tPr,o+d*t,0.).rgb; if(uPrCat.w>.5){ vec4 a=textureLod(tPrA,o+d*distance(uPrCat.xyz,p),0.); c=c*(1.-min(a.a,1.))+a.rgb; } return min(c,vec3(12.)); }
+  vec3 c=textureLod(tPr,o+d*t,0.).rgb; if(uPrCat.w>.5){ vec4 a=textureLod(tPrA,o+d*distance(uPrCat.xyz,p),0.); catA=min(a.a,1.); c=c*(1.-catA)+a.rgb; } return min(c,vec3(12.)); }
 `;
 
 export function createMirror(ctx) {

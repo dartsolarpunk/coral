@@ -90,7 +90,7 @@ export function glassMaterial(ctx, planeTex, { shard = false } = {}) {
         // polished bevel where two facets meet
         float edge=0.; if(!ball()){ int c=int(vInfo.y+.5); float m=1e3; vec3 mn=ln; for(int i=0;i<${MAXP};i++){ if(i>=c) break; vec4 p=pl(i); if(dot(p.xyz,ln)>.999) continue; float e=(p.w-dot(p.xyz,lp))/sqrt(max(1.-dot(p.xyz,ln)*dot(p.xyz,ln),1e-3)); if(e<m){ m=e; mn=p.xyz; } } float w=${shard ? '.018' : '.016'}; edge=1.-smoothstep(0.,w,m); ln=normalize(ln+mn*edge*.75); ln=normalize(ln+.010*(vec3(vnoise(lp.yz*9.),vnoise(lp.zx*9.),vnoise(lp.xy*9.))-.5)); N=wD(ln); }
         if(dot(N,V)>-.02) N=normalize(N-V*(dot(N,V)+.02)); ln=${shard ? 'transpose(vR)*N' : 'N'};
-        float co=clamp(-dot(N,V),0.,1.), F0=mix(.04,ball()?.36:.16,gA), F=F0+(1.-F0)*pow(1.-co,5.); // heavier than window glass once there is something real to mirror
+        float co=clamp(-dot(N,V),0.,1.), F0=mix(.04,ball()?.27:.16,gA), F=F0+(1.-F0)*pow(1.-co,5.); // heavier than window glass once there is something real to mirror
         // inside
         vec3 d=refract(lv,ln,1./1.52), p=lp-ln*1e-4, n; float path=0.; vec3 dr,dg,db; float exitF=0.; bool out_=false; vec3 veil=vec3(0.);
         for(int i=0;i<BOUNCES;i++){ float t=leave(p,d,n);
@@ -102,7 +102,13 @@ export function glassMaterial(ctx, planeTex, { shard = false } = {}) {
         { vec3 d2=reflect(d,-n),p2=p-n*1e-4,n2; float t=leave(p2,d2,n2); vec3 o=refract(d2,-n2,1.52); if(dot(o,o)<.1){ d2=reflect(d2,-n2); p2+=d2*0.; o=d2; } o=normalize(wD(o)); c+=(envAt(wp,o)+sun(o)*uSunColor*(1.-uNight*.9))*exp(-T-vTint*t)*min(exitF*.9+.03,.6); }
       #endif
         c+=veil*(uSunColor*(1.-uNight*.9)*.8+env(vec3(0.,1.,0.))*.3);
-        vec3 R=reflect(V,N); vec3 rf=reflectScene(vWP,R); c=mix(c,rf,F); c+=sun(R)*uSunColor*(.12+F)*(1.-uNight*.85); c+=edge*env(R)*.16;
+        vec3 R=reflect(V,N); 
+      #ifdef AROUND
+        catA=0.; vec3 rf=reflectScene(vWP,R); c=mix(c,rf,mix(F,max(F,.72),catA*gA)); // she shows more clearly than the rest: it is her mirror
+      #else
+        vec3 rf=reflectScene(vWP,R); c=mix(c,rf,F);
+      #endif
+        c+=sun(R)*uSunColor*(.12+F)*(1.-uNight*.85); c+=edge*env(R)*.16;
         float up=smoothstep(.55,.9,N.y+.2*vnoise(vWP.xz*14.))*uSnow; c=mix(c,env(vec3(0.,1.,0.))*.9+.15,up*.85);
         ${shard ? `float pulse=.75+.25*sin(uTime*2.1+vInfo.w*6.3); float core=exp(-dot(lp.xz,lp.xz)*60.)*(1.-smoothstep(.1,.5,abs(lp.y))); float th=clamp(path*2.6,0.,1.); vec3 glow=vec3(.05,.75,1.); c+=glow*(th*.34+edge*.35+pow(1.-co,2.)*.22)*pulse*mix(1.,.8,uNight)+vec3(.55,.95,1.)*th*th*.18*pulse;` : ''}
         gl_FragColor=vec4(haze(min(c,vec3(40.)),vWP,cameraPosition),1.); }`.replace('MAXP_', String(MAXP)),
