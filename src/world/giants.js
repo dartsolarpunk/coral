@@ -26,5 +26,5 @@ export function giantTree(t, seed) {
   S.group(4.4);
   const lb = lobes(5, 6, r), roots = (a, y) => 1 + lb.f(a) * (1.25 * Math.exp(-Math.max(0, y) / 1.0) + 0.07) + 0.04 * Math.sin(a * 9 + y * 0.6) * smoothstep(12, 0, y) - 0.03;
   const bark = S.mesh(trunkTube(S, axis, radius, H * 0.965, 32, 12, 30, 12, roots));
-  return { S, bark, axis, radius, topH: (deck - 0.35) / H, perch: [], perch2: [], lobes: lb, crown: [0, (deck + H) / 2 + 1, 0, 9], bound: [0, H * 0.58, 0, H * 0.55] };
+  return { S, bark, axis, radius, roots, topH: (deck - 0.35) / H, perch: [], perch2: [], lobes: lb, crown: [0, (deck + H) / 2 + 1, 0, 9], bound: [0, H * 0.58, 0, H * 0.55] };
 }
