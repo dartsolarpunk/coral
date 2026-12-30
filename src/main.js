@@ -17,6 +17,7 @@ import { createWildlife } from './life/wildlife.js';
 import { createFoley } from './life/foley.js';
 import { createWild } from './wild/wild.js';
 import { createAudio } from './life/audio.js';
+import { createSoundtrack } from './life/soundtrack.js';
 import { createCritters } from './life/critters.js';
 import { createStones } from './world/stones.js';
 import { createPantherModel } from './panther/model.js';
@@ -73,6 +74,7 @@ async function boot() {
   const vines = await part('vines', 'Hanging the vines', () => createVines(ctx, { trees: plants.trees }));
   const treasures = await part('treasures', 'Hiding old treasures', () => createTreasures(ctx));
   const audio = await part('audio', 'Tuning the surf', () => createAudio(ctx));
+  const soundtrack = await createSoundtrack(ctx, { saved: hud.settings.music || {} });
   Object.assign(ctx, { deep, controller, cam: camera, props, fort, hud, animator, model, face, fur, audio });
   const story = await part('story', 'Dusting off an old secret', () => createStory(ctx));
   if (q.has('rt')) ctx.fx.rt = +q.get('rt'); if (q.has('vol')) ctx.fx.vol = +q.get('vol'); if (q.has('rt') || q.has('vol')) ctx.fxUser = { ...ctx.fx };
@@ -90,7 +92,7 @@ async function boot() {
     if (aboard) story.pose(dt, animator); else animator.update(dt, controller.state); pose.update(dt); if (!aboard) { fight.update(dt, input); carry.update(dt, input); catapult.update(dt, input); } stones.update(dt); critters.update(dt); P.mouthPos = animator.info.mouthPos;
     props.update(dt); fort.update(dt); vines.update(dt); treasures.update(dt); if (!story.camera(dt, input)) camera.update(dt, input); face.update(dt, controller.state);
     model.setLOD(camera.dist > 9 ? 1 : 0); model.update(dt); fur?.update(dt);
-    weather.update(dt); terrain.update(dt); rocks.update(dt); ocean.update(dt); deep.update(dt); reef.update(dt); shards.update(dt); life.update(dt); wild.update(dt); audio.update(dt);
+    weather.update(dt); terrain.update(dt); rocks.update(dt); ocean.update(dt); deep.update(dt); reef.update(dt); shards.update(dt); life.update(dt); wild.update(dt); audio.update(dt); soundtrack.update();
     ctx.physics.update(dt);
   };
   ctx.step = (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); ctx.pipeline.render(dt); };
@@ -101,7 +103,7 @@ async function boot() {
   hud.progress(0.98, 'Almost there'); await breathe();
   ctx.setFx({}); ctx.step(1); await breathe(); ctx.step(1);           // compiles every shader behind the title
   if (!tier && !manual) await ctx.perf.calibrate(() => ctx.step(1, 1 / 60), () => hud.progress(0.99, 'Finding the best picture')); // draws the real scene a few times and picks the effects this GPU can hold
-  hud.ready({ controller, camera, weather, shards, animator, audio, tier });
+  hud.ready({ controller, camera, weather, shards, animator, audio, soundtrack, tier }); if (!manual) soundtrack.begin();   // music from the title screen on
   if (q.has('bot')) hud.start(true);
   if (!manual) {
     let last = performance.now();
