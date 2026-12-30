@@ -83,8 +83,8 @@ def broad(name, seed, H, r, fork, lean, limbs, leader, crown, twist=.12, **o):
     M = []
     for (yy, az, sl, ln, r0, lift) in limbs:
         n = 5; c = []; u = 0.; v = 0.; el = sl
-        for k in range(n): el = sl + lift * ((k + .2) / n) ** 1.3; u += np.cos(el) * ln / n; v += np.sin(el) * ln / n; c.append((u, v, rng.normal() * .05 * ln * (k > 0)))
-        M.append(T.limb(0, yy, az, c, r0, r0 * .42 if dead else .035, k=2.0, flare=.45, flute=.15, ridge=.022, spacing=.10, step=.16, gnarl=.10, freq=.3, twist=float(rng.uniform(-.3, .3))))
+        for k in range(n): el = sl + lift * ((k + .2) / n) ** 1.3; u += np.cos(el) * ln / n; v += np.sin(el) * ln / n; c.append((u, v, rng.normal() * o.get('wob', .05) * ln * (k > 0)))
+        M.append(T.limb(0, yy, az, c, r0, r0 * .42 if dead else .035, k=2.0, flare=.45, flute=.15, ridge=.022, spacing=.10, step=.16, gnarl=2 * o.get('wob', .05), freq=.3, twist=float(rng.uniform(-.3, .3))))
     F = []
     for i, l in enumerate(M):
         q = T.limbs[l]
@@ -150,7 +150,7 @@ def giantD(): return giant('giantD', 'giant24', 104)
 def broadE(): return broad('broadE', 71, 23, .86, 9.4, .5, [(11.6, 2.6, .12, 7.4, .42, .75), (10.2, .5, .18, 7.8, .44, .7), (12.4, 4.4, .16, 7.0, .39, .8), (14.0, 5.8, .5, 6.2, .30, .5), (14.8, 1.6, .5, 6.0, .28, .5), (16.4, 3.4, .6, 5.0, .22, .4), (17.6, 5.2, .65, 4.2, .18, .3)], 0, (60, 1.05), .1, voxel=.026, lods=(9000, 2600, 760, 240), top=.53, fort='broad25', spray=1.42)
 
 # old, wide and low, built like the Elder's children
-def oak(): return broad('oak', 131, 9.6, .60, 2.6, .5, [(3.3, .5, .10, 6.4, .34, .75), (2.7, 2.7, .16, 6.2, .36, .7), (3.6, 4.6, .14, 6.3, .33, .8), (4.3, 1.6, .5, 5.2, .26, .4), (4.9, 3.6, .55, 4.8, .23, .4), (5.8, 5.7, .65, 3.9, .18, .3)], 0, (104, 1.95), .3, open=.14, lods=(9000, 2800, 800, 240))
+def oak(): return broad('oak', 131, 9.6, .60, 2.6, .5, [(3.3, .5, .10, 6.4, .34, .75), (2.7, 2.7, .16, 6.2, .36, .7), (3.6, 4.6, .14, 6.3, .33, .8), (4.3, 1.6, .5, 5.2, .26, .4), (4.9, 3.6, .55, 4.8, .23, .4), (5.8, 5.7, .65, 3.9, .18, .3)], 0, (104, 1.95),   .3, open=.14, wob=.028, lods=(9000, 2800, 800, 240))
 # a pale mast that carries its crown in flat tiers above the rest
 def mast(): return broad('mast', 142, 17, .40, 10.4, .35, [(11.3, .3, .12, 4.4, .15, .5), (10.7, 2.4, .10, 4.6, .155, .5), (12.2, 4.4, .12, 4.3, .14, .5), (13.1, 1.3, .12, 3.7, .12, .5), (14.0, 3.4, .16, 3.1, .10, .5), (14.9, 5.3, .3, 2.3, .08, .4)], 0, (112, 1.12), .06, voxel=.018, open=.07, lods=(7000, 2300, 700, 220), top=.69, spray=1.12)
 # pushed over by the sea wind, reaching back up

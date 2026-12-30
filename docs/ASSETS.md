@@ -5,8 +5,8 @@ Everything is made in code or baked from the panther graphic. No outside models,
 | Asset | Count | Detail levels | Textures | Collides | Where |
 |---|---|---|---|---|---|
 | Blue panther | 1 | 52k / 17k / 5k triangles, 109 bones | 2048 UV-mapped coat from `panther-graphic.png`, fur normal map | yes: head, chest, hips, paws | `src/panther`, `assets/panther.*` |
-| Elder Tree | 1 | leaf clusters with cross-fade | bark, leaf, moss | climbable, 10 standing limbs | `src/world/trees.js` |
-| Broadleaf and palm trees | 13 + 7 climbable | leaf clusters with cross-fade | bark, broad leaf, frond | climbable, with perches | `src/world/trees.js` |
+| Elder Tree | 1 | one watertight mesh, 4 levels + leaf sprays with cross-fade | bark, leaf, ivy, moss | climbable, limbs solid, standing limbs, lantern | `tools/bake-trees-species.py`, `src/world/plants.js` |
+| Broadleaf trees, palms, dead trees | 21 baked species, 24 named + about 135 in the forest | one watertight mesh each, 3-4 levels + leaf sprays | bark, leaf, frond | climbable by thickness, limbs solid, with perches | `tools/bake-trees-species.py`, `src/world/plants.js` |
 | Forest plants | about 380 | leaf clusters with cross-fade | shared | trunks over 12 cm | `src/world/plants.js` |
 | Grass | about 50,000 blades | fades with distance | shape in shader | bends around the panther | `src/world/grass.js` |
 | Boulders | 18 | 3 | granite, moss, lichen | climbable | `src/world/rocks.js` |

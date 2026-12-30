@@ -85,7 +85,11 @@ void wood(inout vec3 p,mat4 bm){ int ii=int(getIndirectIndex(gl_DrawID)+.5), ti=
 const BARK_FS = /* glsl */`
 uniform mediump sampler2DArray uBarkC,uBarkN; varying vec4 vMa,vMb,vWood; flat varying vec2 vBid; varying vec3 vBw; vec2 gDh; float gMoss,gRough;
 ${IGN}
-void tap(vec2 u,vec2 dx,vec2 dy,float L,float w,inout vec4 c,inout vec4 n,inout vec2 dh){ vec4 a=textureGrad(uBarkC,vec3(u,L),dx,dy), b=textureGrad(uBarkN,vec3(u,L),dx,dy); c+=a*w; n+=b*w; vec2 s=b.xy*2.-1.; dh+=vec2(dot(s,dx),dot(s,dy))*w; }
+/** One look-up that never repeats: slow noise cuts the bark into patches, each patch reads another part of the tile, and where two meet the higher ridge wins. */
+void tap(vec2 u,vec2 dx,vec2 dy,float L,float w,inout vec4 c,inout vec4 n,inout vec2 dh){
+  float q=vnoise(u*vec2(.75,.5)+vMb.w*37.)*9.+vMb.w*11., i=floor(q), f=q-i; vec2 o=fract(vec2(.618,.7549)*i+.13); vec4 a=textureGrad(uBarkC,vec3(u+o,L),dx,dy), b=textureGrad(uBarkN,vec3(u+o,L),dx,dy);
+  if(f>.62){ o=fract(vec2(.618,.7549)*(i+1.)+.13); vec4 a2=textureGrad(uBarkC,vec3(u+o,L),dx,dy), b2=textureGrad(uBarkN,vec3(u+o,L),dx,dy); f=(f-.62)/.38; f=smoothstep(.2,.8,f+(b2.z-b.z)*.5*f*(1.-f)*4.); a=mix(a,a2,f); b=mix(b,b2,f); }
+  c+=a*w; n+=b*w; vec2 s=b.xy*2.-1.; dh+=vec2(dot(s,dx),dot(s,dy))*w; }
 /** Bark on a straightened limb: two flat projections along the grain, across x and across y, joined where they meet at 45 degrees. */
 void along(vec3 m,vec3 mx,vec3 my,float L,float k,inout vec4 c,inout vec4 n,inout vec2 dh){ vec2 a=m.xy*m.xy; float w=smoothstep(.34,.66,a.x/(a.x+a.y+1e-6)); if(w>.01) tap(m.yz*k,mx.yz*k,my.yz*k,L,w,c,n,dh); if(w<.99) tap(m.xz*k+vec2(.37,.0),mx.xz*k,my.xz*k,L,1.-w,c,n,dh); }
 void barkColor(inout vec4 diffuse){
@@ -112,7 +116,7 @@ export async function createPlants(ctx) {
   /** local rest point of a plant -> world rest point, roots following the slope */
   const place = (p, v, o = V()) => { const x = v.x * p.s, y = v.y * p.s, z = v.z * p.s; o.set(p.x + x * p.cy + z * p.sy, p.y + y, p.z - x * p.sy + z * p.cy); if (p.gx || p.gz) o.y += ((o.x - p.x) * p.gx + (o.z - p.z) * p.gz) * (1 - smoothstep(0.35, 2, y / p.s)); return o; };
   const FAMED = ['broadB', 'broadA', 'broadC', 'oak', 'twin', 'broadB', 'broadD', 'oak', 'broadA', 'broadD'], GIANT = { giant21: 'giantA', giant22: 'giantB', giant23: 'giantC', giant24: 'giantD' }, // the four that carry the loft are grown for their place, boards and views kept free
-    climb = L.CLIMB_TREES.map((t, i) => { const elder = t.kind === 'elder', palm = t.kind === 'palm', pr = elder ? protos.elder : palm ? protos.palmA : t.kind === 'giant' ? protos[GIANT[t.id]] : t.h > 20 ? protos.broadE : protos[FAMED[i % FAMED.length]]; const yaw = elder || t.r > 0.8 ? 0 : palm ? -Math.atan2(t.z, t.x) : (i * 2.39996) % 6.2832; return addPlant(pr, t.x, L.height(t.x, t.z), t.z, yaw, t.h / pr.H, { kind: t.kind, spec: t, big: t.r > 0.8 && !elder, flat: elder || t.kind === 'giant', tint: ((i * 0.37) % 1) * 1.2 - 0.6, sp: elder ? 1 : t.kind === 'giant' ? i % 2 : i % 3 }); }); // palms lean out to sea
+    climb = L.CLIMB_TREES.map((t, i) => { const elder = t.kind === 'elder', palm = t.kind === 'palm', pr = elder ? protos.elder : palm ? protos.palmA : t.kind === 'giant' ? protos[GIANT[t.id]] : t.h > 20 ? protos.broadE : protos[FAMED[i % FAMED.length]]; const yaw = elder || t.r > 0.8 ? 0 : palm ? -Math.atan2(t.z, t.x) : i === 2 ? 1.4 : (i * 2.39996) % 6.2832; /* the trail squeezes past tree 2: it leans the other way */ return addPlant(pr, t.x, L.height(t.x, t.z), t.z, yaw, t.h / pr.H, { kind: t.kind, spec: t, big: t.r > 0.8 && !elder, flat: elder || t.kind === 'giant', tint: ((i * 0.37) % 1) * 1.2 - 0.6, sp: elder ? 1 : t.kind === 'giant' ? i % 2 : i % 3 }); }); // palms lean out to sea
 
   // ---- where things may grow
   const R = rng(2024), P = L.PLACES, spots = L.CLIMB_TREES.map((t) => [t.x, t.z, t.kind === 'elder' ? 7 : t.kind === 'palm' ? 1.6 : t.r > 0.8 ? 4.4 : 2.7]);
@@ -345,7 +349,7 @@ export async function createPlants(ctx) {
     for (let i = 0; i < N; i++) { const p = plants[i], dx = p.bx - cx, dy = p.by - cy, dz = p.bz - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz), vis = inside(p.bx, p.by, p.bz, p.br);
       if (i < nBark) { // bark: switch levels with a short dithered cross-fade
         const B = BLOD[p.big ? 'giant' : p.kind], n = p.proto.gid.length, e = Math.max(Math.hypot(p.x - cx, p.z - cz) - (p.kind === 'elder' ? 3 : 0), d - p.br * 0.75) / K; let want = 0; while (want < n - 1 && e > B[want] * (p.lod > want ? 0.92 : 1)) want++;
-        if (want !== p.lod && p.fade >= 1) { if (vis) { batch.setGeometryIdAt(i * 2 + 1, p.proto.gid[p.lod]); batch.setVisibleAt(i * 2 + 1, true); p.fade = 0; } p.lod = want; batch.setGeometryIdAt(i * 2, p.proto.gid[want]); }
+        if (want !== p.lod && p.fade >= 1) { if (vis && Math.abs(want - p.lod) < 2) { /* a cut of the camera needs no fade */ batch.setGeometryIdAt(i * 2 + 1, p.proto.gid[p.lod]); batch.setVisibleAt(i * 2 + 1, true); p.fade = 0; } p.lod = want; batch.setGeometryIdAt(i * 2, p.proto.gid[want]); }
         if (p.fade < 1) { p.fade = Math.min(1, p.fade + dt * 3); if (p.fade >= 1) batch.setVisibleAt(i * 2 + 1, false); tre[(TREE_W * 5 + i) * 4 + 2] = p.fade; } }
       if (vis) for (let g = p.g0; g < p.g1; g++) { const G = gKind[g], ex = gx[g] - cx, ey = gy[g] - cy, ez = gz[g] - cz, e = (Math.sqrt(ex * ex + ey * ey + ez * ez) / K) * gs[g]; if (e > G.out || (e * K > gs[g] * gr[g] * 1.5 && !inside(gx[g], gy[g], gz[g], gr[g] + 0.7))) continue;
           const s = gStart[g], c = gCount[g], LL = G.L, last = LL.length - 1, D0 = G.d, D1 = G.d1; let lv = 0; while (lv < last && e > D1[lv]) lv++; let f = lv < last && e > D0[lv] ? 1 - (e - D0[lv]) / (D1[lv] - D0[lv]) : 1; if (e > G.out * 0.85) f = Math.min(f, (G.out - e) / (G.out * 0.15)); // f = share of leaves this level still shows, the next one shows the rest
