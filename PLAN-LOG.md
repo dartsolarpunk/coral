@@ -129,4 +129,17 @@
 - Play is unchanged: the same input ends on the same spot to 0.1 mm with and without mirrors.
 - Also tried with branch `trees` as it stood on Dec 30: the new trees show in the water and in the ball.
 - Checked with software drawing of the whole game (day, dusk, night, storm, diving, flying, closing film, all three levels, switching between them). Not run on a phone or tablet: frame rate is unknown.
+- With the traced light: order in the water is mirror, then screen march, then rays, then sky. Mirror pictures keep the baked shade (`uTraced` is 0 while they are drawn), because the composite does not reach them. Water uses 15 of 16 texture slots: do not add another to it.
 - Approximated: one mirror plane at a time (pond or sea); swell is bent into a flat mirror; small animals and the tallest grass right at her feet are missing; crystals do not see each other; surroundings beyond the ground plane sit on a 16 m shell; puddles are not included.
+
+## Light (src/core/rt.js, vol.js, perf.js, pipeline.js, world/weather.js)
+- **Traced light** (quality.rt 1-2, half size): sky light and one bounce, sun shadow rays, glossy reflections. Rays hit two distance-field volumes made from the physics colliders, crowns as soft ellipsoids, the ground height map, Coral as 14 capsules and the depth buffer. History + edge-aware blur. Solid things need a static collider to block or bounce light; the tag picks the colour (`_pack` in rt.js, `PALETTE`). The composite (`traced` in pipeline.js) divides out what a material already got from sky and ground (`uAmbient`, `uAmbDown`), so while it is on (`ctx.uniforms.uTraced` = 1) weatherize() switches off baked sky visibility and made-up bounce in terrain and rocks.
+- **For your material**: nothing to do. Share of sunlight and gloss travel in the alpha of the scene target. Never write your own alpha on an opaque standard material. Double-sided = leaf.
+- **Water light on rocks**: `glints` in pipeline.js, caustic net from `ctx.water.net`, up to 8 m above the sea or the pond.
+- **Marched fog** (quality.vol 1-2, quarter size): shafts through the sun shadow map, mist in hollows, dawn and storm fog. Amounts: `air()` in weather.js.
+- **Tone**: `agx` film curve, `around` = local exposure (`grade.local`), slow eye adaptation `mEye`. Exposure per hour in `grade()` of weather.js.
+- **Quality on Auto**: `ctx.perf.calibrate` draws the real scene behind the loading screen and picks a rung of `LADDER`; `watch` steps down or up while playing. `?rt=0..2&vol=0..2&tier=` force it, `?bench=1` runs a timed flight with a table. `ctx.setFx({rt, vol})`.
+- A driver that refuses one of these shaders loses that effect only (`canRT`, `canVol`).
+- pipeline.js calls `ctx.mirror?.render(dt)` right after the opaque pass, for world/mirror.js.
+- Checked in Node on Mesa's OpenGL ES 3 (rig in the project's shared folder, coral-rig): all 256 shaders pass a strict GLSL ES 3.00 check, no feedback loops, at most 16 samplers, walkthrough 80 of 80, Auto climbs and falls. Not measured on a phone or tablet.
+- Gaps: rays see colliders, not leaves or thin timber; ferns and grass do not bounce light one by one; one bounce, more are estimated; one shadow map, beyond it shadows come from rays (or baked shade when rays are off); no hardware ray tracing.
