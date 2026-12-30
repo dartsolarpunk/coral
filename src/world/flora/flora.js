@@ -10,6 +10,7 @@ import { clamp, lerp, smoothstep, rng, noise2 } from '../../core/util.js';
 import { patch, WIND } from '../../core/shaderlib.js';
 import { LEAF } from './leaftex.js';
 import { Grower, GROW } from './species.js';
+import { HOME, CANS, RAT } from '../../story/data.js'; // plain numbers: keep the plane, the fuel cans and the crate in sight
 
 const LW = 2048, PW = 4096, REC = 16;
 const SEG = [8, 4, 2, 1];                       // cuts along a leaf, finest first
@@ -57,8 +58,8 @@ export async function createFlora(ctx, { spots = [], forest = () => 0, tex, gras
   // ================================================================ where things grow
   const R = rng(4711), P = L.PLACES, G = new Grower(), plants = [], chunks = []; let nLeaf = 0; const flowers = (ctx.flowers = []);
   const near = (x, z, p) => Math.hypot(x - p.x, z - p.z), cell = new Map(), key = (x, z) => Math.floor(x / 2) * 4096 + Math.floor(z / 2);
-  const hard = []; for (const s of spots) hard.push(s); for (const b of L.BOULDERS) hard.push([b.x, b.z, Math.max(b.rx, b.rz) * 0.92]); for (const s of L.SHARDS) if (s.where === 'ground') hard.push([s.x, s.z, 1.3]); for (const t of L.TREASURES) hard.push([t.x, t.z, 1.2]);
-  const bare = [[P.yard, 12.5], [P.crystals, 6], [P.lookout, 6], [{ x: 7.5, z: -86.5 }, 9], [L.SPAWN, 5]];
+  const hard = []; for (const s of spots) hard.push(s); for (const b of L.BOULDERS) hard.push([b.x, b.z, Math.max(b.rx, b.rz) * 0.92]); for (const s of L.SHARDS) if (s.where === 'ground') hard.push([s.x, s.z, 1.3]); for (const t of L.TREASURES) hard.push([t.x, t.z, 1.2]); for (const [x, z] of CANS) hard.push([x, z, 0.8]);
+  const bare = [[P.yard, 12.5], [P.crystals, 6], [P.lookout, 6], [HOME, 11.5], [RAT, 1.8], [L.SPAWN, 5]];
   /** Room for a plant of radius r? Plants may touch but not stand inside each other. */
   const room = (x, z, r, path) => { if (L.pathDistance(x, z) < path) return false; for (const [p, d] of bare) if (near(x, z, p) < d + r) return false; for (const s of hard) { const d = s[2] + r * 0.35; if (Math.abs(x - s[0]) < d && Math.abs(z - s[1]) < d && Math.hypot(x - s[0], z - s[1]) < d) return false; }
     const cx = Math.floor(x / 2), cz = Math.floor(z / 2); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const c = cell.get((cx + i) * 4096 + cz + j); if (c) for (const o of c) if (Math.hypot(x - o[0], z - o[1]) < (r + o[2]) * 0.62) return false; } return true; };

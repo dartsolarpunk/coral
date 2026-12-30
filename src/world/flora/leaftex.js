@@ -63,16 +63,18 @@ Leaf clover(vec2 uv){ Leaf A=none(); for(int i=0;i<16;i++){ float f=float(i), r=
 Leaf leaf(vec2 uv){ float s=uv.x*2.-1., t=uv.y; int L=int(uL+.5); seed=uL*1.3;
   if(L==0) return ovate(s,t); if(L==1) return lance(s,t); if(L==2) return paddle(s,t,0.); if(L==3) return paddle(s,t,1.); if(L==4) return taro(s,t); if(L==5) return monstera(s,t); if(L==6) return sword(s,t); if(L==7) return lace(s,t); if(L==8) return nest(s,t); if(L==9) return spoon(s,t);
   if(L==10) return sprig(uv,0,24.); if(L==11) return sprig(uv,1,26.); if(L==12) return sprig(uv,2,22.); if(L==13) return tuft(uv,0.); if(L==14) return tuft(uv,1.); if(L==15) return strap(s,t); if(L==16) return plume(s,t); if(L==17) return petal(s,t); if(L==18) return daisy(uv); if(L==19) return bract(s,t); if(L==20) return stem(s,t); return clover(uv); }
-void main(){ Leaf A=leaf(vUv); if(uOut<.5){ gl_FragColor=vec4(sqrt(clamp(A.c,0.,1.)),clamp(.5+A.d/(uTexel*7.),0.,1.)); return; }
-  float e=uTexel*1.0; float hx=leaf(vUv+vec2(e,0.)).h-leaf(vUv-vec2(e,0.)).h, hy=leaf(vUv+vec2(0.,e)).h-leaf(vUv-vec2(0.,e)).h; vec2 g=-vec2(hx,hy)*uSlope(); vec3 n=normalize(vec3(g,1.)); gl_FragColor=vec4(n.xy*.5+.5,A.thin,A.gloss); }
-`.replace('void main(){ Leaf A', 'float uSlope(){ return uL>19.5&&uL<20.5?.018/uTexel:.032/uTexel; }\nvoid main(){ Leaf A');
+void main(){ Leaf A=leaf(vUv); gl_FragColor=uOut<.5?vec4(sqrt(clamp(A.c,0.,1.)),clamp(.5+A.d/(uTexel*7.),0.,1.)):vec4(A.h,A.thin,A.gloss,1.); }
+`;
+const RELIEF = /* glsl */`varying vec2 vUv; uniform sampler2D tH; uniform float uTexel,uK; void main(){ vec2 e=vec2(uTexel,0.); vec4 c=texture2D(tH,vUv); vec2 g=-vec2(texture2D(tH,vUv+e.xy).x-texture2D(tH,vUv-e.xy).x,texture2D(tH,vUv+e.yx).x-texture2D(tH,vUv-e.yx).x)*uK/uTexel; vec3 n=normalize(vec3(g,1.)); gl_FragColor=vec4(n.xy*.5+.5,c.yz); }`;
 
 /** Paints all layers once. Returns {color, relief, size}. */
 export async function leafTextures(ctx, pause) {
   const r = ctx.renderer, N = { low: 256, medium: 512, high: 512 }[ctx.quality.tier] || 512, n = LEAF.COUNT;
   const mk = (s) => { const t = new THREE.WebGLArrayRenderTarget(s, s, n, { depthBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }); t.texture.anisotropy = Math.min(ctx.quality.tier === 'low' ? 1 : 2, r.capabilities.getMaxAnisotropy()); return t; };
-  const A = mk(N), B = mk(N >> 1), m = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: FS, uniforms: { uL: { value: 0 }, uTexel: { value: 1 / N }, uOut: { value: 0 } }, depthTest: false, depthWrite: false, toneMapped: false });
+  const A = mk(N), B = mk(N >> 1), H = new THREE.WebGLRenderTarget(N >> 1, N >> 1, { type: THREE.HalfFloatType, depthBuffer: false }), pass = (fs, u) => new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: fs, uniforms: u, depthTest: false, depthWrite: false, toneMapped: false });
+  const m = pass(FS, { uL: { value: 0 }, uTexel: { value: 1 / N }, uOut: { value: 0 } }), m2 = pass(RELIEF, { tH: { value: H.texture }, uTexel: { value: 2 / N }, uK: { value: 0.032 } });
   const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; const sc = new THREE.Scene().add(q), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), ac = r.autoClear; r.autoClear = false;
-  for (let i = 0; i < n; i++) { if (i === n - 1) A.texture.generateMipmaps = B.texture.generateMipmaps = true; m.uniforms.uL.value = i; for (const [t, o, s] of [[A, 0, N], [B, 1, N >> 1]]) { m.uniforms.uOut.value = o; m.uniforms.uTexel.value = 1 / s; r.setRenderTarget(t, i); r.render(sc, cam); } r.setRenderTarget(null); if (i % 3 === 2) await pause(); }
-  r.autoClear = ac; m.dispose(); q.geometry.dispose(); return { color: A.texture, relief: B.texture, size: N, targets: [A, B] };
+  const draw = (t, i, mat, out, s) => { q.material = mat; if (mat === m) { m.uniforms.uOut.value = out; m.uniforms.uTexel.value = 1 / s; } r.setRenderTarget(t, i); r.render(sc, cam); };
+  for (let i = 0; i < n; i++) { if (i === n - 1) A.texture.generateMipmaps = B.texture.generateMipmaps = true; m.uniforms.uL.value = i; m2.uniforms.uK.value = i === LEAF.STEM ? 0.018 : 0.032; draw(A, i, m, 0, N); draw(H, 0, m, 1, N >> 1); draw(B, i, m2, 0, 0); r.setRenderTarget(null); if (i % 3 === 2) await pause(); }
+  r.autoClear = ac; m.dispose(); m2.dispose(); H.dispose(); q.geometry.dispose(); return { color: A.texture, relief: B.texture, size: N, targets: [A, B] };
 }
