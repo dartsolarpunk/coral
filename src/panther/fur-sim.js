@@ -119,7 +119,7 @@ export function createSim(ctx, { group, skeleton, bones, skin }) {
       const te = r + SEG * 3, bx = q[te], by = q[te + 1], bz = q[te + 2];
       S.hit[g] = hit; touching += hit; { const a = r + SEG * 3; bend += Math.abs(d[a]) + Math.abs(d[a + 1]) + Math.abs(d[a + 2]); hs += (bx * nx + by * ny + bz * nz) / (REST_H[SEG] * len); }
     }
-    const c = n / gs; stats.touching = touching * gs; stats.bend += (bend / c - stats.bend) * 0.2; stats.height += (hs / c - stats.height) * 0.2; stats.wet = wets / c; stats.contacts = nc; if (S.fresh) S.fresh--;
+    const c = n / gs; if (!Number.isFinite(bend + hs + wets)) { S.fresh = 2; S.wet.fill(0); q.fill(0); u.fill(0); d.fill(0); stats.bend = 0; stats.height = 1; stats.wet = 0; return; } /* one broken number spreads from hair to hair and never leaves: comb the whole coat anew */ stats.touching = touching * gs; stats.bend += (bend / c - stats.bend) * 0.2; stats.height += (hs / c - stats.height) * 0.2; stats.wet = wets / c; stats.contacts = nc; if (S.fresh) S.fresh--;
   }
   const api = { off: false, get selfCaps() { return contacts.filter((c, i) => i < nc && c.tag.startsWith('self')); }, gather, step, setStrands, contacts, get contactCount() { return nc; }, get strands() { return S; }, stats, caps: CAPS, wake() { if (S) S.fresh = 2; prev[0] = prev[1] = 0; } }; return api;
 }

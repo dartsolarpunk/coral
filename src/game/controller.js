@@ -105,7 +105,7 @@ export async function createController(ctx, animator = null) {
     const n = q.n; pos.addScaledVector(n, Math.min(q.depth, 0.3)); const vn = vel.x * n.x + vel.y * n.y + vel.z * n.z; if (vn >= 0) return; vel.addScaledVector(n, -vn * 1.12); const f = Math.exp(-1.2 * h); vel.x *= f; vel.z *= f;
     if (-vn > 2.5) { const t = q.s.ref?.tree || q.s.ref; ev.emit('impact', { pos: a.clone(), strength: Math.min(6, -vn * 0.7), tag: 'panther' }); shakeTree(t, -n.x, -n.z, -vn * 0.05); if (i === 3) state.landing = Math.max(state.landing, 0.3); }
   }
-  function shakeTree(ref, dx, dz, strength) { if (!ref) return; strength = clamp(strength, 0.05, 1.5); ev.emit('treeShake', { tree: ref, dir: V().set(dx, 0, dz), strength }); }
+  function shakeTree(ref, dx, dz, strength) { if (!ref || !Number.isFinite(ref.x) || !Number.isFinite(ref.z)) return; /* only what stands somewhere can sway: not the bridge, not a stone */ strength = clamp(strength, 0.05, 1.5); ev.emit('treeShake', { tree: ref, dir: V().set(dx, 0, dz), strength }); }
 
   const anchor = (s) => { const k = s && (s.c || s.a); if (k) supportPos.copy(k); };
   // ---- walking on branches. walk = {limb under the paws, t along it, that axis point last frame}
