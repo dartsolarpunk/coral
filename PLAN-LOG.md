@@ -114,3 +114,12 @@
 - Cost: 0.2 ms a frame of script, about 9 draw calls and 56k triangles with the whole sounder in view. Tunables: BEAST, RAPTOR (speeds, hp, needs), TROOPS, COAT (body.js).
 - Test: `node tools/wild-check.mjs soak|fight|back`. Benches dev/wild-shelf.js (bodies), dev/wild-rig.js (poses).
 - Gaps: not run on a real phone; voices checked by nobody's ears yet; boars do not swim; birds fly through tree crowns; walkers do not climb boulders.
+
+## One-piece trees (src/world/plants.js, trees.js, treegen.js, treegen-lantern.js, tools/bake-trees*)
+- Every tree and palm is ONE watertight mesh from root tips to twigs, baked offline: `python3 tools/bake-trees.py [all | names | pack]` (skeleton -> signed distance field -> surface nets -> 3-4 levels of detail) into assets/trees.bin; `tools/bake-trees-tex.py` makes assets/trees-bark.webp. 21 species: elder, broadA-E, oak, mast, lean, twin, snag, giantA-D (each grown for its place in the loft from `layout.fortClear`), youngA/B, palmA/B, logs. New species = one line `broad(...)` in bake-trees-species.py + its name in SPECIES. giants.js is gone.
+- Bark follows the grain through every fork: each vertex carries two "straightened limb" coordinates and a blend. Moss, big patches and a per-tree offset break the tile up.
+- One bend formula (`bend` in plants.js, `treeBend` in GLSL) moves bark, leaf sprays, colliders, perches and limbs: trunk spring + one spring per first and second order limb. Leaves are single small meshes with a hinge each; wind, rain, snow, storm and Coral's body move them; storms tear some off.
+- **What can be climbed** is `carries(r, h)` in plants.js: trunk radius a metre up and height, no list. Named trees and forest trees (`ctx.plants.woods`) have the same treeRef contract (curve, radiusAt, surface, topH, perches, limbs, push). ref.r of a broad tree is now the drawn radius.
+- The four giants keep the loft's rules: straight and round to deck + 3 m, `topH` at the hatch, one perch, nothing inside fortClear. Vines still hang from their own limb (vines.js).
+- `ctx.plants` = {trees, woods, report(), stats, bend, lantern}. `ctx.foliage` is gone: isle.js uses the light card trees of world/cardtrees.js.
+- Scatter: stands with their own mix (slow noise), 7 old oaks, 8 masts, 11 wind-bent trees along the shore, 4 dead ones, young trees crowding round the old. `keepOut` keeps trees off the plane, cans, treasures.
