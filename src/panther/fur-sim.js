@@ -13,6 +13,9 @@ export const SEG = 24;
 export const REST_H = new Float32Array(SEG + 1), REST_T = new Float32Array(SEG + 1);
 for (let k = 1; k <= SEG; k++) { const s = (k - 0.5) / SEG, a = 0.88 - 0.7 * Math.pow(s, 0.55); REST_H[k] = REST_H[k - 1] + Math.sin(a) / SEG; REST_T[k] = REST_T[k - 1] + Math.cos(a) / SEG; }
 
+/** The same hair standing up: 80 degrees at the root, 55 at the tip. */
+const UP_H = new Float32Array(SEG + 1), UP_T = new Float32Array(SEG + 1); for (let k = 1; k <= SEG; k++) { const a = 1.4 - 0.45 * (k - 0.5) / SEG; UP_H[k] = UP_H[k - 1] + Math.sin(a) / SEG; UP_T[k] = UP_T[k - 1] + Math.cos(a) / SEG; }
+
 /** Body parts as bits, so hair knows which other parts can touch it. */
 export const PART = { foreL: 1, foreR: 2, hindL: 4, hindR: 8, tail: 16, trunk: 32, head: 64, armL: 128, armR: 256, thighL: 512, thighR: 1024, rump: 2048, neck: 4096 };
 const P = PART, ALL = 8191, SHIN = P.foreL | P.foreR | P.hindL | P.hindR;
@@ -62,7 +65,7 @@ export function createSim(ctx, { group, skeleton, bones, skin }) {
 
   // ---- strands
   let S = null, out = null, half = 0; const row = (SEG + 1) * 3, wind = V(), prev = [0, 0], air = createStrandSolver(SEG, REST_H, REST_T), wetS = createStrandSolver(SEG, REST_H, REST_T), lean = new Float32Array(row), qi = new THREE.Quaternion(), m3 = new THREE.Matrix3(), m4 = new THREE.Matrix4();
-  const stats = { touching: 0, bend: 0, height: 1, contacts: 0, wet: 0 };
+  const stats = { touching: 0, bend: 0, height: 1, contacts: 0, wet: 0, air: 0 }; let flow = 0;
   function setStrands(g, data) { // g: {n, L, rp, rn, rc, bi, bw, nb, part}
     const n = g.n; S = { ...g, q: new Float32Array(n * row), u: new Float32Array(n * row), d: new Float32Array(n * row), w: new Float32Array(n * 3), v: new Float32Array(n * 3), a: new Float32Array(n * 3), wn: new Float32Array(n * 3), wc: new Float32Array(n * 3), wet: new Float32Array(n), seed: new Float32Array(n), hit: new Uint8Array(n), fresh: 2 }; for (let i = 0; i < n; i++) S.seed[i] = (i * 0.618034 % 1) * 100; out = data; return S;
   }
@@ -77,7 +80,7 @@ export function createSim(ctx, { group, skeleton, bones, skin }) {
   function step(dt0, opt) {
     const { n, q, u, d, w, v, a: acc, wn, wc, L, wet, seed, nb } = S, M = skeleton.boneMatrices, fresh = S.fresh > 0;
     // fast frames, and a cat too far off to see single hairs: half of the strands each frame, each half with twice the time step
-    const two = (dt0 < 1 / 45 || opt.lite) && !fresh, g0 = two ? half : 0, gs = two ? 2 : 1; half ^= 1; prev[0] += dt0; prev[1] += dt0; const dt = clamp(two ? prev[g0] : Math.max(prev[0], prev[1]), 1 / 240, 1 / 22), inv = 1 / dt; if (two) prev[g0] = 0; else prev[0] = prev[1] = 0;
+    const two = (dt0 < 1 / 45 || opt.lite && dt0 < 1 / 28) && !fresh, g0 = two ? half : 0, gs = two ? 2 : 1; half ^= 1; prev[0] += dt0; prev[1] += dt0; const dt = clamp(two ? prev[g0] : Math.max(prev[0], prev[1]), 1 / 240, 1 / 14), inv = 1 / dt; if (two) prev[g0] = 0; else prev[0] = prev[1] = 0;
     for (let g = g0; g < n; g += gs) { // roots follow the skin
       let x = 0, y = 0, z = 0, a = 0, b = 0, c = 0, e = 0, f = 0, h = 0; const i = g * 3, X = S.rp[i], Y = S.rp[i + 1], Z = S.rp[i + 2], A = S.rn[i], B = S.rn[i + 1], C = S.rn[i + 2], D = S.rc[i], E = S.rc[i + 1], F = S.rc[i + 2];
       for (let k = 0; k < 4; k++) { const W = S.bw[g * 4 + k]; if (W < 0.004) continue; const m = S.bi[g * 4 + k] * 16, m0 = M[m] * W, m1 = M[m + 1] * W, m2 = M[m + 2] * W, m4 = M[m + 4] * W, m5 = M[m + 5] * W, m6 = M[m + 6] * W, m8 = M[m + 8] * W, m9 = M[m + 9] * W, m10 = M[m + 10] * W; x += m0 * X + m4 * Y + m8 * Z + M[m + 12] * W; y += m1 * X + m5 * Y + m9 * Z + M[m + 13] * W; z += m2 * X + m6 * Y + m10 * Z + M[m + 14] * W; a += m0 * A + m4 * B + m8 * C; b += m1 * A + m5 * B + m9 * C; c += m2 * A + m6 * B + m10 * C; e += m0 * D + m4 * E + m8 * F; f += m1 * D + m5 * E + m9 * F; h += m2 * D + m6 * E + m10 * F; }
@@ -88,22 +91,29 @@ export function createSim(ctx, { group, skeleton, bones, skin }) {
     const pl = ctx.player, t = ctx.time.t, water = ctx.water && pl.pos.y < 6 ? ctx.water.heightAt(pl.pos.x, pl.pos.z) : -1e9, floor = ctx.layout.height(pl.pos.x, pl.pos.z), rain = (ctx.env.wet || 0) * 0.75; ctx.env.windAt(pl.pos.x, pl.pos.z, wind);
     air.setStep(dt); wetS.setStep(dt, 1); // the same hair in air and under water
     group.getWorldQuaternion(qi).invert(); const E = m3.setFromMatrix4(m4.makeRotationFromQuaternion(qi)).elements, e0 = E[0], e1 = E[1], e2 = E[2], e3 = E[3], e4 = E[4], e5 = E[5], e6 = E[6], e7 = E[7], e8 = E[8], cf = opt.coupling ?? 1; const N0 = ctx.layout.normal(pl.pos.x, pl.pos.z, 0.5), gx = -N0[0] / N0[1], gz = -N0[2] / N0[1];
-    const rub = opt.grass ? clamp(pl.speed / 4) * 55 : 0, shedK = opt.shaking ? 0.9 : 0.035; let touching = 0, bend = 0, hs = 0, wets = 0;
+    const rub = opt.grass ? clamp(pl.speed / 4) * 55 : 0, shedK = opt.shaking ? 0.38 : 0.035, stand = opt.stand || 0;
+    // the air over her, in her own space: waves of it run along her from where it comes, faster the harder it blows
+    const px = pl.vel?.x || 0, pz = pl.vel?.z || 0, Ax = wind.x - px, Az = wind.z - pz, ux = e0 * Ax + e6 * Az, uy = e1 * Ax + e7 * Az, uz = e2 * Ax + e8 * Az, ul = Math.hypot(ux, uy, uz) || 1e-3, dx = ux / ul, dy = uy / ul, dz = uz / ul; flow += dt0 * (0.9 + 0.24 * Math.min(ul, 9)) * 6.2832; stats.air += (Math.min(1, ul / 8) - stats.air) * Math.min(1, dt0 * 4);
+    let touching = 0, bend = 0, hs = 0, wets = 0;
     for (let g = g0; g < n; g += gs) {
       const i = g * 3, r = g * row, len = L[g], seg = len / SEG, nx = wn[i], ny = wn[i + 1], nz = wn[i + 2], cx = wc[i], cy = wc[i + 1], cz = wc[i + 2], sub = water > w[i + 1] && water > floor + 0.05, sd = seed[g];
-      let wt = wet[g]; wt = sub ? Math.min(1, wt + dt * 3) : wt < rain * (0.6 + 0.4 * ny) ? wt + dt * 0.12 : Math.max(0, wt - dt * (shedK + 0.00015 * (Math.abs(acc[i]) + Math.abs(acc[i + 1]) + Math.abs(acc[i + 2]))) * (0.4 + wt)); wet[g] = wt; wets += wt;
-      const fl = 0.72 + 0.45 * Math.sin(t * 9.3 + sd + w[i] * 3.1 + w[i + 2] * 2.3) + 0.35 * Math.sin(t * 23.1 + sd * 2.7); let ax = (sub ? 0.5 * Math.sin(t * 1.7 + w[i] * 5 + sd * 0.1) : wind.x * fl) - v[i], ay = (sub ? 0.4 * Math.cos(t * 1.3 + w[i + 2] * 6) : 0) - v[i + 1], az = (sub ? 0.5 * Math.sin(t * 1.9 + w[i + 2] * 5) : wind.z * fl) - v[i + 2];
-      const sp = Math.sqrt(ax * ax + ay * ay + az * az), kd = sub ? 9 : (0.45 + 0.17 * Math.min(sp, 16)) * (1 - 0.6 * wt); ax = ax * kd - acc[i] * (sub ? 0.25 : 0.62); ay = ay * kd - acc[i + 1] * (sub ? 0.25 : 0.62) + (sub ? 3 : -9.81 * (0.5 + 2.1 * wt)); az = az * kd - acc[i + 2] * (sub ? 0.25 : 0.62);
+      let wt = wet[g]; wt = sub ? Math.min(1, wt + dt * 3) : wt < rain * (0.6 + 0.4 * ny) ? wt + dt * 0.12 : Math.max(0, wt - dt * (shedK + (opt.shaking ? 0 : 0.00015 * (Math.abs(acc[i]) + Math.abs(acc[i + 1]) + Math.abs(acc[i + 2])))) * (0.4 + wt)); wet[g] = wt; wets += wt;
+      let ax = (sub ? 0.5 * Math.sin(t * 1.7 + w[i] * 5 + sd * 0.1) : wind.x) - v[i], ay = (sub ? 0.4 * Math.cos(t * 1.3 + w[i + 2] * 6) : 0) - v[i + 1], az = (sub ? 0.5 * Math.sin(t * 1.9 + w[i + 2] * 5) : wind.z) - v[i + 2];
+      const sp = Math.sqrt(ax * ax + ay * ay + az * az), kd = sub ? 5 : (3.3 + 7 / (1 + sp)) * (1 - 0.7 * wt); let gu = 1, cr = 0, li = 0;
+      if (!sub) { const X = S.rp[i], Y = S.rp[i + 1], Z = S.rp[i + 2], along = X * dx + Y * dy + Z * dz, over = X * dz - Z * dx + Y * 1.3, a = along * 19 - flow + 1.6 * Math.sin(over * 11 + flow * 0.31), b = along * 37 - flow * 1.7 + over * 23 + sd * 0.012; const s1 = Math.sin(a), s2 = Math.sin(b); gu = 1 + 0.5 * s1 + 0.25 * s2; cr = 1.25 * Math.sin(a * 0.5 + over * 17 + 1.1) + 0.7 * Math.cos(b); li = Math.max(0, 1.0 * s1 + 0.75 * s2 - 0.2); } // gusts, side eddies that part the hair, and suction that lifts it
+      { const f = sp * kd / (sp || 1), X = (ay * nz - az * ny) * cr, Y = (az * nx - ax * nz) * cr, Z = (ax * ny - ay * nx) * cr, l = sp * li; ax = (ax * gu + X + nx * l) * f; ay = (ay * gu + Y + ny * l) * f; az = (az * gu + Z + nz * l) * f; }
+      ax = ax - acc[i] * (sub ? 0.25 : 0.62); ay = ay - acc[i + 1] * (sub ? 0.25 : 0.62) + (sub ? 3 : -9.81 * (0.5 + 2.1 * wt)); az = az - acc[i + 2] * (sub ? 0.25 : 0.62);
       if (rub && w[i + 1] - floor < 0.42) { const f = rub * (0.35 + 0.65 * Math.sin(t * 31 + sd * 7) * Math.sin(t * 13 + sd)) * clamp((0.42 - w[i + 1] + floor) * 5); ax -= v[i] / (sp + 0.1) * f; az -= v[i + 2] / (sp + 0.1) * f; ay += f * 0.35; } // blades drag through the legs and belly
+      if (stand > 0) { const f = 26 * stand; ax += nx * f; ay += ny * f; az += nz * f; } { const f = 1 / (1 + Math.sqrt(ax * ax + ay * ay + az * az) / 75); ax *= f; ay *= f; az *= f; }
       const Hw = 1 - 0.5 * wt;
       // what is close enough to this root
       let m0 = -1, m1 = -1, m2 = -1; if (!fresh && !api.off) for (let c = 0; c < nc; c++) { const o = contacts[c]; if (!(o.mask & S.part[g]) || o.tag === 'ground') continue; const A = o.A, B = o.B, ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z, X = w[i] - A.x, Y = w[i + 1] - A.y, Z = w[i + 2] - A.z, l2 = ux * ux + uy * uy + uz * uz, h = l2 > 1e-9 ? clamp((X * ux + Y * uy + Z * uz) / l2) : 0, dx = X - ux * h, dy = Y - uy * h, dz = Z - uz * h; if (Math.sqrt(dx * dx + dy * dy + dz * dz) - o.r - (o.r2 - o.r) * h < len * 1.15) { if (m0 < 0) m0 = c; else if (m1 < 0) m1 = c; else if (m2 < 0) m2 = c; } }
       let gd = 1; if (w[i + 1] - floor < 0.6 && !api.off) { const h = ctx.physics.groundY(w[i], w[i + 2]) - w[i + 1]; if (h > -len * 1.2) gd = Math.min(h, 0); }
       let gp = ((g + 1) * (SEG + 1) + 1) * 4; const Lg = 1 / len, q4 = len * 0.25, n0 = nb[g * 4] * row, n1 = nb[g * 4 + 1] * row, n2 = nb[g * 4 + 2] * row, n3 = nb[g * 4 + 3] * row, so = sub ? wetS : air;
       if (fresh) { for (let k = 1, a = r + 3; k <= SEG; k++, a += 3, gp += 4) { const Rh = REST_H[k] * len * Hw, Rt = REST_T[k] * len; q[a] = nx * Rh + cx * Rt; q[a + 1] = ny * Rh + cy * Rt; q[a + 2] = nz * Rh + cz * Rt; u[a] = u[a + 1] = u[a + 2] = d[a] = d[a + 1] = d[a + 2] = out[gp] = out[gp + 1] = out[gp + 2] = 0; out[gp + 3] = wt; } S.hit[g] = 0; hs += 1; continue; }
-      for (let j = 3; j < row; j++) lean[j] = (d[n0 + j] + d[n1 + j] + d[n2 + j] + d[n3 + j]) * q4;
+      for (let k = 1, j = 3; k <= SEG; k++, j += 3) { const e = 0.5 * cf * k / SEG * q4, H = stand * len * (UP_H[k] - REST_H[k] * Hw), L = stand * len * (UP_T[k] - REST_T[k]); lean[j] = (d[n0 + j] + d[n1 + j] + d[n2 + j] + d[n3 + j]) * e + nx * H + cx * L; lean[j + 1] = (d[n0 + j + 1] + d[n1 + j + 1] + d[n2 + j + 1] + d[n3 + j + 1]) * e + ny * H + cy * L; lean[j + 2] = (d[n0 + j + 2] + d[n1 + j + 2] + d[n2 + j + 2] + d[n3 + j + 2]) * e + nz * H + cz * L; } // the coat moves in waves: a strand leans on its neighbours
       tc[0] = m0; tc[1] = m1; tc[2] = m2; tx0 = w[i]; ty0 = w[i + 1]; tz0 = w[i + 2]; tgd = gd; tgx = gx; tgz = gz;
-      const hit = so.solve(q, u, r, len, nx, ny, nz, cx, cy, cz, ax, ay, az, Hw, cf ? lean : null, 0.5 * cf, m0 >= 0 || gd < 1 ? touch : null, dt) ? 1 : 0, T = so.target;
+      const hit = so.solve(q, u, r, len, nx, ny, nz, cx, cy, cz, ax, ay, az, Hw, cf || stand ? lean : null, m0 >= 0 || gd < 1 ? touch : null, dt) ? 1 : 0, T = so.target;
       for (let j = 3; j < row; j += 3, gp += 4) { const a = r + j, X = d[a] = (q[a] - T[j]) * Lg, Y = d[a + 1] = (q[a + 1] - T[j + 1]) * Lg, Z = d[a + 2] = (q[a + 2] - T[j + 2]) * Lg; out[gp] = e0 * X + e3 * Y + e6 * Z; out[gp + 1] = e1 * X + e4 * Y + e7 * Z; out[gp + 2] = e2 * X + e5 * Y + e8 * Z; out[gp + 3] = wt; } // the bend goes to the GPU per metre of hair, in the panther's own space
       const te = r + SEG * 3, bx = q[te], by = q[te + 1], bz = q[te + 2];
       S.hit[g] = hit; touching += hit; { const a = r + SEG * 3; bend += Math.abs(d[a]) + Math.abs(d[a + 1]) + Math.abs(d[a + 2]); hs += (bx * nx + by * ny + bz * nz) / (REST_H[SEG] * len); }

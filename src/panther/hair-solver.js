@@ -10,7 +10,7 @@
 // What differs from the Skyboard version: the frame is the skin under each root instead of one head bone, stiffness is given as a frequency (fur of
 // 1 to 2 cm swings ten times faster than long hair, and looks the same at 20 and at 120 frames a second), and the skin is a plane instead of a head field.
 export const PARAMS = {
-  rootHz: 34, tipHz: 11,         // groom spring: how fast a strand comes back, at the root and at the tip
+  rootHz: 30, tipHz: 6,          // groom spring: how fast a strand comes back, at the root and at the tip
   damping: 0.24,                 // of critical
   bendRoot: 0.85, bendTip: 0.22, // bending constraint per iteration
   stretchBias: 0.18,             // share of a length error the inner point takes
@@ -28,14 +28,14 @@ export function createStrandSolver(SEG, restH, restT, P = PARAMS) {
   }
   /**
    * One guide. q, v: points (relative to the root) and speeds, from offset r, 3 numbers a point. len: strand length. n, c: skin normal and lie.
-   * ax..az: acceleration of the air, gravity and the moving skin. flat: how far wet hair lies down (1 dry). lean: Float32Array of the neighbours' bend or null.
+   * ax..az: acceleration of the air, gravity and the moving skin. flat: how far wet hair lies down (1 dry). lean: Float32Array, how far each point's goal is moved (neighbours, hair standing up), or null.
    * touch(q, a, k): pushes point a out of whatever it touches, returns true if it did.
    */
-  function solve(q, v, r, len, nx, ny, nz, cx, cy, cz, ax, ay, az, flat, lean, leanK, touch, dt) {
+  function solve(q, v, r, len, nx, ny, nz, cx, cy, cz, ax, ay, az, flat, lean, touch, dt) {
     const seg = len / SEG, hh = dt * dt, inv = 1 / dt, fr = 1 - P.friction; let hit = false;
     for (let k = 1, j = 3; k < K; k++, j += 3) { // 1. move, and pull toward the groom
       const a = r + j, H = restH[k] * len * flat, L = restT[k] * len, tx = nx * H + cx * L, ty = ny * H + cy * L, tz = nz * H + cz * L; T[j] = tx; T[j + 1] = ty; T[j + 2] = tz; ox[j] = q[a]; ox[j + 1] = q[a + 1]; ox[j + 2] = q[a + 2]; if (k === 1) { q[a] = tx; q[a + 1] = ty; q[a + 2] = tz; continue; }
-      const d = damp[k] * dt, f = free[k] * hh; let x = q[a] + v[a] * d + ax * f, y = q[a + 1] + v[a + 1] * d + ay * f, z = q[a + 2] + v[a + 2] * d + az * f; const s = stiff[k]; let gx = tx, gy = ty, gz = tz; if (lean) { const e = leanK * k / SEG; gx += lean[j] * e; gy += lean[j + 1] * e; gz += lean[j + 2] * e; } // the coat moves in waves: a strand leans on its neighbours
+      const d = damp[k] * dt, f = free[k] * hh; let x = q[a] + v[a] * d + ax * f, y = q[a + 1] + v[a + 1] * d + ay * f, z = q[a + 2] + v[a + 2] * d + az * f; const s = stiff[k]; let gx = tx, gy = ty, gz = tz; if (lean) { gx += lean[j]; gy += lean[j + 1]; gz += lean[j + 2]; }
       q[a] = x + (gx - x) * s; q[a + 1] = y + (gy - y) * s; q[a + 2] = z + (gz - z) * s;
     }
     const mx = seg * P.maxStretch; for (let k = 2, a = r + 6; k < K; k++, a += 3) { const dx = q[a] - q[a - 3], dy = q[a + 1] - q[a - 2], dz = q[a + 2] - q[a - 1], l2 = dx * dx + dy * dy + dz * dz; if (l2 > mx * mx) { const f = mx / Math.sqrt(l2); q[a] = q[a - 3] + dx * f; q[a + 1] = q[a - 2] + dy * f; q[a + 2] = q[a - 1] + dz * f; } } // 2. reel in
