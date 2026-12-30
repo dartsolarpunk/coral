@@ -13,8 +13,8 @@ import { Grower, GROW } from './species.js';
 
 const LW = 2048, PW = 4096, REC = 16;
 const SEG = [8, 4, 2, 1];                       // cuts along a leaf, finest first
-/** Per tier: triangles to aim for, reach of the fine list (m), far limit (m), share of plants, shadow reach. */
-const TIER = { low: { tris: 20000, near: 7, out: 42, share: 0.62, shadow: 0, seg: 0.6 }, medium: { tris: 52000, near: 10, out: 58, share: 1, shadow: 13, seg: 1 }, high: { tris: 95000, near: 15, out: 75, share: 1, shadow: 18, seg: 1.5 } };
+/** Per tier: triangles to aim for, reach of the fine list (m), far limit (m), share of plants, shadow reach and most leaves that cast one. */
+const TIER = { low: { tris: 20000, near: 7, out: 42, share: 0.62, shadow: 0, cast: 0, seg: 0.6 }, medium: { tris: 52000, near: 10, out: 58, share: 1, shadow: 13, cast: 1900, seg: 1 }, high: { tris: 95000, near: 15, out: 75, share: 1, shadow: 18, cast: 3600, seg: 1.5 } };
 
 export const LEAF_VS = /* glsl */`
 uniform highp sampler2D uLeaf,uPlant,uPush; uniform vec4 uBody[4]; uniform vec3 uPlayer; uniform float uDroop;
@@ -119,7 +119,7 @@ export async function createFlora(ctx, { spots = [], forest = () => 0, tex, gras
       if (seen) { if (p.m) { const u = clamp((d - a) / (a * 0.55)); // fine leaves hand over to the larger pieces one by one
             if (u < 1) { const k = (1 - u) * p.n; for (let j = 0; j < p.n && j < k; j++) put(p.a + j, Math.min(1, (k - j) * 0.35) , d, bias); } if (u > 0) { const k = Math.min(1, u * 1.7) * p.m * lerp(1, 0.6, smoothstep(a * 2.4, out, d)); for (let j = 0; j < k; j++) put(p.b + j, Math.min(1, k - j) * fade, d, bias); } }
         else { const k = p.n * lerp(1, 0.42, smoothstep(a * 0.9, a * 4, d)); for (let j = 0; j < k; j++) put(p.a + j, Math.min(1, k - j) * fade, d, bias); } }
-      if (ds < S0) { const b = p.m ? p.b : p.a, n = p.m || p.n, k = n * smoothstep(S0, S0 * 0.7, ds); for (let j = 0; j < k && sh.n < sh.cap; j++) sh.a[sh.n++] = b + j + frac(Math.min(1, k - j)); } }
+      if (ds < S0) { const b = p.m ? p.b : p.a, n = p.m || p.n, k = n * smoothstep(S0, S0 * 0.7, ds); for (let j = 0; j < k && sh.n < tier.cast; j++) sh.a[sh.n++] = b + j + frac(Math.min(1, k - j)); } }
     last = 0; for (const l of [...lists]) { last += l.n * l.tris; flush(l); l.g.instanceCount = l.n; l.m.visible = l.n > 0; } flush(sh); sh.m.visible = sh.n > 0; // the shadow list draws nothing in the main pass
     const want = tier.tris / Math.max(1, last); K = clamp(K * (last > tier.tris ? Math.max(0.96, want ** 0.25) : last < tier.tris * 0.8 ? 1.01 : 1), 0.45, 1); // keeps to the triangle budget where growth is thick
   }
