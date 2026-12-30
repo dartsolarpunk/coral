@@ -29,10 +29,10 @@ function stoneGeometry(seed, n) { const g = sphere(n).clone(), p = g.attributes.
 
 /** Triplanar rock material: granite or cliff layer by vertex, moss on top, lichen-scale macro colour, dark wet base at sea level.
  *  Close up: relief marched along the strongest axis (grain + ledges + the fault cracks, with self-shadowing), crystals at 0.4 mm per texel, rain water in the hollows of flat tops. */
-async function rockMaterial(ctx) {
+async function rockMaterial(ctx, broken = false) { // broken = pieces of a stone (laser/stone.js): they keep the pattern of the place they came from (aRest, aRn: position and normal in the whole stone, world space); aKind.x 1 = fresh face, aHot = when it was torn open
   const T = await groundTextures(ctx), mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }); const U = { tAlb: { value: T.albedo }, tNrm: { value: T.normal }, tMacro: { value: ctx.terrainMaps?.noise ?? null }, uSunR: ctx.uniforms.uSunDir, uSunC: ctx.uniforms.uSunColor, tHgt: { value: T.height }, tMic: { value: T.micro }, uPud: ctx.puddles?.uniforms.uPud ?? { value: new THREE.Vector4() } };
-  const D = { low: [0, 0, 0], medium: [6, 3, 2], high: [14, 6, 2], ultra: [16, 7, 2] }; let tier = ''; const detail = () => { const t = ctx.quality.tier; if (t === tier) return; tier = t; const d = D[t] || D.medium; mat.defines = { ...mat.defines, POM: d[0], PSH: d[1], MICRO: d[2], THN: texelsRead(T.res, ctx.quality) }; mat.needsUpdate = true; }; detail(); ctx.events.on('quality', detail);
-  patch(mat, 'rock', U, (s) => {
+  const D = { low: [0, 0, 0], medium: [6, 3, 2], high: [14, 6, 2], ultra: [16, 7, 2] }; let tier = ''; const detail = () => { const t = ctx.quality.tier; if (t === tier) return; tier = t; const d = broken ? [0, 0, (D[t] || D.medium)[2]] : D[t] || D.medium; mat.defines = { ...mat.defines, POM: d[0], PSH: d[1], MICRO: d[2], THN: texelsRead(T.res, ctx.quality) }; mat.needsUpdate = true; }; detail(); ctx.events.on('quality', detail);
+  patch(mat, broken ? 'rockbits' : 'rock', U, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRock; attribute vec2 aFlt; varying vec3 vRk,vRp,vRn; varying vec3 vFl;').replace('#include <project_vertex>', `#include <project_vertex>
       { vec4 q=vec4(transformed,1.); vec3 n=objectNormal;
       #ifdef USE_INSTANCING
@@ -86,6 +86,9 @@ uniform sampler2DArray tAlb,tNrm; uniform sampler2D tMacro; uniform vec3 uSunR,u
       .replace('#include <clearcoat_normal_fragment_begin>', 'if(rW>0.){ float wm=smoothstep(0.,.003,rW)*(1.-wxSnow); normal=normalize(mix(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz,wm)); roughnessFactor=mix(roughnessFactor,mix(.05,.14,uPud.z),wm); rMir=wm; }\n#include <clearcoat_normal_fragment_begin>')
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif(gl_FragColor.a<=1.) gl_FragColor.a=1.-rMir;')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=rO; reflectedLight.indirectDiffuse+=diffuseColor.rgb*uSunC*max(uSunR.y,0.)*(.11+.22*smoothstep(2.6,1.2,vRp.y))*rO*(1.-normalize(vRn).y*.85); reflectedLight.indirectSpecular*=rO; float hz=smoothstep(-.12,.22,dot(normalize(vRn),uSunR)); reflectedLight.directDiffuse*=mix(1.,rO,.35)*hz*rSh; reflectedLight.directSpecular*=mix(rO*rSh,1.,rMir)*hz;');
+    if (broken) { s.uniforms.uTime = ctx.uniforms.uTime; s.vertexShader = s.vertexShader.replace('attribute vec3 aRock;', 'attribute vec3 aRock,aRest,aRn; attribute vec2 aKind; attribute float aHot; varying vec3 vNc,vNow; varying vec2 vBr;').replace('vRk=aRock;', 'vRk=aRock; vNow=vRp; vNc=vRn; vRp=aRest; vRn=aRn; vBr=vec2(aKind.x,aHot);');
+      s.fragmentShader = s.fragmentShader.replace('varying vec3 vRk,', 'uniform float uTime; varying vec3 vNc,vNow; varying vec2 vBr; varying vec3 vRk,').replace('cameraPosition-vRp', 'cameraPosition-vNow').replace('uPud.x>.01', 'uPud.x>9.').replace('diffuseColor.rgb*=col*mix(1.,vRk.x,.35);', `{ float fr=step(.5,vBr.x); vec4 g1=texture2D(tMacro,vec2(dot(vRp,vec3(1.9,.7,2.3)),dot(vRp,vec3(-1.2,2.1,.8)))*1.7); float g=dot(A.rgb,vec3(.33)); vec3 fc=mix(A.rgb,vec3(g),.45)*(.80+.40*m1.b)+vec3(.006)+vec3(.16)*smoothstep(.70,.86,g1.g)*step(.4,g1.r)-vec3(.05)*smoothstep(.35,.2,g1.b); col=mix(col,fc,fr); rR=mix(rR,.86-.3*smoothstep(.70,.86,g1.g),fr); rO=mix(rO,mix(1.,ro.y,.6),fr); diffuseColor.rgb*=col*mix(1.,vRk.x,.35*(1.-fr)); vec3 Nc=normalize(vNc),w=cross(N,Nc),v=N+n*mix(.95,1.5,fr); float c1=1.+dot(N,Nc); if(c1>.02) rN=normalize(v+cross(w,v)+cross(w,cross(w,v))/c1); else rN=Nc; }`)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float t=max(uTime-vBr.y,0.), h=exp(-t*.55)*step(.5,vBr.x)*(.35+1.1*texture2D(tMacro,vRp.xz*.9+vRp.y*.7).r); totalEmissiveRadiance+=vec3(1.,.15,.015)*h*h*4.2+vec3(1.,.5,.16)*pow(h,5.)*6.; }').replaceAll('normalize(vRn).y', 'normalize(vNc).y').replace('dot(normalize(vRn),uSunR)', 'dot(normalize(vNc),uSunR)'); }
   }); return ctx.weatherize(mat);
 }
 
@@ -137,6 +140,8 @@ export async function createRocks(ctx) {
 
   const sea = await createSeaRocks(ctx, mat); // tall islets offshore
 
-  return { boulders, stones, sea, timing: { total: performance.now() - t0 }, stats: () => ({ stones: list.length }),
+  const removeBoulder = (b) => { b.gone = true; b.m.visible = false; scene.remove(b.m); boulders.splice(boulders.indexOf(b), 1); }, removeStone = (e) => { const i = list.indexOf(e); if (i >= 0) list.splice(i, 1); stones.p.set(1e9, 0, 0); }, scattered = (x, z) => list.find((e) => Math.abs(e.x - x) < 0.01 && Math.abs(e.z - z) < 0.01), pebble = (p) => { let k = null, bd = 1e9; for (const e of list) { const d = Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z); if (d < e.s * 0.7 && d < bd) { bd = d; k = e; } } return k; };
+  const bits = await rockMaterial(ctx, true);
+  return { bits, removeBoulder, removeStone, scattered, pebble, boulders, stones, sea, timing: { total: performance.now() - t0 }, stats: () => ({ stones: list.length }),
     update() { const c = camera.position, f = ctx.quality.far; for (const b of boulders) { const d = c.distanceTo(b.m.position) - b.R, l = d < 13 * f ? 0 : d < 42 * f ? 1 : 2; if (l !== b.l) { b.l = l; b.m.geometry = b.lods[l]; } } stones.update(); shells.update(); wood.update(); sea.update(); } };
 }
