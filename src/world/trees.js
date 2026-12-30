@@ -33,9 +33,9 @@ function stamp(g, im, x, y, ang, len, wid, dark = 0) { g.save(); g.translate(x, 
 /** A clump of leaves for the far cards: twigs that reach out unevenly, with the same large leaves as the level before it, sky between them, dark inside and light on top. */
 function paintCloud(S, tones, r) {
   const c = canvas(S), g = c.getContext('2d'), out = []; g.imageSmoothingQuality = 'high';
-  for (let i = 0; i < 34; i++) { const a = i * 2.39996 + r.range(-0.25, 0.25), inner = i < 12, L = inner ? r.range(0.16, 0.26) : r.range(0.30, 0.43), x0 = 0.5 + Math.cos(a) * 0.05, y0 = 0.52 + Math.sin(a) * 0.05, bend = r.range(-0.5, 0.5), n = inner ? 4 : 7;
+  for (let i = 0; i < 25; i++) { const a = i * 2.39996 + r.range(-0.25, 0.25), inner = i < 7, L = inner ? r.range(0.16, 0.26) : r.range(0.30, 0.43), x0 = 0.5 + Math.cos(a) * 0.05, y0 = 0.52 + Math.sin(a) * 0.05, bend = r.range(-0.5, 0.5), n = inner ? 4 : 7;
     for (let k = 0; k < n; k++) { const t = inner ? 0.35 + 0.65 * (k / (n - 1)) : 0.42 + 0.58 * (k / (n - 1)), aa = a + bend * t, x = x0 + Math.cos(aa) * L * t, y = y0 + Math.sin(aa) * L * t * 0.92, tip = k === n - 1, l = r.range(0.085, 0.125) * (tip ? 1.05 : 1), up = (0.5 - y) * 1.1 + t * 0.45 + r.range(-0.3, 0.3); out.push([x, y, aa + Math.PI / 2 + (tip ? 0 : (k % 2 ? 1 : -1) * r.range(0.6, 1.1)), l, up]); } }
-  out.sort((p, q) => p[4] - q[4]); const T = tones.length; g.strokeStyle = 'rgb(52,42,30)'; out.forEach(([x, y, a, l], i) => { const k = clamp((i / out.length) * T + r.range(-0.6, 0.6), 0, T - 1) | 0; stamp(g, tones[k], x * S, y * S, a, l * S, l * S * 0.56); }); return c;
+  out.sort((p, q) => p[4] - q[4]); const T = tones.length; g.strokeStyle = 'rgb(52,42,30)'; out.forEach(([x, y, a, l], i) => { const k = clamp((i / out.length) * T + r.range(-1.1, 1.1), 0, T - 1) | 0; stamp(g, tones[k], x * S, y * S, a, l * S, l * S * 0.56); }); return c;
 }
 function paintPinnate(S, r, { pairs, base, lite, prof, w0, droop, stem, fill = 1 }) { // palm and fern fronds: rachis up the middle, base at the bottom
   const c = canvas(S), g = c.getContext('2d'); g.translate(S / 2, S); g.scale(S, -S);
