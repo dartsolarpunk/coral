@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GROUP } from '../core/physics.js';
 import { createGrip } from './grip.js';
+import { slim } from '../world/limbs.js';
 import { clamp, lerp, damp, smoothstep, wrapAngle, dampAngle } from '../core/util.js';
 import { createRockClimb } from './rockclimb.js';
 
@@ -189,17 +190,19 @@ export async function createController(ctx, animator = null) {
     // walk or run into a tree or boulder and keep holding: climb. Low things: hop over them.
     if (wantIn && wall.s && wall.n.dot(fwd) < -0.3) {
       const s2 = wall.s, bar = s2.tag === 'limb' && !grip.steep(s2), top = (bar ? grip.topOver(s2, pos) : s2.bb.max.y) - pos.y; if (bar && top > F.vaultMax + 0.2) { latchT += h; if (latchT > 0.25 && top < 1.9 && grip.reachUp(s2)) return; } else
-      if (!bar && s2.climbable && s2.ref !== noLatch && top > F.vaultMax) { latchT += h * (sp0 > 3 ? 4 : 1); if (latchT > (s2.tag === 'rock' && rock.seen < 0.5 ? rock.GRIP.look : F.latch)) return startClimb(s2, sp0); }
+      if (!bar && s2.climbable && s2.ref !== noLatch && top > F.vaultMax) { if (!headOn(s2, wall.n)) return; latchT += h * (sp0 > 3 && s2.tag !== 'tree' || sp0 > 3 && !slim(s2.ref) ? 4 : 1); if (latchT > (s2.tag === 'rock' && rock.seen < 0.5 ? rock.GRIP.look : F.latch)) return startClimb(s2, sp0); }
       else if (top > 0.25 && top <= F.vaultMax + (s2.climbable ? 0.2 : 0) && !(walk.l && s2.tag === 'tree')) { if (!wall.dyn || sp0 < 0.4) stallT += h; if (stallT > (wall.dyn ? 0.9 : 0.12)) { vel.y = Math.sqrt(2 * F.gUp * (top + 0.22)); let hx = fwd.x, hz = fwd.z; if (walk.l) { const sg = Math.sign(walk.d.x * fwd.x + walk.d.z * fwd.z) || 1, l = Math.hypot(walk.d.x, walk.d.z) || 1; hx = walk.d.x / l * sg; hz = walk.d.z / l * sg; } vel.x = hx * 2.8; vel.z = hz * 2.8; setMode('air'); grip.hop(); jumping = true; jumpHeld = true; airT = 0; stallT = 0; pos.y += 0.02; ev.emit('jump', { pos: shown, vault: true }); return; } }
     } else { latchT = Math.max(0, latchT - h * 0.6); stallT = Math.max(0, stallT - h * 0.6); }
     // a running approach leaps for it before touching
-    if (sp0 > 4 && mag > 0.6 && lockT <= 0 && ae < 0.35) { a.set(pos.x, pos.y + 0.6, pos.z); if (ph.raycast(a, fwd, 1.05 + sp0 * 0.15, 0.06, climbFilter, ray) && ray.s && ray.s.bb.max.y - pos.y > 1.3) { ph.sdfNormal(ray.s, ray.point, n0); if (-(n0.x * fwd.x + n0.z * fwd.z) > 0.72) return startClimb(ray.s, sp0); } }
+    if (sp0 > 4 && mag > 0.6 && lockT <= 0 && ae < 0.35) { a.set(pos.x, pos.y + 0.6, pos.z); if (ph.raycast(a, fwd, 1.05 + sp0 * 0.15, 0.06, climbFilter, ray) && ray.s && ray.s.bb.max.y - pos.y > 1.3) { ph.sdfNormal(ray.s, ray.point, n0); if (-(n0.x * fwd.x + n0.z * fwd.z) > 0.72 && headOn(ray.s, n0)) return startClimb(ray.s, sp0); } }
   }
   /** Strolling over a lip with a real drop below: hold still a moment, turn round and climb down backwards. */
   let edgeT = 0; function backDown(h) {
     edgeT += 2 * h; if (edgeT < 0.35 || lockT > 0 || rock.drop(pos, wantDir) < 1.9) return false; const cl = newClimb(null), s = rock.edge(cl, pos, wantDir); if (!s) return false;
     edgeT = 0; cl.s = s; cl.ref = s.ref; enterClimb(cl, 0.62, 0.1); return true;
   }
+  /** A slim trunk in the way of a run through the forest is brushed past; it is climbed when the stick points straight at it. */
+  const headOn = (s, n) => s.tag !== 'tree' || !slim(s.ref) || -(n.x * wantDir.x + n.z * wantDir.z) > 0.8;
   const climbFilter = (s) => s.climbable && s.ref !== noLatch && (s.tag !== 'limb' || (s.r > 0.07 && grip.steep(s)));
 
   // =============================================================== air
@@ -211,7 +214,7 @@ export async function createController(ctx, animator = null) {
     const sp = Math.hypot(vel.x, vel.z); if (mag > 0.1) { const cap = Math.max(sp, 3.5); vel.x += wantDir.x * F.airAccel * mag * h; vel.z += wantDir.z * F.airAccel * mag * h; const s2 = Math.hypot(vel.x, vel.z); if (s2 > cap) { vel.x *= cap / s2; vel.z *= cap / s2; } yawRate = damp(yawRate, clamp(wrapAngle(Math.atan2(wantDir.x, wantDir.z) - yaw) * 4, -2.2, 2.2), 8, h); } else yawRate = damp(yawRate, 0, 6, h);
     yaw = wrapAngle(yaw + yawRate * h); fwd.set(Math.sin(yaw), 0, Math.cos(yaw)); pos.addScaledVector(vel, h); collide(h);
     pitch = dampAngle(pitch, clamp(Math.atan2(vel.y, Math.max(sp, 4)) * 0.62, -0.75, 0.6), 8, h); roll = dampAngle(roll, 0, 8, h); state.sliding = damp(state.sliding, 0, 8, h);
-    if (mag > 0.3 && wall.s?.climbable && wall.s.ref !== noLatch && (wall.s.tag !== 'limb' || (wall.s.r > 0.07 && grip.steep(wall.s))) && wall.s.bb.max.y - pos.y > 0.7) return startClimb(wall.s, Math.max(sp, 1), Math.max(0, -vel.y));
+    if (mag > 0.3 && wall.s?.climbable && wall.s.ref !== noLatch && (wall.s.tag !== 'limb' || (wall.s.r > 0.07 && grip.steep(wall.s))) && wall.s.bb.max.y - pos.y > 0.7 && headOn(wall.s, wall.n)) return startClimb(wall.s, Math.max(sp, 1), Math.max(0, -vel.y));
     if (mag > 0.3 && noLatch !== rock.cliff.ref && rock.grab(pos, wantDir)) return startClimb(rock.cliff, Math.max(sp, 1));
     const wl = ph.waterAt(pos.x, pos.z), vy = vel.y; ph.groundAt(pos.x, pos.z, pos.y, vy > 0 ? 0.05 : 0.38 - Math.min(0, vy * h), gC, grip.slipping ? notSlip : undefined); state.waterDepth = Math.max(0, wl - gC.y);
     if (pos.y < wl - 0.5 && wl - gC.y > 0.6) { splash(clamp(-vy / 14, 0.15, 1.2)); vel.x *= 0.55; vel.z *= 0.55; vel.y *= 0.45; setMode('swim'); return; }

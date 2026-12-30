@@ -4,7 +4,7 @@
 //  - hang: the body is a damped pendulum below the paws; it shimmies to where the branch bears it, then pulls itself up along a curve round the wood
 import * as THREE from 'three';
 import { clamp, lerp, damp, smoothstep, wrapAngle } from '../core/util.js';
-import { STAND_EL } from '../world/limbs.js';
+import { STAND_EL, slim } from '../world/limbs.js';
 
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), UP = V().set(0, 1, 0), HOLD_R = 0.035, TORSO = 0.32, CLEAR = 0.21; // TORSO: how far the spine line lies off the group's belly plane while climbing or hanging
 
@@ -36,7 +36,7 @@ export function createGrip(K) {
       if (kind === 'trunk') { T = D / v2; off = 0.35; } else { T = flight(y, leaps); const short = T < 0; if (short) { T = -T; if (y - 1.3 > pos.y + 2.2) return; } const need = D / Math.max(T, 0.05); off = Math.abs(need / v2 - 1) + (short ? 0.12 : 0); if (off > 0.34) return; }
       const sc = off * 1.2 + (1 - cs) * 6 + (kind === 'trunk' ? 0.25 : 0); if (sc < best) { best = sc; target = { kind, ref, t, y, leaps, p: p.clone() }; } };
     for (const T of ctx.limbTrees || []) { const q = Math.hypot(T.tree.x - pos.x, T.tree.z - pos.z); if (q > 23 + T.reach || q < 0.1) continue; for (const l of T.limbs) { if (!l.stand || l === noGrab) continue; for (let i = 0; i <= 4; i++) { const t = lerp(l.stand[0], l.stand[1], 0.08 + 0.84 * i / 4); l.curve(t, a); const y = a.y + l.radiusAt(t); if (y < ph.groundY(a.x, a.z) + 1.4) continue; tryAt(a, y, 'limb', l, t); } } }
-    for (const t of trunks()) { if (t === noGrab || t === noGrab?.tree) continue; for (const p of t.perches || []) if (!p.limb) tryAt(p.pos, p.pos.y, 'nest', p, 0); const D = Math.hypot(t.x - pos.x, t.z - pos.z); if (D > (leaps ? 14 : 7) || D < 1.2) continue; const T = D / v2, y = pos.y + vel.y * T - F.gDown * T * T / 2 + 0.4, gy = ph.groundY(t.x, t.z), h = (y - gy) / t.h; if (h < 0.12 || h > (t.topH ?? 0.8)) continue; t.curve(h, a); if (pos.y - ph.groundY(pos.x, pos.z) < 1.2 && !(K.mag > 0.4)) continue; tryAt(a, y, 'trunk', t, h); }
+    for (const t of trunks()) { if (t === noGrab || t === noGrab?.tree || slim(t)) continue; for (const p of t.perches || []) if (!p.limb) tryAt(p.pos, p.pos.y, 'nest', p, 0); const D = Math.hypot(t.x - pos.x, t.z - pos.z); if (D > (leaps ? 14 : 7) || D < 1.2) continue; const T = D / v2, y = pos.y + vel.y * T - F.gDown * T * T / 2 + 0.4, gy = ph.groundY(t.x, t.z), h = (y - gy) / t.h; if (h < 0.12 || h > (t.topH ?? 0.8)) continue; t.curve(h, a); if (pos.y - ph.groundY(pos.x, pos.z) < 1.2 && !(K.mag > 0.4)) continue; tryAt(a, y, 'trunk', t, h); }
   }
   let trunkList = null; const trunks = () => { if (!trunkList || trunkList.n !== ph.statics.length) { const set = new Set(); for (const s of ph.statics) if (s.tag === 'tree' && s.climbable && s.ref?.curve) set.add(s.ref); trunkList = [...set]; trunkList.n = ph.statics.length; } return trunkList; };
   function steer(h) {
@@ -58,7 +58,7 @@ export function createGrip(K) {
     let best = null, bs = 1e9, bd = 0, bt = 0, br = 0, kind = ''; const near = ph.near(S.x, S.z);
     for (let i = 0; i < near.length; i++) { const s = near[i], bb = s.bb; if (S.y - 1.7 > bb.max.y || S.y + 1.7 < bb.min.y || S.x - 1.9 > bb.max.x || S.x + 1.9 < bb.min.x || S.z - 1.9 > bb.max.z || S.z + 1.9 < bb.min.z || !s.enabled || s.dyn) continue;
       const ref = s.ref; let dd, t = 0, r = 0, k2; if (ref && (ref === noGrab || ref === stubborn)) continue;
-      if (s.type === 'capsule') { if (!s.climbable && s.tag !== 'perch') continue; if (s.tag === 'tree' && K.noLatch === ref) continue; const l = s.tag === 'limb' ? ref : null; if (l && s.r < HOLD_R) continue; a.subVectors(s.b, s.a); b.subVectors(S, s.a); t = clamp(b.dot(a) / a.lengthSq()); if (l && s.r2 < HOLD_R) t = Math.min(t, (s.r - HOLD_R) / (s.r - s.r2)); r = lerp(s.r, s.r2, t); c.copy(s.a).addScaledVector(a, t); dd = c.distanceTo(S) - r; k2 = s.tag === 'tree' ? 'trunk' : l && steep(s) && r > 0.06 ? 'pole' : 'limb'; if (k2 === 'limb' && (c.y + r - pos.y < 0.12 || c.y + r - pos.y > 1.7)) continue; }
+      if (s.type === 'capsule') { if (!s.climbable && s.tag !== 'perch') continue; if (s.tag === 'tree' && K.noLatch === ref) continue; const l = s.tag === 'limb' ? ref : null; if (l && s.r < HOLD_R) continue; a.subVectors(s.b, s.a); b.subVectors(S, s.a); t = clamp(b.dot(a) / a.lengthSq()); if (l && s.r2 < HOLD_R) t = Math.min(t, (s.r - HOLD_R) / (s.r - s.r2)); r = lerp(s.r, s.r2, t); c.copy(s.a).addScaledVector(a, t); dd = c.distanceTo(S) - r; k2 = s.tag === 'tree' ? 'trunk' : l && steep(s) && r > 0.06 ? 'pole' : 'limb'; if (k2 === 'trunk' && slipT < 0 && slim(ref) && !(stick && wantDir.x * (c.x - S.x) + wantDir.z * (c.z - S.z) > 0.6 * Math.hypot(c.x - S.x, c.z - S.z))) continue; /* leaping past a slim trunk */ if (k2 === 'limb' && (c.y + r - pos.y < 0.12 || c.y + r - pos.y > 1.7)) continue; }
       else if (s.tag === 'perch' && s.walkable) { const top = bb.max.y; if (top - pos.y < 0.15 || top - pos.y > 1.5) continue; dd = ph.sdf(s, c.copy(S).setY(clamp(S.y, bb.min.y, top))); k2 = 'rim'; }
       else if (s.climbable) { if (K.noLatch === ref) continue; dd = ph.sdf(s, S); k2 = 'rock'; if (bb.max.y - pos.y < 0.5) continue; }
       else continue;

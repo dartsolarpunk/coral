@@ -8,7 +8,7 @@ import { clamp, lerp, smoothstep, rng, noise2 } from '../core/util.js';
 import { patch, NOISE } from '../core/shaderlib.js';
 import { foliageTexture, barkTextures, foliageKinds } from './trees.js';
 import { loadTrees, NO } from './treegen.js';
-import { registerLimbs } from './limbs.js';
+import { registerLimbs, climbable, climbTop } from './limbs.js';
 import { createLantern } from './treegen-lantern.js';
 import { createGrass } from './grass.js';
 import { createFlora } from './flora/flora.js';
@@ -229,14 +229,12 @@ export async function createPlants(ctx) {
     if (pr.outline) ref.surface = (h01, ang) => pr.bodyline((h01 * H) / p.s, Math.atan2(Math.cos(ang), Math.sin(ang)) + p.yaw) * p.s; // drawn bark radius, ang as in atan2(x, z)
     return ref; };
   const slack = { elder: 0.4, giant: 0.4, broad: 1.3, palm: 3.3 };
-  /** Which trunks carry a cat: decided by thickness (radius a metre up) and height, never by a list. Whatever folds under her weight (saplings.js has the same rule) or is a mere rod is not for climbing. */
-  const carries = (r, h) => r > 0.085 && h > 3 && 7.8e9 * r ** 4 / (4 * h) * 1.55 > 60 * 9.81 * h * 0.52;
   /** Trunk as capsules along the axis. `skin` replaces their round outline by the drawn one, flutes, burls and flare included. */
   function trunkBody(p, ref, kind, rigidTo = 1e9) {
-    const pr = p.proto, cuts = kind === 'palm' ? [-0.03, 0.12, 0.3, 0.5, 0.74, 0.985] : kind === 'elder' ? [-0.03, 0.1, 0.18, 0.28, 0.38, 0.48, 0.58, pr.topH, 0.78, 0.86, 0.92] : kind === 'giant' ? [...[-0.03, 0.12, 0.3, 0.5, 0.75, 0.98].map((k) => k * pr.topH), 0.76, 0.84, 0.9] : [-0.04, 0.1, 0.25, 0.4, pr.topH, ...[0.66, 0.74, 0.82, 0.89].filter((k) => k > pr.topH + 0.03)]; const c = V(); ref.caps = [];
+    const pr = p.proto, cuts = kind === 'palm' ? [-0.03, 0.12, 0.3, 0.5, 0.74, 0.985] : kind === 'elder' ? [-0.03, 0.1, 0.18, 0.28, 0.38, 0.48, 0.58, pr.topH, 0.78, 0.86, 0.92] : kind === 'giant' ? [...[-0.03, 0.12, 0.3, 0.5, 0.75, 0.98].map((k) => k * pr.topH), 0.76, 0.84, 0.9] : [-0.04, 0.1, 0.25, 0.4, pr.topH, ref.topH, 0.66, 0.74, 0.82, 0.89].sort((a, b) => a - b).filter((k, i, l) => !i || k === pr.topH || k === ref.topH ? k !== l[i - 1] : k > l[i - 1] + 0.03); const c = V(); ref.caps = [];
     /** Distance to the drawn trunk between the heights of this piece: the bark's own outline around the bent axis, not a round one. */
     const yTop = pr.topH * pr.H * 0.999, skin = pr.outline && ((s, q2) => { const y = clamp((q2.y - p.y) / p.s, 0, yTop); place(p, pr.axis(y, tmp3), c); const h2 = (y / pr.H) ** 2, dx = q2.x - c.x - p.Bx * h2, dz = q2.z - c.z - p.Bz * h2; return Math.max((Math.hypot(dx, dz) - pr.outline(y, Math.atan2(dz, dx) + p.yaw) * p.s) * 0.94, q2.y - s.b.y - 0.02, s.a.y - q2.y - 0.02); });
-    for (let k = 0; k < cuts.length - 1; k++) { const a = place(p, pr.axis(cuts[k] * pr.H, V())), b = place(p, pr.axis(cuts[k + 1] * pr.H, V())), r = pr.radius(Math.max(cuts[k], 0) * pr.H) * p.s, r2 = pr.radius(cuts[k + 1] * pr.H) * p.s, top = cuts[k] >= pr.topH * (kind === 'giant' ? 0.98 : 1) - 1e-6, z = slack[kind] * (p.spec ? 1 : p.s); const s = physics.addStatic({ type: 'capsule', a: a.clone(), b: b.clone(), r: r + z, r2: r2 + z }, { climbable: !top, tag: 'tree', ref, walkable: kind === 'palm' && k === cuts.length - 2, rigid: false }); s.r = r; s.r2 = r2; if (skin && !top) s.skin = skin; if (!top && a.y - p.y < rigidTo) physics._rigidStatic(s); ref.caps.push({ s, a, b }); } // the slack only widens the broad-phase box so a bent tree stays inside it
+    for (let k = 0; k < cuts.length - 1; k++) { const a = place(p, pr.axis(cuts[k] * pr.H, V())), b = place(p, pr.axis(cuts[k + 1] * pr.H, V())), r = pr.radius(Math.max(cuts[k], 0) * pr.H) * p.s, r2 = pr.radius(cuts[k + 1] * pr.H) * p.s, high = cuts[k] >= pr.topH - 1e-6, top = cuts[k] >= ref.topH * (kind === 'giant' ? 0.98 : 1) - 1e-6, z = slack[kind] * (p.spec ? 1 : p.s); const s = physics.addStatic({ type: 'capsule', a: a.clone(), b: b.clone(), r: r + z, r2: r2 + z }, { climbable: !top, tag: 'tree', ref, walkable: kind === 'palm' && k === cuts.length - 2, rigid: false }); s.r = r; s.r2 = r2; if (skin && !top && !high) s.skin = skin; if (!top && a.y - p.y < rigidTo) physics._rigidStatic(s); ref.caps.push({ s, a, b }); } // the slack only widens the broad-phase box so a bent tree stays inside it
   }
   /** Branches she can stand on, and the crown of a palm. */
   function perches(p, ref, kind) { const pr = p.proto;
@@ -258,7 +256,7 @@ export async function createPlants(ctx) {
   // the forest: every trunk that carries her is climbed like the named ones, branches thicker than 7 cm across are solid too. Rods are only in the way
   const woods = []; for (let i = climb.length; i < nBark; i++) { const p = plants[i], pr = p.proto; if (p.kind !== 'small' && p.kind !== 'mini') continue; const nearBodies = near(p.x, p.z, P.yard) < 26 || L.pathDistance(p.x, p.z) < 6, r1 = pr.radius(Math.min(1 / p.s, pr.H * 0.3)) * p.s, palm = p.kind === 'mini';
     const all = limbsOf(p, 0.035), ref = makeRef(p, i, { id: 'wood' + i, kind: p.kind, x: p.x, z: p.z, r: r1 }); ref.wood = all;
-    if (carries(r1, p.H)) { trunkBody(p, ref, palm ? 'palm' : 'broad', nearBodies ? 3 : -1); perches(p, ref, palm ? 'palm' : 'broad'); }
+    if (climbable(r1, p.H)) { if (!pr.perch.length && !palm) ref.topH = Math.max(pr.topH, climbTop((k) => ref.radiusAt(k), 0.86)); trunkBody(p, ref, palm ? 'palm' : 'broad', nearBodies ? 3 : -1); perches(p, ref, palm ? 'palm' : 'broad'); }
     else if (p.H > 2) { const T = all[0]; ref.caps = []; let a = 0; while (a < T.pts.length - 1) { let b = Math.min(T.pts.length - 1, a + 1); while (b < T.pts.length - 1 && T.pts[b].distanceTo(T.pts[a]) < 0.9) b++; const s = physics.addStatic({ type: 'capsule', a: T.pts[a].clone(), b: T.pts[b].clone(), r: T.r[a], r2: T.r[b] }, { tag: 'trunk', walkable: false, rigid: nearBodies && T.pts[a].y - p.y < 3 }); ref.caps.push({ s, a: T.pts[a].clone(), b: T.pts[b].clone() }); a = b; } } else continue;
     if (!palm) ref.solid = registerLimbs(ctx, ref, all.slice(1).filter((l) => !l.root && l.pts.length > 1 && l.r[0] > 0.04).map((l) => ({ pts: l.pts, r: l.r })), bender(p, all), { range: 5 }); woods.push(ref); }
   const both = [...trees, ...woods];
