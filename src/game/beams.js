@@ -19,7 +19,7 @@ export function createBeams(ctx) {
       if (s.type !== 'box' || !s.walkable) { s.beam = false; return null; }
       k ||= { a: V(), b: V(), r: 0, r2: 0, half: 0, round: false }; if (!boxAxis(s, k)) { s.beam = false; return null; } s.beam = k; return k;
     },
-    /** A thin box counts only where there is nothing to step on beside it (a board in a floor is no beam). */
-    alone(s, k, p) { if (k.round) return true; const x = k.b.x - k.a.x, z = k.b.z - k.a.z, l = Math.hypot(x, z) || 1, o = k.half + 0.2; for (const q of [1, -1]) { ph.groundAt(p.x + z / l * o * q, p.z - x / l * o * q, p.y, 0.3, g); if (g.y > p.y - 0.35) return false; } return true; },
+    /** It counts only where there is nothing to step on beside it: a board in a floor or a stick on the sand is no beam. */
+    alone(s, k, p) { const x = k.b.x - k.a.x, z = k.b.z - k.a.z, l = Math.hypot(x, z) || 1, o = k.half + 0.2, u = Math.max(0, Math.min(1, ((p.x - k.a.x) * x + (p.z - k.a.z) * z) / (l * l))), cx = k.a.x + x * u, cz = k.a.z + z * u, y = k.a.y + (k.b.y - k.a.y) * u + k.r + (k.r2 - k.r) * u; for (const q of [1, -1]) { ph.groundAt(cx + z / l * o * q, cz - x / l * o * q, y, 0.3, g, (t) => t !== s); if (g.y > y - 0.35) return false; } return true; },
   };
 }

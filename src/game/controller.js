@@ -38,7 +38,7 @@ export async function createController(ctx, animator = null) {
     hang: { k: 0, swing: 0, side: 0, rate: 0, pull: 0, shimmy: 0, r: 0.1, paws: [V(), V()], feet: [V(), V(), V(), V()], ax: V(), t: 0 }, reach: { k: 0, p: V() } };
   // scratch
   const a = V(), b = V(), c = V(), d = V(), fwd = V(), want = V(), wantDir = V(), n0 = V(), R = V(), T = V(), X = V(), m4 = new THREE.Matrix4(), q1 = new THREE.Quaternion();
-  const gC = { y: 0, n: V(), s: null }, gF = { y: 0, n: V(), s: null }, gH = { y: 0, n: V(), s: null }, ray = { t: 0, point: V(), s: null };
+  const gC = { y: 0, n: V(), s: null }, gF = { y: 0, n: V(), s: null }, gH = { y: 0, n: V(), s: null }, gE = { y: 0, n: V(), s: null }, ray = { t: 0, point: V(), s: null };
   let mag = 0, mag0 = 0, camYaw = yaw; // mag0 = the stick as pushed, mag = what the footing allows
 
   // ---- pose blending: on a change of mode the shown pose glides from the old one to the new one along a small arc
@@ -58,7 +58,7 @@ export async function createController(ctx, animator = null) {
   const bodyVelAt = (body, x, y, z, out) => { cv1.set(x - body.position.x, y - body.position.y, z - body.position.z); body.angularVelocity.cross(cv1, cv2); return out.set(body.velocity.x + cv2.x, body.velocity.y + cv2.y, body.velocity.z + cv2.z); };
   const kick = (s, x, y, z, ix, iy, iz) => { if (!s?.dyn) return; const B = s.dyn; B.wakeUp(); cv1.set(ix, iy, iz); cv2.set(x - B.position.x, y - B.position.y, z - B.position.z); B.applyImpulse(cv1, cv2); };
 
-  const setMode = (m) => { if (mode === m) return; const was = mode; mode = m; if (was === 'climb') { climb = null; ev.emit('climbEnd'); } if (m !== 'ground') { support = null; walk.l = null; } if (m !== 'air') { leap = 0; up2.end(); grip.landed(); } if (m !== 'ground') beamT = 0; if (was === 'hang') grip.end(); if (m !== 'swim') under = onFloor = false; };
+  const setMode = (m) => { if (mode === m) return; const was = mode; mode = m; if (was === 'climb') { climb = null; ev.emit('climbEnd'); } if (m !== 'ground') { support = null; walk.l = null; } if (m !== 'air') { leap = 0; up2.end(); grip.landed(); } if (m !== 'ground') { beamT = 0; beamAt = null; meant = false; } if (was === 'hang') grip.end(); if (m !== 'swim') under = onFloor = false; };
   // Jump gestures. A press always jumps at once. A second press right after it stretches that same jump into a long one; holding for 2 s charges a double long jump.
   let jumpY = 0, leap = 0, taps = 0, sincePress = 9, held = 0;
   function longJump(n) {
@@ -108,8 +108,8 @@ export async function createController(ctx, animator = null) {
   const anchor = (s) => { const k = s && (s.c || s.a); if (k) supportPos.copy(k); };
   // ---- walking on branches. walk = {limb under the paws, t along it, that axis point last frame}
   const walk = { l: null, t: 0, p: V(), d: V(), r: 0 }; const isBranch = (s) => !!s && s.type === 'capsule' && (s.tag === 'limb' || s.tag === 'perch');
-  let sideT = 0, tipT = 0, beamT = 0, beamErr = 0, beamAt = null, beamOk = false, beamHeld = false; // beamT = seconds on this log or beam, beamErr = turn needed to stand along it
-  const beamUnder = (s) => { const k = beams.of(s); if (!k) { beamAt = null; return null; } if (s !== beamAt) { beamAt = s; beamT = 0; beamHeld = mag > 0.3; beamOk = beams.alone(s, k, pos); } return beamOk ? k : null; };
+  let sideT = 0, tipT = 0, beamT = 0, beamErr = 0, beamAt = null, beamOk = false, beamHeld = false, meant = false, leaveT = 0; // beamT = seconds on this log or beam, beamErr = turn needed to stand along it
+  const beamUnder = (s, h) => { const k = (leaveT -= h) > 0 ? null : beams.of(s); if (!k) { beamAt = null; return null; } if (s !== beamAt) { beamAt = s; beamT = 0; beamHeld = meant && mag > 0.3; meant = false; beamOk = beams.alone(s, k, pos); } return beamOk ? k : null; };
   /** At a fork the paws take the branch the stick points along. */
   function pickLimb(s) {
     let l = walk.l && walk.l.tree === s.ref.tree ? walk.l : s.ref, best = -9, pick = l; if (mag < 0.2) return l;
@@ -124,9 +124,10 @@ export async function createController(ctx, animator = null) {
       if (beam) { beamT += h; const al = fwd.x * ux + fwd.z * uz, sg = al >= 0 ? 1 : -1; beamErr = wrapAngle(Math.atan2(ux * sg, uz * sg) - yaw); if (mag > 0.1) { const w = wantDir.x * ux + wantDir.z * uz; if (Math.abs(w) > 0.35) end = (w > 0 ? 1 - t : t) * l; } } }
     const along = wantDir.x * ux + wantDir.z * uz, sx = wantDir.x - ux * along, sz = wantDir.z - uz * along, side = Math.hypot(sx, sz) * mag, high = pos.y - ph.groundY(pos.x, pos.z) > 1.5, lim = high ? F.wobble : 0.3;
     if (beam) { if (mag < 0.3 || beamT > 1) beamHeld = false; if (beamHeld) sideT = 0; } // the push that brought her up here does not carry her off the other side
-    sideT = mag > 0.85 && side > 0.8 && !(beam && beamHeld) ? sideT + h : Math.max(0, sideT - 2.5 * h); if (sideT > lim) { sideT = 0; if (high) { slip(sx / (side + 1e-3) * mag, sz / (side + 1e-3) * mag); return -1; } return 0; }
+    sideT = mag > 0.85 && side > 0.8 && !(beam && beamHeld) ? sideT + h : Math.max(0, sideT - 2.5 * h); if (sideT > lim) { sideT = 0; if (beam) { /* off a log or beam in one hop */ leaveT = 0.45; const q = 1 / (side + 1e-3) * mag; vel.set(sx * q * 2.8, 2.6, sz * q * 2.8); setMode('air'); grip.hop(); jumping = false; coyote = 0.1; airT = 0; pos.y += 0.02; return -1; } if (high) { slip(sx / (side + 1e-3) * mag, sz / (side + 1e-3) * mag); return -1; } return 0; }
     // too thin or too steep further out: the first push only makes it feel its way, a hard one takes it over the end
     if (walk.l) { const st = walk.l.stand, q = walk.l.len, sg = along > 0 ? 1 : -1; const over = st ? (sg > 0 ? walk.t - st[1] : st[0] - walk.t) * q : 1; if (over > -0.05 && mag > 0.1 && Math.abs(along) > 0.35 && (sg > 0 || (st && st[0] > 0.02))) { out = sg; tipT = mag > 0.8 ? tipT + h : Math.max(0, tipT - h); if (tipT > lim * 1.35 && high) { tipT = 0; const q = state.wobbleSide * (fwd.x * ux + fwd.z * uz >= 0 ? 1 : -1); slip(uz * q + ux * sg * 0.35, -ux * q + uz * sg * 0.35); return -1; } } else tipT = Math.max(0, tipT - 2 * h); }
+    if (end < 0.22) { const w = wantDir.x * ux + wantDir.z * uz > 0 ? 0.45 : -0.45; ph.groundAt(pos.x + ux * w, pos.z + uz * w, pos.y, 0.4, gE, (q) => q !== s); if (gE.y > pos.y - 0.45) end = 9; } // the next piece of the same trunk, or a step down
     if (end < 0.22) { tipT = mag > 0.85 ? tipT + h : Math.max(0, tipT - 2 * h); if (tipT < 0.45) { mag = 0; if (high) out = 1; } } else if (end < 9) { tipT = 0; mag = Math.min(mag, 0.25 + end * 0.55); } // the end of a log: she stops there, a long push takes her over it
     if (beam && beamT < 0.4) state.wobbleT = Math.max(state.wobbleT || 0, 0.7 * (1 - beamT / 0.4)); // just landed: tail and hips find the balance
     const w = high ? Math.max(sideT / lim, tipT / (lim * 1.35), out ? 0.3 : 0) : 0; if (w > 0) { state.wobbleT = Math.max(state.wobbleT || 0, w); state.wobbleSide = sideT > tipT ? (sx * fwd.z - sz * fwd.x > 0 ? 1 : -1) : state.wobbleSide; }
@@ -161,7 +162,7 @@ export async function createController(ctx, animator = null) {
     vel.y = clamp((pos.y - oldY) / h, -8, 8);
 
     // speed from the stick, with flat spots at walk and trot so the gaits settle
-    const beam = isBranch(s) ? (beamAt = null) : beamUnder(s), branch = beam || isBranch(s) ? balance(s, h, beam) : (sideT = tipT = beamErr = 0); if (branch < 0) return; state.track = branch ? clamp(branch * 0.55, 0.03, 1) : 1; const tilt = Math.atan2(fy - hy, FRONT + HIND), wl = ph.waterAt(pos.x, pos.z), depth = Math.max(0, wl - y); state.waterDepth = depth;
+    const beam = isBranch(s) ? (beamAt = null) : beamUnder(s, h), branch = beam || isBranch(s) ? balance(s, h, beam) : (sideT = tipT = beamErr = 0); if (branch < 0) return; state.track = branch ? clamp(branch * 0.55, 0.03, 1) : 1; const tilt = Math.atan2(fy - hy, FRONT + HIND), wl = ph.waterAt(pos.x, pos.z), depth = Math.max(0, wl - y); state.waterDepth = depth;
     let vt = mag < 0.1 ? 0 : lerp(0.7, F.walk, smoothstep(0.1, 0.24, mag)); vt = lerp(vt, F.trot, smoothstep(0.38, 0.55, mag)); vt = lerp(vt, F.run, smoothstep(0.7, 0.92, mag)); if (input.sprint && mag > 0.3) vt = F.sprint; if (branch) vt = Math.min(vt, lerp(1.5, 7.5, smoothstep(0.09, 0.3, branch)));
     if (input.walk) vt = Math.min(vt, F.stroll); // Run is switched off
     vt *= 1 - 0.38 * clamp(Math.sin(tilt) / 0.7) - 0.4 * clamp((depth - 0.12) / 0.5);
@@ -233,8 +234,8 @@ export async function createController(ctx, animator = null) {
       if (vy > 1.5) { pos.y = gC.y; return; }
       const str = clamp((-vy - 2.5) / 17, 0, 1.2); if (gC.s?.dyn) kick(gC.s, pos.x, gC.y, pos.z, 0, F.mass * Math.max(vy, -12) * 0.6, 0);
       if (gC.n.y < 0.5 && !gC.s) { pos.y = gC.y; vel.x += gC.n.x * 6 * h; vel.z += gC.n.z * 6 * h; }
-      const planned = lu && Math.abs(gC.y - up2.T.top) < 0.3; startBlend(0.09); pos.y = gC.y; setMode('ground'); support = gC.s; anchor(support); landing = Math.max(landing, 0.25 + str * 0.9); const k = 1 - 0.45 * smoothstep(0.35, 1, str); vel.x *= k; vel.z *= k; if (str > 0.75) lockT = 0.16; jumping = false; vel.y = 0; if (planned) { const go = mag > 0.3 ? clamp((vel.x * wantDir.x + vel.z * wantDir.z) / 6, 0, 0.45) : 0.04; vel.x *= go; vel.z *= go; lockT = Math.max(lockT, 0.1); } // all four paws grip at once
-      { const k = isBranch(gC.s) ? gC.s : beams.of(gC.s); if (k) { const q = k, dx = q.b.x - q.a.x, dz = q.b.z - q.a.z, l = Math.hypot(dx, dz) || 1, va = (vel.x * dx + vel.z * dz) / l, vs = (vel.x * dz - vel.z * dx) / l, keep = Math.abs(vs) > 9 ? 0.6 : 0.12; vel.x = (dx * va + dz * vs * keep) / l; vel.z = (dz * va - dx * vs * keep) / l; const t = gC.s.ref?.tree || gC.s.ref; if (t?.push) shakeTree(t, vel.x * 0.1, vel.z * 0.1, 0.3 + str * 0.7); } }
+      const planned = lu && Math.abs(gC.y - up2.T.top) < 0.3; startBlend(0.09); pos.y = gC.y; setMode('ground'); support = gC.s; anchor(support); landing = Math.max(landing, 0.25 + str * 0.9); const k = 1 - 0.45 * smoothstep(0.35, 1, str); vel.x *= k; vel.z *= k; if (str > 0.75) lockT = 0.16; jumping = false; vel.y = 0; if (planned) { meant = true; const go = mag > 0.3 ? clamp((vel.x * wantDir.x + vel.z * wantDir.z) / 6, 0, 0.45) : 0.04; vel.x *= go; vel.z *= go; lockT = Math.max(lockT, 0.1); } // all four paws grip at once
+      { const k = isBranch(gC.s) ? gC.s : beams.of(gC.s); if (k) { const q = k, dx = q.b.x - q.a.x, dz = q.b.z - q.a.z, l = Math.hypot(dx, dz) || 1, va = (vel.x * dx + vel.z * dz) / l, vs = (vel.x * dz - vel.z * dx) / l, over = k !== gC.s && !planned && mag > 0.85 && Math.abs(wantDir.x * dz - wantDir.z * dx) > 0.7 * l && pos.y - ph.groundY(pos.x, pos.z) < 0.95, keep = over ? 1 : Math.abs(vs) > 9 ? 0.6 : 0.12; if (over) leaveT = 0.4; else if (k !== gC.s) meant = true; /* running across a low log: one step on it and on she goes */ vel.x = (dx * va + dz * vs * keep) / l; vel.z = (dz * va - dx * vs * keep) / l; const t = gC.s.ref?.tree || gC.s.ref; if (t?.push) shakeTree(t, vel.x * 0.1, vel.z * 0.1, 0.3 + str * 0.7); } }
       if (wl > gC.y + 0.12) splash(0.2 + str); ev.emit('land', { pos: shown, strength: clamp(0.15 + str) });
     }
   }
