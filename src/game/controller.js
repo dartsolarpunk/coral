@@ -194,7 +194,7 @@ export async function createController(ctx, animator = null) {
       else if (top > 0.25 && top <= F.vaultMax + (s2.climbable ? 0.2 : 0) && !(walk.l && s2.tag === 'tree')) { if (!wall.dyn || sp0 < 0.4) stallT += h; if (stallT > (wall.dyn ? 0.9 : 0.12)) { vel.y = Math.sqrt(2 * F.gUp * (top + 0.22)); let hx = fwd.x, hz = fwd.z; if (walk.l) { const sg = Math.sign(walk.d.x * fwd.x + walk.d.z * fwd.z) || 1, l = Math.hypot(walk.d.x, walk.d.z) || 1; hx = walk.d.x / l * sg; hz = walk.d.z / l * sg; } vel.x = hx * 2.8; vel.z = hz * 2.8; setMode('air'); grip.hop(); jumping = true; jumpHeld = true; airT = 0; stallT = 0; pos.y += 0.02; ev.emit('jump', { pos: shown, vault: true }); return; } }
     } else { latchT = Math.max(0, latchT - h * 0.6); stallT = Math.max(0, stallT - h * 0.6); }
     // a running approach leaps for it before touching
-    if (sp0 > 4 && mag > 0.6 && lockT <= 0 && ae < 0.35) { a.set(pos.x, pos.y + 0.6, pos.z); if (ph.raycast(a, fwd, 1.05 + sp0 * 0.15, 0.06, climbFilter, ray) && ray.s && ray.s.bb.max.y - pos.y > 1.3) { ph.sdfNormal(ray.s, ray.point, n0); if (-(n0.x * fwd.x + n0.z * fwd.z) > 0.72 && headOn(ray.s, n0)) return startClimb(ray.s, sp0); } }
+    if (sp0 > 4 && mag > 0.6 && lockT <= 0 && ae < 0.35) { a.set(pos.x, pos.y + 0.6, pos.z); if (ph.raycast(a, fwd, 1.05 + sp0 * 0.15, 0.06, climbFilter, ray) && ray.s && ray.s.bb.max.y - pos.y > 1.3) { ph.sdfNormal(ray.s, ray.point, n0); if (-(n0.x * fwd.x + n0.z * fwd.z) > (ray.s.tag === 'tree' ? 0.5 : 0.72) && headOn(ray.s, n0)) return startClimb(ray.s, sp0); } }
   }
   /** Strolling over a lip with a real drop below: hold still a moment, turn round and climb down backwards. */
   let edgeT = 0; function backDown(h) {
