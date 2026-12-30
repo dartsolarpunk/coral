@@ -204,3 +204,12 @@ Status: contract agreed first, code follows on branch `controls`. Whoever adds o
 - Loudness: constants LEVEL and TITLE in soundtrack.js, set by measurement with dev/mix.mjs, not by ear. Songs sit about 3 dB under quiet surf at the default 60 %.
 - Settings are saved under `music` in the settings key: `{on, volume, shuffle, off: [track ids]}`.
 - Checks: `node tools/music-check.mjs` (playlist and player), dev/music.html (the panel alone, in any browser). Cover: a frame of the game itself (west beach, 18.4 h) with the title set over it.
+
+## Nothing goes through: paws at the roots, one-piece trees, herself (src/core/touch.js, src/panther/anim-fit.js)
+- Why paws broke through at the roots: she glides from the ground onto the trunk through the flared roots in about 0.2 s while each paw trailed behind the wood by a few frames. Lying or sitting beside big roots she lay inside them.
+- Now the last step of every frame is a fit of the whole body against what is really drawn (PLAN.md, "Last fit"). Measured on her skin against the drawn triangles, before and after, on main: start of a climb, paw skin inside wood 20.6% to 1.9% (deepest 63 to 8 cm); climbing 16.3% to 5%, nearly all under 3 cm (claws hold 1 cm deep on purpose); walking round big trunks 18.5% to 4.6%; boulders 10.4% to 0.5%. On branch `trees`: 18.5% to 2%.
+- Herself: forearm in her ribs at a gallop 12 cm to about 6 at worst, hind legs through each other 17 cm to about 9; walking and trotting under 4 cm. Shoulders and thighs still press into the body: that is skin over muscle.
+- Smoothness (second differences of her joints, same input): same as before in every gait, elbows steadier at a gallop. Planted paws slide no more than before (dev/panther-anim-test.mjs).
+- **For branch `trees`**: the format is agreed, your addBatch call stays as it is. Before this change a one-piece tree was read as 400 to 1800 loose shells (split texture seams), took up to 36 frames to index and gave planes from the wrong side. Branch `touch-trees` is `trees` with this work merged in and tested: merge that one, or take touch.js, anim-touch.js, anim-tail.js and anim-fit.js from main and keep the animator lines with `fit.`.
+- Cost: 0.2 to 0.3 ms a frame more in node; the worst indexing frame fell from about 6 ms to 2.
+- Gaps: not run on a phone. Moving drawn things (`moves: true`) are supported but nobody registers one yet. She can still dip a paw 5 to 10 cm for a frame or two when she jumps onto a trunk, and her body meets limbs at the top of the elder.

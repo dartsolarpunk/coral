@@ -228,7 +228,7 @@ export function createAnimator(ctx, { bones, group }) {
     v2.set(B[AX] + fit.fit.x, 0.665 + B[AY] + fit.fit.y + (terrY - drop - 0.05 * land) * wg + sq * (1 - w[2] - w[4]), -0.04 + B[AZ]).sub(P[SP[3]]); for (let i = 0; i < 6; i++) P[SP[i]].add(v2);
     bone[SP[0]].position.copy(P[SP[0]]); bone[SP[0]].quaternion.copy(Q[SP[0]]); for (let i = 1; i < 6; i++) { q3.copy(Q[SP[i - 1]]).conjugate().multiply(Q[SP[i]]); bone[SP[i]].quaternion.copy(q3); } };
     const wet = M === 'swim', rush = w[MODES[M]] < 0.97 || M === 'air'; place(); for (let k = 0; k < 2 && fit.torso(dt, wet, rush); k++) place(); fit.paws(dt, M === 'climb' && !onRock ? 0.012 : 0.004, wet, rush);
-    legsSolve(dt, st, br, legs); fit.limbs(dt, wet, Math.max(iw.sit, iw.lie), (l) => { one[0] = l; legsSolve(0, st, br, one); }); fit.after(); headSolve(dt, st, tiltF, sh); for (let k = 0; k < 2 && fit.head(dt, wet); k++) headSolve(0, st, tiltF, sh); tailSolve(dt, st, sp, sh); faceSolve(dt, st, br, sh);
+    legsSolve(dt, st, br, legs); fit.limbs(dt, wet, Math.max(iw.sit, iw.lie), M === 'climb', (l) => { one[0] = l; legsSolve(0, st, br, one); }); fit.after(); headSolve(dt, st, tiltF, sh); for (let k = 0; k < 2 && fit.head(dt, wet); k++) headSolve(0, st, tiltF, sh); tailSolve(dt, st, sp, sh); faceSolve(dt, st, br, sh);
     info.gait = M !== 'ground' ? M : !moving ? (iw.lie > 0.5 ? 'lie' : iw.sit > 0.5 ? 'sit' : 'stand') : wG > 0.5 ? 'gallop' : wT > 0.5 ? 'trot' : 'walk'; info.phase = phi; info.freq = gait.freq; info.duty = gait.duty; info.exertion = exert; info.breath = br; info.speed = sp; info.drop = drop; info.roaring = roarT >= 0;
   }
 
