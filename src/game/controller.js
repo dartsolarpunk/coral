@@ -71,7 +71,7 @@ export async function createController(ctx, animator = null) {
   const wall = { s: null, n: V(), depth: 0, dyn: false };
   /** Push the four body spheres out of the statics, sideways only. Fills `wall` with the hit that opposes the stick most. */
   function collide(h) {
-    wall.s = null; let best = 0.2; state.push = damp(state.push, 0, 8, h);
+    wall.s = null; let best = 0.2, wx = 0, wz = 0, wl = 0; state.push = damp(state.push, 0, 8, h);
     for (let i = 0; i < 4; i++) {
       const [o, r] = BODY[i]; a.copy(o).applyQuaternion(quat).add(pos); const hits = ph.resolveSphere(a, r, solidFilter);
       for (const q of hits) {
@@ -87,11 +87,13 @@ export async function createController(ctx, animator = null) {
           if (vb > 2.2) { vel.x += nx * vb * 0.6; vel.z += nz * vb * 0.6; ev.emit('impact', { pos: a.clone(), strength: vb, tag: 'panther' }); }
           state.push = 1;
         }
+        if (wood) { wx += nx * dep; wz += nz * dep; wl += dep; }
         pos.x += nx * dep; pos.z += nz * dep; const vn = vel.x * nx + vel.z * nz; const lim = Math.min(0, vb < 0 ? vb * 0.98 : 0);
         if (vn < lim) { const hitV = -(vn - lim); vel.x -= nx * (vn - lim); vel.z -= nz * (vn - lim); if (hitV > 4.5) { ev.emit('impact', { pos: a.clone(), strength: hitV, tag: 'panther' }); if (q.s.tag === 'tree' && q.s.climbable) shakeTree(q.s.ref, -nx, -nz, hitV * 0.1); } }
         if (into > best) { best = into; wall.s = q.s; wall.n.set(nx, 0, nz); wall.dyn = !!q.s.dyn; }
       }
     }
+    if (wl > 0.008 && Math.hypot(wx, wz) < wl * 0.6) { vel.x *= 0.35; vel.z *= 0.35; } // wedged between branches: leaning on the stick must not rattle her
   }
   const notCrown = (s) => s.tag !== 'limb' && s.tag !== 'perch'; // teleport without a height means the ground, not the branch above it
   const notSlip = (s) => s.ref !== grip.slipping;

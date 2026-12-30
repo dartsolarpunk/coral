@@ -91,15 +91,15 @@ async function boot() {
   ctx.events.on('leap', (e) => { const p = weather.particles, P = ctx.player, K = p.KIND; for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, c = Math.cos(a), s = Math.sin(a); if (e.stage === 2) p.spawn(K.SPARK, P.pos.x + c * 0.3, P.pos.y + 0.3, P.pos.z + s * 0.3, c * 2.4, -1.2, s * 2.4, 0.5, 0.05, 0.01, 0.3, 1.6, 2.4, 1); else if (i < 9) p.spawn(K.PUFF, P.pos.x + c * 0.25, P.pos.y + 0.08, P.pos.z + s * 0.25, c * 1.6, 0.5, s * 1.6, 0.6, 0.12, 0.5, 0.7, 0.62, 0.5, 0.35); } });
 
   // the panther shakes the water off shortly after it comes ashore
-  let wetFor = 0, dryAt = -1;
+  let wetFor = 0, dryAt = -1; const seen = ctx.camera.quaternion.clone(), seenAt = ctx.camera.position.clone();
   const update = (dt) => {
     tick(ctx, dt); const input = window.botInput || hud.input, P = ctx.player;
-    plants.update(dt); saplings.update(dt); hud.update(dt); const aboard = story.update(dt, input); // aboard: Coral sits in the plane, or the closing scene runs
+    seen.copy(ctx.camera.quaternion); seenAt.copy(ctx.camera.position); plants.update(dt); saplings.update(dt); hud.update(dt); const aboard = story.update(dt, input); // aboard: Coral sits in the plane, or the closing scene runs
     sneak.before(dt, input, !!aboard); if (!aboard) { catapult.before(dt, input); controller.update(dt, input); sneak.update(dt); }
     if (P.mode === 'swim') { wetFor += dt; dryAt = -1; } else if (wetFor > 1) { wetFor = 0; dryAt = 0.5; }
     if (dryAt > 0 && (dryAt -= dt) <= 0 && P.speed < 4) { animator.shake(); fur?.shake(); }
     if (aboard) story.pose(dt, animator); else animator.update(dt, controller.state); pose.update(dt); if (!aboard) { fight.update(dt, input); carry.update(dt, input); catapult.update(dt, input); } stones.update(dt); critters.update(dt); P.mouthPos = animator.info.mouthPos;
-    props.update(dt); fort.update(dt); vines.update(dt); if (!aboard) jaws.update(dt, input); treasures.update(dt); glow.update(dt, !aboard); if (!story.camera(dt, input)) camera.update(dt, input); face.update(dt, controller.state);
+    props.update(dt); fort.update(dt); vines.update(dt); if (!aboard) jaws.update(dt, input); treasures.update(dt); glow.update(dt, !aboard); if (!story.camera(dt, input)) camera.update(dt, input); if (seen.angleTo(ctx.camera.quaternion) > 0.35 || seenAt.distanceToSquared(ctx.camera.position) > 9) { plants.parts.select(0); plants.list(); } /* the view jumped: pick the leaves again, or trees stand bare for a frame */ face.update(dt, controller.state);
     // the skin under a grown coat needs no detail unless the face fills the screen
     model.setLOD(camera.mode === 'play' && camera.arm > (fur?.grown > 0.95 ? 1.9 : 9) ? 1 : 0); model.update(dt); fur?.update(dt); laser.update(dt, input, aboard);
     weather.update(dt); terrain.update(dt); rocks.update(dt); ocean.update(dt); deep.update(dt); reef.update(dt); shards.update(dt); life.update(dt); wild.update(dt); audio.update(dt);
