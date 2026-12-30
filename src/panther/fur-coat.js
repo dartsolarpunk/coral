@@ -66,7 +66,7 @@ ivec2 at=ivec2(gl_InstanceID%${W},gl_InstanceID/${W}); uvec4 r0=texelFetch(uR0,a
 vec2 h1=unpackHalf2x16(r1.y), h3=unpackHalf2x16(r1.w), q1=unpackHalf2x16(r2.y); vec3 N=vec3(unpackHalf2x16(r1.x),h1.x), T=vec3(h1.y,unpackHalf2x16(r1.z)), B=cross(N,T), ka=vec3(unpackHalf2x16(r2.x),q1.x)/32., kb=vec3(q1.y,unpackHalf2x16(r2.z))/32., kc=vec3(unpackHalf2x16(r2.w),unpackHalf2x16(r0.w&0xffffu).x)/32.; vWet=h3.x; vNap=h3.y;
 float s0=aRow.x, turn=aSpot.w*6.2832, ca=cos(turn), sa=sin(turn); vec2 d=mat2(ca,sa,-sa,ca)*aKid.xy*aSpot.z*uReach; vec2 kd=vec2(aCurl.x*d.x+aCurl.y*d.y,aCurl.y*d.x+aCurl.z*d.y); cardP=root+T*d.x+B*d.y-N*.5*dot(d,kd); cardN0=normalize(N+T*kd.x+B*kd.y); { float x=d.x+s0*vLen*.8; cardN=normalize(N+T*(aCurl.x*x+aCurl.y*d.y)+B*(aCurl.y*x+aCurl.z*d.y)); } // its own place on the curved skin, lit like the skin it lies along
 float id=fract(aKid.z+aSpot.w*7.31), layer=floor(aKid.w), id2=fract(aKid.w+aSpot.w*3.77), id3=fract(id*57.3+id2*13.1); vec2 cuv=aSpot.xy+vec2(aJac.x*d.x+aJac.y*d.y,aJac.z*d.x+aJac.w*d.y)*min(1.,aCurl.w/uReach);
-hidden=dot(normalize(normalMatrix*cardN),normalize(-(modelViewMatrix*vec4(cardP,1.)).xyz))<-.30||vLen<.0026+.0034*id2;
+hidden=dot(normalize(normalMatrix*cardN0),normalize(-(modelViewMatrix*vec4(cardP,1.)).xyz))<-.30||vLen<.0026+.0034*id2;
 #ifdef FUR_RELIEF
 if(!hidden){ vec2 q=textureLod(uRelief,cuv,1.5).xy*2.-1.; cardN=normalize(cardN+(T*q.x+B*sign(aJac.w)*q.y)*.85); } // lit by the same folds and muscles as the underfur
 #endif
