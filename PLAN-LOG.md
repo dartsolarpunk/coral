@@ -118,8 +118,10 @@
 - Eye: cornea over a sunken bowl of iris, view ray refracted in the shader, round pupil that opens at night and when she hunts, limbal ring, shade and tear line of the lids, third eyelid in the inner corner. Lids are part of the same mesh and draw call.
 - Gaze: saccades (22 ms + 130 ms per radian), fixation on a world point with each eye aimed by itself, small drift, blinks on big jumps, slow blink at the camera. Numbers in `GAZE`.
 - Tongue: anchored in the throat, free of the jaw, four joints on springs that soften toward the tip, plus cupping in the shader. Moves: swallow, pant, roar, groom, nose lick, yawn. `HABIT` sets how often.
-- Cost: 0.04 ms a frame in node, 8k + 2k triangles, one more draw call while the mouth is open.
-- Checked in node with software WebGL2 (whole game, day, night, low and medium); not on a phone.
+- Upper lid: arched rim, `LID.arch`; it travels further than the corners need, so it closes on the lower lid along its whole length.
+- Cost: 0.02 to 0.04 ms a frame in node, 8k + 2k triangles, one more draw call while the mouth is open.
+- Checked in node with software WebGL2 (whole game, day, night, low and medium, traced light, plane ride, closing scene, walkthrough by groups); touch-check needs a real browser and was not run; not on a phone.
+- Also tried on the resculpted head (branch coral-sculpt): fits with no changes. The merge is on branch coral-face-newhead.
 ## Coral's voice and the Run switch (src/life/bigcat.js, hud.js, controller.js)
 - bigcat.js makes `roar0-2`, `effort0-2`, `hurt` and `purr` with a model of a big cat's throat: uneven folds, a 31 cm tube that the jaw opens, breath noise. No recordings. Each has a fixed seed, so what was measured is what plays. The old roar had 63% of its power under 200 Hz, where a phone speaker gives little; the new takes have 60 to 65% of theirs between 200 and 1600 Hz and is about 3 LU louder above 350 Hz in the finished mix (peak 0.79, nothing clipped).
 - `ROAR` (when the jaw opens and shuts) is the shared clock: panther/animator.js uses the same numbers. Change both. A new roar starts only once the last one is over (`ROAR.end`). Takes alternate at random, never the same twice.
