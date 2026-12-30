@@ -1,7 +1,7 @@
 // The light itself. In a lab a 450 nm beam is seen only through what floats in the air: a hair-thin, almost white core with a deep blue haze round it, alive with
 // motes that flash as they drift through, brighter when it comes toward you (small particles scatter forward) and thicker where its own smoke rises.
 import * as THREE from 'three';
-import { HAZE, NOISE } from '../core/shaderlib.js';
+import { NOISE } from '../core/shaderlib.js';
 
 export function createBeam(ctx) {
   const U = ctx.uniforms, uni = { uA: { value: new THREE.Vector3() }, uB: { value: new THREE.Vector3() }, uI: { value: 0 }, uSmoke: { value: 0 }, uPx: { value: 0.002 }, uTime: U.uTime, uWind: U.uWind, uDay: { value: 1 }, uFogColor: U.uFogColor, uFogDensity: U.uFogDensity, uSunDir: U.uSunDir, uSunColor: U.uSunColor };
@@ -17,6 +17,6 @@ export function createBeam(ctx) {
         float c=floor(vS*150.), f=h1(c+floor(uTime*11.+h1(c)*7.)*13.7), glint=step(.978,f)*exp(-pow((fract(vS*150.)-.5)*2.6,2.)); glint+=.7*step(.965,h1(floor(vS*46.)+floor(uTime*4.+h1(floor(vS*46.))*5.)*3.1))*exp(-pow((fract(vS*46.)-.5)*5.,2.));
         float shimmer=.93+.07*sin(uTime*91.)*sin(uTime*37.); vec3 col=vec3(.16,.36,2.6)*core*7.*(.55+.45*dust)+vec3(.55,.8,1.5)*core*core*3.2+vec3(.008,.05,1.)*halo*17.*dust+vec3(.35,.65,2.6)*glint*(core*9.+halo*10.);
         col*=uI*ph*shimmer*mix(1.,.8,uDay)*exp(-uFogDensity*length(vP-cameraPosition)*.6)*smoothstep(0.,.012,vS); gl_FragColor=vec4(col,0.); }` }));
-  void HAZE; mesh.frustumCulled = false; mesh.layers.set(ctx.LAYER.FX); mesh.renderOrder = 20; mesh.visible = false; mesh.name = 'laser beam'; ctx.scene.add(mesh);
+  mesh.frustumCulled = false; mesh.layers.set(ctx.LAYER.FX); mesh.renderOrder = 20; mesh.visible = false; mesh.name = 'laser beam'; ctx.scene.add(mesh);
   return { mesh, uni, set(a, b, i, smoke) { mesh.visible = i > 0.001; uni.uA.value.copy(a); uni.uB.value.copy(b); uni.uI.value = i; uni.uSmoke.value = smoke; const c = ctx.camera; uni.uPx.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / Math.max(300, ctx.renderer.domElement.height || 720); uni.uDay.value = 1 - (ctx.env.night || 0); } };
 }
