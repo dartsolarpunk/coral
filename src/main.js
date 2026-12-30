@@ -31,6 +31,7 @@ import { createPose } from './game/pose.js';
 import { createCarry } from './game/carry.js';
 import { createCatapult } from './game/catapult.js';
 import { createFight } from './game/fight.js';
+import { createSneak } from './game/sneak.js';
 import { createVines } from './game/vines.js';
 import { createJaws } from './game/jaws.js';
 import { createGlow } from './game/glow.js';
@@ -71,7 +72,7 @@ async function boot() {
   const props = await part('props', 'Stacking crates', () => createProps(ctx));
   const controller = await part('controller', 'Finding footing', () => createController(ctx, animator));
   const camera = await part('camera', 'Framing the view', () => createCamera(ctx, controller));
-  const pose = createPose(ctx, { bones: model.bones, group: model.group }), carry = await createCarry(ctx), fight = await createFight(ctx), catapult = await createCatapult(ctx), stones = await createStones(ctx), critters = await part('critters', 'Waking the rabbits', () => createCritters(ctx)); createFoley(ctx);
+  const pose = createPose(ctx, { bones: model.bones, group: model.group }), carry = await createCarry(ctx), fight = await createFight(ctx), sneak = createSneak(ctx), catapult = await createCatapult(ctx), stones = await createStones(ctx), critters = await part('critters', 'Waking the rabbits', () => createCritters(ctx)); createFoley(ctx);
   const wild = await part('wild', 'Calling the wild ones', () => createWild(ctx));
   const vines = await part('vines', 'Hanging the vines', () => createVines(ctx, { trees: plants.trees }));
   const jaws = await part('knobs', 'Breaking off a few branches', () => createJaws(ctx, { trees: plants.trees })), glow = await createGlow(ctx);
@@ -89,7 +90,7 @@ async function boot() {
   const update = (dt) => {
     tick(ctx, dt); const input = window.botInput || hud.input, P = ctx.player;
     plants.update(dt); saplings.update(dt); hud.update(dt); const aboard = story.update(dt, input); // aboard: Coral sits in the plane, or the closing scene runs
-    if (!aboard) { catapult.before(dt, input); controller.update(dt, input); }
+    sneak.before(dt, input, !!aboard); if (!aboard) { catapult.before(dt, input); controller.update(dt, input); sneak.update(dt); }
     if (P.mode === 'swim') { wetFor += dt; dryAt = -1; } else if (wetFor > 1) { wetFor = 0; dryAt = 0.5; }
     if (dryAt > 0 && (dryAt -= dt) <= 0 && P.speed < 4) { animator.shake(); fur?.shake(); }
     if (aboard) story.pose(dt, animator); else animator.update(dt, controller.state); pose.update(dt); if (!aboard) { fight.update(dt, input); carry.update(dt, input); catapult.update(dt, input); } stones.update(dt); critters.update(dt); P.mouthPos = animator.info.mouthPos;
