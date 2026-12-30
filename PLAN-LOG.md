@@ -355,6 +355,11 @@ Whoever adds or changes a button on the play screen goes by this.
 - **Shaking** is a decision (`shake-off.js`, thresholds in `SHAKE`): out of the water, on the ground, no faster than a stroll, nothing in her teeth, no fight in the last 5 s, no wild animal that means her within 15 m, and still wetter than 0.3. Otherwise she waits, and lets it be once she is dry. `ctx.shakeOff.why` tells what holds her back.
 - Checked: 88 of 88 play tests, 324 shaders strict, no GL errors on low, medium, high; the headset strap still fits. Cost on Medium at 1009x631 in software: +33 ms on 388 at playing distance (99k triangles), +99 on 298 from the side at 2.4 m, +148 on 289 when she fills the picture (711k). Not measured on a tablet or phone. First numbers to lower up close: `kids`, then `bends`.
 
+## Why her fur went missing (Dec 30)
+- The user's phone showed her bare and black, with a hole behind the ears, until the page was loaded again. Not fire, not speed: one NaN. An event with a place that has no x/z (`treeShake` for a stone is one way) went into `face.sndX`, the ears' easing kept the NaN, the ear bones took the skin with them, and the strands' coupling to their neighbours carried it through the whole coat.
+- Now: the animator ignores sounds without a finite place, `shakeTree` wants something that stands somewhere, `mend()` in animator.js drops any NaN from what is eased and gives a lost bone back, and `step()` in fur-sim.js combs the coat anew when a strand is not finite. Keep both nets when the solver or the rig changes. `animator.info.mended` counts.
+- Which bump did it in their game was not found: 9 minutes of random play with the laser never set it off.
+
 ## Coral's fur: real strands (src/panther/hair-solver.js, fur-sim.js, fur.js, coat.js)
 - **Colour is in the hair.** `assets/coral-hair-1024.webp` is her pattern without hairs or shading (made from panther-color.webp by tools/sculpt/export.py, same UVs, so it belongs to the same bake as panther.bin). Each strand reads it at its root; `strandBlue()` gives it a shade of its own, dark at the root, paler at the tip. Regions meet strand by strand.
 - **Under it one dark skin**: `SKIN` in coat.js, faded in by `uUnder` while the fur grows (fur.js `grow()`), over everything but the pink of lips and gums. With fur off, or beyond 15 m, the painted coat is back, so she is never bare.
