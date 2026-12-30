@@ -188,7 +188,7 @@ P=Q.xz;
 // height blend: layers are folded in one by one, the taller texel wins across a soft seam
 vec4 a,n,A=vec4(0.),T=vec4(0.,0.,1.,1.); vec3 rn=vec3(0.); float H=-9.,kS=0.,kC=0.,kJ,el=0.,hollow=.72+.56*L.b;
 #define JOIN(w,nv,d_,p_) { float h=w+a.a*.8*min(1.,w*5.),j=clamp((h-H)*3.6+.5,0.,1.); A=mix(A,a,j); T.zw=mix(T.zw,n.zw,j); rn=mix(rn,nv,j); el=mix(el,(a.a-p_)*d_,j); H=max(H,h); kS*=1.-j; kC*=1.-j; kJ=j; }
-#define JOIN_SOFT(w,nv,d_,p_) JOIN(w,nv,d_,p_) el+=.010*kJ; // plants and leaves soak up the first water: only real basins flood
+#define JOIN_SOFT(w,nv,d_,p_) JOIN(w,nv,d_,p_) el+=.014*kJ; // plants and leaves soak up the first water: only real basins flood
 if(wG>.02){ float q=${LQ[1]}; tap(1.,P*q+vo,dX*q,dY*q,a,n); a.rgb*=mix(vec3(1.),mix(vec3(1.25,1.05,.62),vec3(.80,1.04,.80),smoothstep(.3,.7,m1.b)),.75)*hollow; JOIN_SOFT(wG,vec3(n.x,0.,n.y),.022,.62) }
 if(wL>.02){ float q=${LQ[2]}; tap(2.,P*q+vo,dX*q,dY*q,a,n); a.rgb*=hollow; JOIN_SOFT(wL,vec3(n.x,0.,n.y),${F(DEPTH[2])},${F(PIVOT[2])}) }
 if(wS>.02){ float q=${LQ[0]}; tap(0.,P*q+vo,dX*q,dY*q,a,n); a.rgb*=mix(vec3(1.10,1.02,.90),vec3(1.04,1.,.96),m2.a); n.xy*=sAmp; JOIN(wS,vec3(n.x,0.,n.y),${F(DEPTH[0])}*sAmp,${F(PIVOT[0])}) kS=mix(kS,1.,kJ); }
