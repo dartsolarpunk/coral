@@ -105,7 +105,7 @@ async function boot() {
     weather.update(dt); terrain.update(dt); rocks.update(dt); ocean.update(dt); deep.update(dt); reef.update(dt); shards.update(dt); life.update(dt); wild.update(dt); audio.update(dt);
     soundtrack.update(); ctx.physics.update(dt);
   };
-  ctx.step = (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); ctx.pipeline.render(dt); };
+  ctx.advance = update; ctx.step = (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); ctx.pipeline.render(dt); };
 
   hud.progress(0.95, 'Warming up'); await breathe();
   ctx.renderer.setRenderTarget(ctx.pipeline.rtA);                             // compile for the HDR target; the browser does it off the main thread where it can
