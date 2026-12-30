@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { sunUniforms } from './sunmaps.js';
 // Every opaque standard material also writes, into the unused alpha of the HDR target, how much of its light is direct sun (0..61) and how
-// glossy it is (0..30, roughness .5 -> 0; 31 = grass and leaves: double-sided without clearcoat, but not the hairs of her coat, which are lit like the body). core/rt.js reads it as `unpackA`: traced shadows darken only the sun part, traced sky light only the rest,
+// glossy it is (0..30, roughness .5 -> 0; 31 = grass and leaves: double-sided without clearcoat, and dry fur: many small things in all directions, whose shape cannot be read from the depth). core/rt.js reads it as `unpackA`: traced shadows darken only the sun part, traced sky light only the rest,
 // and anything smoother than roughness .48 gets traced reflections. Nothing to do in your material: set the roughness and it works.
 // Light is never negative. At the edge of a triangle, with edge smoothing on, colours and normals can be read from just outside it and come out below zero.
 THREE.ShaderChunk.opaque_fragment = THREE.ShaderChunk.opaque_fragment.replace('vec4( outgoingLight,', 'vec4( max( outgoingLight, vec3( 0. ) ),');
@@ -14,7 +14,9 @@ THREE.ShaderChunk.opaque_fragment += `
   #endif
   const vec3 rtW = vec3( .3, .59, .11 ); float rtS = clamp( dot( rtD, rtW ) / max( dot( outgoingLight, rtW ), 1e-5 ), 0., 1. );
 
-  #if defined( DOUBLE_SIDED ) && ! defined( USE_CLEARCOAT ) && ! defined( FUR_CARD )
+  #ifdef FUR_NEAR
+    float rtG = floor( clamp( 1. - 2. * roughnessFactor, 0., 1. ) * 30. + .5 ); if( rtG < 1. ) rtG = 31.;
+  #elif defined( DOUBLE_SIDED ) && ! defined( USE_CLEARCOAT )
     float rtG = 31.;
   #else
     float rtG = floor( clamp( 1. - 2. * roughnessFactor, 0., 1. ) * 30. + .5 );

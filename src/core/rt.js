@@ -108,11 +108,11 @@ export class RayTracer {
     // ---------------------------------------------------------------- G: depth, normal, sun share + gloss at half resolution
     const W = { uInvProj: P.uInvProj, uInvView: P.uInvView, uProj: P.uProj, uView: P.uView };
     this.uDiv = { value: 2 }; /* full-size pixels across one traced pixel: 2, or 3 at the light level */ this.uGpx = { value: new THREE.Vector2() }; this.uFr = { value: 0 };
-    this.mG = m(`layout(location=0) out vec4 o0; uniform sampler2D tDepth,tScene; uniform mat4 uInvProj,uInvView; uniform vec2 uRes; uniform int uDiv; ${OCT}
+    this.mG = m(`layout(location=0) out vec4 o0; uniform sampler2D tDepth,tScene; uniform mat4 uProj,uInvProj,uInvView; uniform vec2 uRes; uniform int uDiv; ${OCT}
       float Z(ivec2 i){ return texelFetch(tDepth,clamp(i,ivec2(0),ivec2(uRes)-1),0).x; } vec3 vp(vec2 px,float z){ vec4 q=uInvProj*vec4(vec3(px/uRes,z)*2.-1.,1.); return q.xyz/q.w; }
       void main(){ ivec2 h=ivec2(gl_FragCoord.xy),b=h*uDiv,s=b; float z=Z(b); bool far=((h.x+h.y)&1)==1; for(int k=1;k<4;k++){ ivec2 i=b+ivec2(k&1,k>>1)*(uDiv-1); float q=Z(i); if(far?q>z:q<z){ z=q; s=i; } }
-        if(z>.999999){ o0=vec4(3e4,0.,1.,1.); return; } vec2 c=vec2(s)+.5; vec3 p=vp(c,z);
-        vec3 l=vp(c-vec2(1.,0.),Z(s-ivec2(1,0))),r=vp(c+vec2(1.,0.),Z(s+ivec2(1,0))),d=vp(c-vec2(0.,1.),Z(s-ivec2(0,1))),u=vp(c+vec2(0.,1.),Z(s+ivec2(0,1)));
+        if(z>.999999){ o0=vec4(3e4,0.,1.,1.); return; } vec2 c=vec2(s)+.5; vec3 p=vp(c,z); int k=clamp(int(.0021*uProj[1][1]*uRes.y/-p.z+.5),1,9); float w=float(k); // slopes are measured over 4 mm at least: up close the step from one hair of the coat to the next is not the shape of the body
+        vec3 l=vp(c-vec2(w,0.),Z(s-ivec2(k,0))),r=vp(c+vec2(w,0.),Z(s+ivec2(k,0))),d=vp(c-vec2(0.,w),Z(s-ivec2(0,k))),u=vp(c+vec2(0.,w),Z(s+ivec2(0,k)));
         vec3 dx=abs(l.z-p.z)<abs(r.z-p.z)?p-l:r-p, dy=abs(d.z-p.z)<abs(u.z-p.z)?p-d:u-p; vec3 n=normalize(cross(dx,dy)); n=mat3(uInvView)*n; o0=vec4(-p.z,octE(n),texelFetch(tScene,s,0).a); }`, { tDepth: P.tDepth, tScene: P.tScene, uRes: P.uRes, uDiv: this.uDiv, ...W });
 
     // ---------------------------------------------------------------- trace + history
