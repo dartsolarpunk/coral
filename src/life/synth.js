@@ -11,19 +11,8 @@ export function norm(a, peak = 0.9) { let m = 0, dc = 0; for (const v of a) dc +
 /** Make a seamless loop: the last `x` seconds are folded over the start. */
 export function loop(a, sr, x, peak = 0.9) { const m = Math.floor(sr * x), n = a.length - m, o = a.slice(0, n); for (let i = 0; i < m; i++) { const k = i / m; o[i] = a[i] * Math.sqrt(k) + a[n + i] * Math.sqrt(1 - k); } let p = 0; for (const v of o) p = Math.max(p, Math.abs(v)); for (let i = 0; i < n; i++) o[i] *= peak / p; return o; }
 
-function roar(sr, r, big = 1) {
-  const f = Array.from({ length: 6 }, () => new SVF(sr)), n = () => r() * 2 - 1, j1 = wob(r, 9, sr), j2 = wob(r, 46, sr), tr = wob(r, 11, sr); let ph = 0, cyc = 1, sub = 1, pn = 0; const D = 3.5;
-  return norm(make(sr, D, (t) => {
-    const main = E(t, [0, 0, 0.10, 0.25, 0.34, 0.75, 0.62, 1, 1.25, 0.95, 1.75, 0.6, 2.25, 0.16, 2.45, 0.05, 2.55, 0]), huff = E(t, [2.5, 0, 2.58, 0.36, 2.74, 0.10, 2.86, 0, 2.95, 0, 3.02, 0.24, 3.18, 0.06, 3.4, 0]); const env = main + huff;
-    const f0 = E(t, [0, 62, 0.3, 104, 0.62, 158, 1.1, 146, 1.8, 96, 2.4, 58, 2.5, 82, 2.8, 60, 3.0, 74, 3.4, 52]) * big * (1 + j1() * 0.08 + j2() * 0.05); ph += f0 / sr; if (ph >= 1) { ph -= 1; sub = -sub; cyc = 1 - r() * 0.45 - (sub > 0 ? 0.30 : 0); }
-    const pulse = (Math.pow(1 - ph, 2.6) * Math.min(1, ph * 26) - 0.22) * cyc, air = n(); pn = pn * 0.35 + air * 0.65; const rough = 0.55 + 0.45 * Math.sin(TAU * 27 * t + j1() * 3); const x = pulse * 1.5 + pn * (0.16 + Math.max(0, pulse) * 0.9 + huff * 0.8) * (0.6 + 0.4 * rough);
-    const open = E(t, [0, 0, 0.55, 1, 1.4, 0.9, 2.3, 0.15, 3.4, 0.1]); const y = f[0].run(x, lerp(300, 620, open), 3.2).b * 1.9 + f[1].run(x, lerp(780, 1180, open), 4).b * 1.7 + f[2].run(x, lerp(1900, 2500, open), 4.5).b * 0.95 + f[3].run(x, 3500, 4).b * 0.45 + f[4].run(x, 170, 0.9).l * 0.5; const s = Math.sin(TAU * ph) * 0.26 + Math.sin(Math.PI * (ph + (sub > 0 ? 1 : 0))) * 0.20;
-    return Math.tanh((y * 1.9 + s * (0.5 + 0.5 * open)) * env * (1 + tr() * 0.22) * 1.7); }));
-}
-function purr(sr, r) { const a = new SVF(sr), b = new SVF(sr), c = new SVF(sr), T = 2.6; const f = 26; return loop(make(sr, T + 0.2, (t) => { const inh = (t % 2.6) < 1.35 ? 1 : 0, ph = (t * f * (inh ? 1 : 0.923)) % 1, e = Math.exp(-ph * 7) * Math.min(1, ph * 40), u = (t % 1.3) / 1.3, amp = 0.35 + 0.65 * Math.pow(Math.sin(Math.PI * clamp(u * 1.02)), 0.5), x = (r() * 2 - 1) * e; return (a.run(x, inh ? 120 : 95, 2.2).b * 2.6 + b.run(x, inh ? 260 : 210, 2.5).b * 1.3 + c.run(x, 700, 1.2).b * 0.22) * amp; }), sr, 0.2); }
 /** Panting breath out/in. */
 function breath(sr, r, out) { const a = new SVF(sr), b = new SVF(sr), D = out ? 0.30 : 0.24; return norm(make(sr, D, (t) => { const u = t / D, e = Math.pow(Math.sin(Math.PI * Math.pow(u, out ? 0.6 : 0.9)), 1.5), x = r() * 2 - 1; return (a.run(x, out ? lerp(900, 520, u) : lerp(1100, 1700, u), 1.8).b + b.run(x, out ? 2100 : 3100, 1.5).b * 0.35) * e; })); }
-function effort(sr, r) { const a = new SVF(sr), b = new SVF(sr), j = wob(r, 40, sr); let ph = 0; const D = 0.26; return norm(make(sr, D, (t) => { ph = (ph + (E(t, [0, 95, 0.08, 135, D, 80]) * (1 + j() * 0.1)) / sr) % 1; const e = E(t, [0, 0, 0.03, 1, 0.12, 0.6, D, 0]), x = (Math.pow(1 - ph, 3) - 0.25) * 0.9 + (r() * 2 - 1) * 0.5; return Math.tanh((a.run(x, 460, 3).b * 1.4 + b.run(x, 1250, 3).b * 0.6) * e * 2); })); }
 
 function step(sr, r, kind) {
   const a = new SVF(sr), b = new SVF(sr), P = { grass: [62, 0.55, 1500, 0.7, 0.10, 0.55], sand: [55, 0.4, 2300, 0.6, 0.13, 0.75], dirt: [70, 0.8, 900, 0.8, 0.07, 0.5], rock: [95, 0.6, 1900, 1.2, 0.035, 0.35], wood: [150, 1, 700, 2, 0.05, 0.3], water: [60, 0.3, 1100, 1.2, 0.17, 0.9] }[kind], [fT, gT, fN, qN, dN, gN] = P, k = 0.9 + r() * 0.2; let grit = 0; const D = 0.05 + dN * 2.6;
@@ -60,7 +49,7 @@ function bubbles(sr, r, n) { const D = 0.5, b = Array.from({ length: n }, () => 
 function swish(sr, r) { const a = new SVF(sr), D = 0.9; return norm(make(sr, D, (t) => { const u = t / D; return a.run(r() * 2 - 1, 180 + 420 * Math.sin(Math.PI * Math.pow(u, 0.7)), 1.1).b * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.6)), 1.6); })); }
 export const BANK = (() => {
   const B = {}, H = 32000, M = 24000, L = 12000; const add = (n, sr, f) => (B[n] = [sr, f]);
-  add('roar0', H, (s, r) => roar(s, r)); add('purr', M, purr); add('breathOut', M, (s, r) => breath(s, r, true)); add('breathIn', M, (s, r) => breath(s, r, false)); add('effort', M, effort);
+  add('breathOut', M, (s, r) => breath(s, r, true)); add('breathIn', M, (s, r) => breath(s, r, false));
   for (const k of ['grass', 'sand', 'dirt', 'rock', 'wood', 'water']) for (let i = 0; i < 3; i++) add('step_' + k + i, M, (s, r) => step(s, r, k)); add('thud', M, thud); for (let i = 0; i < 3; i++) add('scratch' + i, M, scratch);
   for (let i = 0; i < 2; i++) { add('hit_wood' + i, M, (s, r) => hit(s, r, 0.35, [[185, 1, 22], [412, 0.6, 30], [760, 0.35, 42], [1240, 0.15, 60]], 0.8, 1500)); add('hit_stone' + i, M, (s, r) => hit(s, r, 0.3, [[120, 0.5, 30], [1830, 0.28, 70], [2710, 0.22, 90], [3920, 0.12, 120]], 1.6, 2600)); add('hit_coconut' + i, M, (s, r) => hit(s, r, 0.3, [[330, 1, 32], [545, 0.55, 40], [1010, 0.22, 60]], 0.5, 1100)); }
   add('hit_glass', H, (s, r) => hit(s, r, 1.6, [[1320, 0.7, 5], [2950, 0.5, 7], [4870, 0.35, 10], [7100, 0.2, 15]], 0.4, 5000)); add('splashBig', M, (s, r) => splash(s, r, true)); add('splash0', M, (s, r) => splash(s, r, false)); add('splash1', M, (s, r) => splash(s, r, false));
