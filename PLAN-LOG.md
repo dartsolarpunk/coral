@@ -277,7 +277,7 @@ Whoever adds or changes a button on the play screen goes by this.
 - `ctx.plants` = {trees, woods, crowns (ellipsoids for the traced light, read by rt.js), list(), report(), stats, bend, lantern}. `ctx.foliage` is gone: isle.js uses the light card trees of world/cardtrees.js.
 - Scatter: stands with their own mix (slow noise), 7 old oaks, 8 masts, 11 wind-bent trees along the shore, 4 dead ones, young trees crowding round the old. `keepOut` keeps trees off the plane, cans, treasures.
 - The Elder's lantern burns at dusk and in storms and swings from its limb.
-- Cost against main without them (software rendering, 640x360, 6 views): triangles +4 to +17% on medium, -2 to +26% on low (the beach is the worst view), draw calls +0 to +10, script time per step 3.3-4.3 ms against 3.2-3.7 on medium, 8,500 more static capsules. Building the plants took 8.2 s against 2.6 s on medium in the last run, the same on low.
+- Cost against main without them (software rendering, 640x360, 6 views): triangles +4 to +17% on medium, -2 to +26% on low (the beach is the worst view), draw calls +0 to +10, script time per step 3.6-4.7 ms against 3.3-4.0 on medium and 3.2-4.4 against 3.0-3.8 on low, 8,500 more static capsules. Building the plants takes as long as before (8.4 and 8.6 s on medium, 3.9 and 3.8 s on low).
 - Gaps: far crowns are cards; limbs of far trees do not sway one by one; the swinging vines' own limbs are still separate tubes; not run on a real phone or tablet.
 
 ## Laser headset: what it is and what others can rely on (src/laser/)
