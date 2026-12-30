@@ -171,3 +171,6 @@ Status: contract agreed first, code follows on branch `controls`. Whoever adds o
 - **To rename a button for a while** (Pick up / Grab / Set down / Launch): that button's owner sets the word every frame from game state, in one place (`grabLook()` for pick up, `attackLook()` for attack). Do not write to another button's label.
 - **Gait.** `input.gait` = 'run' | 'walk' | 'sneak', from one button that cycles in that order (key Z), Run on every start. `input.walk` stays true in walk and sneak, `input.sneak` only in sneak. `ctx.player.sneak` = 0..1, how low she is: animals read it to decide whether they notice her.
 - **Ambush.** In sneak on her feet the attack button reads Ambush; the press still arrives as `input.pawTaps`. fight.js hands it to `ctx.sneak`, which plays leap, two paws, swipe, bite, and then `ctx.hud.setGait('run')`. Events `ambush {stage: 'coil'|'leap'|'strike'|'end', target}`.
+
+## Links in Settings (src/game/hud.js)
+- Own section "DART Meadow Studio" above How to play: Buy Me a Coffee and dartmeadow.studio. `out(label, url)` makes an `a.wide` that opens a new tab, so the game stays open behind it. Nothing is saved or sent.
