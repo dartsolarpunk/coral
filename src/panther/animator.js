@@ -67,7 +67,7 @@ export function createAnimator(ctx, { bones, group }) {
       if (l.lifted) continue; // paw is busy (grooming)
       if (moving) { const err = wrap1(frac(phi - off[l.i]) - l.p); l.p += f * dt * (1 + cl(4 * err, -0.5, 0.9)); }
       if (l.stance) {
-        if (moving) { l.L.copy(l.W).applyMatrix4(Gi); const dx = l.L.x - nx, dz = l.L.z - nz, far = dx * dx + dz * dz > 0.235 || (l.g.reach > 1.022 && l.p > D * 0.5) || (wG > 0.15 && l.g.reach > 0.995 && dz * rz < 0 && l.p > 0.06); const past = rz > 0.5 && dz < -rz * (half * 1.03 - dt * 0.5) && l.p > 0.06; if (((l.p >= D || past) && l.p < 0.93) || (far && l.age > 0.05) || (l.g.reach > 1.09 && l.age > 0.02 && l.p < 0.93)) { beginSwing(l, 0); l.lift = gait.lift * (l.fore ? 1 : 0.86); if (l.p > 0.9) l.p = 0.9; } else if (l.p >= 1) l.p -= 1; }
+        if (moving) { l.L.copy(l.W).applyMatrix4(Gi); const dx = l.L.x - nx, dz = l.L.z - nz, far = dx * dx + dz * dz > 0.235 || (l.g.reach > 1.022 && l.p > D * 0.5) || (wG > 0.15 && l.g.reach > 0.995 && dz * rz < 0 && l.p > 0.06); const past = rz > 0.5 && dz < -rz * (half * 1.03 - dt * 0.5) && l.p > 0.06; if (((l.p >= D || past) && l.p < 0.93) || (far && l.age > 0.05) || (l.g.reach > 1.09 && l.age > 0.02 && l.p < 0.93)) { beginSwing(l, 0); l.lift = gait.lift * (l.fore ? 1 : 0.86) * (1 - 0.3 * (st.sneak || 0)); if (l.p > 0.9) l.p = 0.9; } else if (l.p >= 1) l.p -= 1; }
         else { l.L.copy(l.W).applyMatrix4(Gi); const dx = l.L.x - nx, dz = l.L.z - nz, dy = Math.abs(yawErr(l)), e = Math.hypot(dx, dz) + dy * 0.12; if (e > 0.42 || l.g.reach > 1.1 || (l.stuck && l.age > 0.25 && pose < 0.05)) { beginSwing(l, 7); l.lift = 0.05; } else if (e > worstE) { worstE = e; worst = l; } }
       }
       if (!l.stance) {
@@ -155,15 +155,16 @@ export function createAnimator(ctx, { bones, group }) {
   // ---------- body poses ----------
   const phaseBob = (mid, k) => Math.cos(PI2 * k * (phi - mid));
   function poseGround(o, st) {
-    const sp = Math.hypot(vel.x, vel.z), a = sat(Math.max(sp, Math.abs(om) * 0.4) / 0.9), W = (1 - wT) * (1 - wG) * a, Tr = wT * (1 - wG) * a, G = wG * a, cr = sat(st.crouch || 0), D = gait.duty, run = sat((sp - 4) / 6);
+    const sp = Math.hypot(vel.x, vel.z), a = sat(Math.max(sp, Math.abs(om) * 0.4) / 0.9), W = (1 - wT) * (1 - wG) * a, Tr = wT * (1 - wG) * a, G = wG * a, cr = sat(st.crouch || 0), sn = (st.sneak || 0) * (1 - 0.6 * cr), D = gait.duty, run = sat((sp - 4) / 6);
     const zh = legs[2].L.z - legs[3].L.z, zf = legs[0].L.z - legs[1].L.z, lh = legs[2].load - legs[3].load, lf = legs[0].load - legs[1].load;
     const gm = 0.89, fl = Math.cos(PI2 * (phi - gm)); // gathered at gm, extended half a cycle later
-    o[AX] = (lh * 0.012 + lf * 0.008) * W; o[AY] = gait.h * a + 0.007 * W * phaseBob(D / 2, 2) + 0.016 * Tr * -phaseBob(D / 2, 2) + G * (0.026 + 0.012 * run) * phaseBob(gm, 2) - 0.13 * cr; o[AZ] = G * 0.03 * fl;
+    o[AX] = (lh * 0.012 + lf * 0.008) * W; o[AY] = gait.h * a + 0.007 * W * phaseBob(D / 2, 2) + 0.016 * Tr * -phaseBob(D / 2, 2) + G * (0.026 + 0.012 * run) * phaseBob(gm, 2) - 0.13 * cr - 0.265 * sn; o[AZ] = G * 0.03 * fl;
     o[PITCH] = G * (0.075 + 0.03 * run) * phaseBob(0.63, 1) + cl(-accZ * 0.006, -0.09, 0.1) + 0.012 * W * phaseBob(0.1, 2) + 0.05 * cr; o[YAW] = 0;
     o[ROLL] = -Math.atan(sp * om / 9.81) * 0.42 * sat(sp / 2);
     const amp = 0.62 + 0.26 * run; o[FLEX] = G * (amp * fl - 0.08 + 0.1 * Math.cos(2 * PI2 * (phi - gm))) + 0.05 * W + 0.1 * cr + cl(-accZ * 0.012, -0.05, 0.12);
     o[BEND] = cl(om * 0.24, -0.62, 0.62) * (1 - 0.35 * G) + 0.02 * Tr; o[TWIST] = (lf * -0.03 - lh * 0.045) * W; o[PELV] = 0;
-    o[UP] = mix(0.5, mix(mix(0.02, 0.36, wT), 0.2, wG), a) - 0.4 * cr; o[HP] = mix(0.06, mix(mix(0.1, 0.08, wT), 0.06, wG), a) ; o[HY] = cl(om * 0.16, -0.5, 0.5); o[HR] = cl(-om * 0.05, -0.2, 0.2);
+    o[UP] = mix(0.5, mix(mix(0.02, 0.36, wT), 0.2, wG), a) - 0.4 * cr; if (sn > 0) o[UP] = mix(o[UP], -0.3, sn); o[HP] = mix(0.06, mix(mix(0.1, 0.08, wT), 0.06, wG), a) ; o[HY] = cl(om * 0.16, -0.5, 0.5); o[HR] = cl(-om * 0.05, -0.2, 0.2);
+    if (sn > 0) { o[HP] = mix(o[HP], 0.02, sn); }
     o[JAW] = 0; o[EARS] = 0.25 * G + 0.15 * cr; o[BROW] = 0.3 * cr; o[LIP] = 0; o[TONGUE] = 0;
     o[TLIFT] = Tr * 0.45 + G * 1; o[TSIDE] = cl(-om * 0.3, -0.8, 0.8) * a; o[TCURL] = 0;
     if (iw.stretch > 0) blend(o, iw.stretch, POSES.stretch); if (iw.sit > 0) blend(o, iw.sit, POSES.sit); if (iw.lie > 0) blend(o, iw.lie, POSES.lie); if (st.sleep > 0 && iw.lie > 0) { const k = st.sleep * iw.lie; o[UP] = mix(o[UP], -0.32, k); o[HP] = mix(o[HP], 0.3, k); o[EARS] = mix(o[EARS], 0.3, k); } /* asleep: chin down on her paws */
@@ -260,7 +261,7 @@ export function createAnimator(ctx, { bones, group }) {
       } else {
         // scapula: rotates with the leg, slides up under load (the famous shoulder blades of a stalking cat)
         const top = id[0]; v1.copy(OFF[top]).applyQuaternion(chQ).add(P[SP[5]]); v2.subVectors(l.L, v1); q1.copy(chQ).conjugate(); v2.applyQuaternion(q1); const al = Math.atan2(v2.z, Math.max(0.4, -v2.y)), kS = mix(mix(0.62, 0.5, wG), 0.4, cw); const th = cl(-kS * (al - 0.1), -0.62, 0.6) + 0.1 * iw.lie; l.th += (th - l.th) * ease(60, dt);
-        const slide = (l.load - 0.42) * mix(0.052, 0.03, wG) * (1 - cw) + 0.02 * Math.max(sat(st.crouch || 0), iw.lie * 0.8) + 0.002 * br; qX(q1, l.th); v3.copy(g.scapV).multiplyScalar(0.36); v2.copy(v3); v3.applyQuaternion(q1); v2.sub(v3); v2.y += slide; v2.x += l.side * (0.002 * br - slide * 0.12);
+        const slide = (l.load - 0.42) * mix(0.052, 0.03, wG) * (1 - cw) + 0.02 * Math.max(sat(st.crouch || 0), iw.lie * 0.8, 1.2 * (st.sneak || 0)) + 0.002 * br; qX(q1, l.th); v3.copy(g.scapV).multiplyScalar(0.36); v2.copy(v3); v3.applyQuaternion(q1); v2.sub(v3); v2.y += slide; v2.x += l.side * (0.002 * br - slide * 0.12);
         bone[top].position.copy(OFF[top]).add(v2); q2.copy(chQ).multiply(qYPR(q3, 0, l.th, l.side * 0.22 * cw)); setW(top, q2);
         S.copy(OFF[id[1]]).applyQuaternion(Q[top]).add(P[top]); v1.subVectors(l.L, S); q1.copy(l.Lo).conjugate(); v2.copy(v1).applyQuaternion(q1); const aF = Math.atan2(v2.z, Math.max(0.3, -v2.y)) + 0.097;
         let mu = g.mt0 + cl(0.72 * aF, -0.75, 0.8) + 0.28 * l.load * wG - 0.02; mu -= c * (0.95 + 0.75 * f + 0.3 * wT) * (1 - 0.35 * cw); mu = Math.max(mu, -1.35); mu = mix(mu, 1.28, iw.lie * (l.lifted ? 0 : 1)); mu = mix(mu, -0.5, l.lifted ? iw.groom : 0);
@@ -323,6 +324,7 @@ export function createAnimator(ctx, { bones, group }) {
 
   // ---------- one-shots on top ----------
   function overlays(dt, st, sp, br) {
+    if (st.sneak > 0) { const k = st.sneak * w[0], g = (st.wiggle || 0) * w[0], s = Math.sin(PI2 * 2.5 * T); B[TLIFT] = mix(B[TLIFT], -0.12, k); B[TSIDE] += (0.3 * Math.sin(PI2 * 0.55 * T) + 0.5 * g * s) * k; pelYaw += 0.1 * g * s; pelRoll += 0.05 * g * Math.sin(PI2 * 2.5 * T + 0.8); } // stalking: tail low with a restless tip, hips that wind up before the spring (sneak.js)
     B[AY] += 0.0028 * br * (1 + exert) * w[0]; B[PITCH] += 0.004 * br * (0.5 + exert);
     if (!moving && mode === 'ground') { const q = (1 - iw.sit) * (1 - iw.lie); B[AX] += 0.014 * Math.sin(T * 0.42) * q; B[ROLL] += 0.012 * Math.sin(T * 0.42) * q; pelRoll += 0.028 * Math.sin(T * 0.42) * q * w[0]; }
     const wb = st.wobble || 0; if (wb > 0.01) { const s = st.wobbleSide || 1, a = Math.sin(T * 12.5), b = Math.sin(T * 9.1 + 1); // teetering: the body rocks over the edge, the tail swings the other way
@@ -335,7 +337,7 @@ export function createAnimator(ctx, { bones, group }) {
 
   // ---------- idle life ----------
   function idleLife(dt, st, sp) {
-    const it = st.idleTime ?? 0, busy = sp > 0.08 || Math.abs(om) > 0.25 || it < 0.12 || (st.crouch || 0) > 0.05 || (st.landing || 0) > 0.05 || roarT >= 0 && iw.lie < 0.5 || shakeT >= 0;
+    const it = st.idleTime ?? 0, busy = sp > 0.08 || Math.abs(om) > 0.25 || it < 0.12 || (st.crouch || 0) > 0.05 || (st.sneak || 0) > 0.2 || (st.landing || 0) > 0.05 || roarT >= 0 && iw.lie < 0.5 || shakeT >= 0;
     const seq = it % 95; const lie = !busy && it > 27, sit = !busy && it > 12 && !lie, str = !busy && it > 6.2 && it < 9.2, gr = !busy && ((sit && it > 17 && it < 23.5) || (lie && seq > 40 && seq < 48));
     const go = (k, on, up) => { idle[k] = cl(idle[k] + (on ? dt / up : -dt / (busy ? 0.17 : up * 0.8)), 0, 1); }; go('stretch', str, 1.0); go('sit', sit, 1.25); go('lie', lie, 1.5); go('groom', gr, 0.7);
     // right forepaw to the mouth
