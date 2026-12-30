@@ -35,7 +35,7 @@ def wander(rng, n, amp, freq=.35):
     """Smooth 3D random walk, zero at the start: the gnarl of old wood."""
     k = max(2, int(n * freq) + 2); g = rng.normal(size=(k, 3)); g[0] = 0; x = np.linspace(0, k - 1, n); i = np.minimum(x.astype(int), k - 2); f = (x - i)[:, None]; f = f * f * (3 - 2 * f); return (g[i] * (1 - f) + g[i + 1] * f) * amp
 class Tree:
-    def __init__(s, name, H, seed, **o): s.name = name; s.H = H; s.rng = np.random.default_rng(seed); s.limbs = []; s.blobs = []; s.rocks = []; s.clusters = []; s.perch = []; s.clear = []; s.o = dict(voxel=.016, lods=(8000, 2600, 800, 240), layer=0, tip=.0085, pipe=2.3, moss=.8); s.o.update(o); s.ground = None
+    def __init__(s, name, H, seed, **o): s.name = name; s.H = H; s.rng = np.random.default_rng(seed); s.limbs = []; s.blobs = []; s.rocks = []; s.clusters = []; s.perch = []; s.clear = []; s.o = dict(voxel=.016, lods=(8000, 2600, 860, 460), layer=0, tip=.0085, pipe=2.3, moss=.8); s.o.update(o); s.ground = None
     def add(s, l): s.limbs.append(l); return len(s.limbs) - 1
     def curve(s, ctrl, r0, r1, parent=-1, at=0., order=0, step=.2, gnarl=.05, freq=.35, rpow=1., **o):
         p = crom(ctrl, step); n = len(p); t = np.linspace(0, 1, n); p = p + wander(s.rng, n, gnarl, freq) * (sstep(.08, .5, t)[:, None]) * (1 if order else np.sin(np.pi * clamp(t * 1.0))[:, None] ** .3); r = r0 + (r1 - r0) * t ** rpow; return s.add(Limb(p, r, parent, at, order, **o))
