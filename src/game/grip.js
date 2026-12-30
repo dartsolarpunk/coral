@@ -171,7 +171,8 @@ function clearWood(max, i0 = 0) { base.copy(pos); for (let it = 0; it < 2; it++)
   function pullStep(h) {
     H.pull = Math.min(1, H.pull + h / H.dur); if (H.time < 9) H.time += h; anchor(); endPoint(); feet(); const u = H.pull, k = u * u * (3 - 2 * u), i = 1 - k; a.subVectors(H.e, H.a0); // the whole path rides along with the wood
     pos.set(0, 0, 0).addScaledVector(H.p0, i * i * i).addScaledVector(H.c1, 3 * i * i * k).addScaledVector(H.c2, 3 * i * k * k).addScaledVector(H.e, k * k * k).addScaledVector(a, 1 - k * k * k); qa.slerpQuaternions(H.q0, H.qm, k); qb.slerpQuaternions(H.qm, H.q1, k); K.qT.slerpQuaternions(qa, qb, k);
-    { X.copy(pos); pos.add(off); clearWood(0.3); off.add(b.subVectors(pos, X).sub(off).clampLength(0, 2.6 * h)).multiplyScalar(smoothstep(1, 0.75, u)); pos.copy(X).add(off); } // round the wood, never in one jump state.hang.pull = u; state.surfaceNormal.copy(H.f).multiplyScalar(-(1 - k)).addScaledVector(UP, k).normalize(); K.yaw = Math.atan2(lerp(H.f.x, H.dir.x, k), lerp(H.f.z, H.dir.z, k)); state.hang.swing *= Math.exp(-6 * h); state.hang.side *= Math.exp(-6 * h);
+    { X.copy(pos); pos.add(off); clearWood(0.3); off.add(b.subVectors(pos, X).sub(off).clampLength(0, 2.6 * h)).multiplyScalar(smoothstep(1, 0.75, u)); pos.copy(X).add(off); } // round the wood, never in one jump
+    state.hang.pull = u; state.surfaceNormal.copy(H.f).multiplyScalar(-(1 - k)).addScaledVector(UP, k).normalize(); K.yaw = Math.atan2(lerp(H.f.x, H.dir.x, k), lerp(H.f.z, H.dir.z, k)); state.hang.swing *= Math.exp(-6 * h); state.hang.side *= Math.exp(-6 * h);
     if (K.take()) H.jump = true; if (u >= 1) finish();
   }
   function finish() {
