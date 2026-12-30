@@ -13,7 +13,7 @@ export function createGrip(K) {
   const a = V(), b = V(), c = V(), d = V(), S = V(), n = V(), X = V(), Y = V(), Z = V(), m4 = new THREE.Matrix4(), g1 = { y: 0, n: V(), s: null }, g2 = { y: 0, n: V(), s: null };
   let noGrab = null, noGrabT = 0, noAll = 0, target = null, aimT = 0, seekS = null, seekD = 9, slipT = 0, slipL = null, stubborn = null, stickHeld = false, fallTop = 0;
   /** What we hold: kind limb | rim | ledge; t along the limb; f = level unit vector from the cat to the wood; k = pivot of the pendulum. */
-  const H = { on: false, kind: '', limb: null, tree: null, s: null, t: 0, f: V(), ax: V(), dir: V(), r: 0.1, k: V(), g: V(), L: 1, v: V(), time: 0, away: 0, pull: 0, dur: 0.8, te: 0, p0: V(), q0: Q(), qm: Q(), q1: Q(), c1: V(), c2: V(), e: V(), a0: V(), want: 0, fixed: V(), rel: V(), jump: false, fromClimb: false, slope: 0 };
+  const H = { on: false, kind: '', limb: null, tree: null, s: null, t: 0, f: V(), ax: V(), dir: V(), r: 0.1, k: V(), g: V(), L: 1, v: V(), time: 0, away: 0, pull: 0, dur: 0.8, te: 0, p0: V(), q0: Q(), qm: Q(), q1: Q(), c1: V(), c2: V(), e: V(), a0: V(), want: 0, fixed: V(), rel: V(), deep: 0, quick: false, jump: false, fromClimb: false, slope: 0 };
 
   // ---------------------------------------------------------------- small helpers
   const steep = (s) => Math.abs(s.b.y - s.a.y) > Math.sin(STAND_EL) * s.a.distanceTo(s.b);
@@ -50,6 +50,7 @@ export function createGrip(K) {
   /** Called every air step before the body moves. Returns true when it caught something (the mode has changed). */
   function air(h) {
     noGrabT -= h; if (noGrabT < 0) noGrab = null; noAll -= h; slipT -= h; if (ctx.jaws?.wanting || (ctx.jaws?.near?.vine && K.airT < 1.1 && slipT < 0)) { target = seekS = null; state.reach.want = 0; return false; } /* her teeth go for a vine or a knob (jaws.js); beside a vine the claws wait a moment for the button */ steer(h); fallTop = Math.max(fallTop, pos.y);
+    if (vel.y < 1.5 && slipT < 0 && noAll <= 0 && settle(h, true)) { seekS = null; state.reach.want = 0; return false; }
     if (vel.y > 2.4 || (K.airT < 0.07 && slipT < 0)) { seekS = null; return false; }
     ph.groundAt(pos.x, pos.z, pos.y, 0.05, g1); const high = pos.y - g1.y; if (high < 1.25) { seekS = null; return false; }
     if (vel.y < 1.5 && slipT < 0 && settle(h)) { seekS = null; state.reach.want = 0; return false; } // the feet will find wood by themselves
@@ -78,11 +79,11 @@ export function createGrip(K) {
     return false;
   }
   /** Feet first onto a branch below: draw the body over its middle. Returns false when nothing under the path can be landed on. */
-  function settle(h) {
+  function settle(h, wood = false) {
     const sp = Math.hypot(vel.x, vel.z), vy = Math.min(0, vel.y); let best = null, bd = 0.62, bx = 0, bz = 0, bT = 0; const near = ph.near(pos.x, pos.z);
-    for (let i = 0; i < near.length; i++) { const s = near[i], bb = s.bb; if (pos.x < bb.min.x - 1.2 || pos.x > bb.max.x + 1.2 || pos.z < bb.min.z - 1.2 || pos.z > bb.max.z + 1.2 || pos.y < bb.min.y - 0.1 || pos.y > bb.max.y + 2.2 || s.type !== 'capsule' || !s.walkable || !s.enabled || (s.tag !== 'limb' && s.tag !== 'perch') || s.ref === noGrab || s.r2 < 0.06 || (s.tag === 'limb' && steep(s))) continue;
+    for (let i = 0; i < near.length; i++) { const s = near[i], bb = s.bb; if (pos.x < bb.min.x - 1.2 || pos.x > bb.max.x + 1.2 || pos.z < bb.min.z - 1.2 || pos.z > bb.max.z + 1.2 || pos.y < bb.min.y - 0.1 || pos.y > bb.max.y + 2.2 || s.type !== 'capsule' || !s.walkable || !s.enabled || (wood ? !K.beams.of(s) : s.tag !== 'limb' && s.tag !== 'perch') || s.ref === noGrab || s.r2 < 0.06 || (s.tag === 'limb' && steep(s))) continue;
       const x = s.b.x - s.a.x, z = s.b.z - s.a.z, l2 = x * x + z * z + 1e-6; let t = clamp(((pos.x - s.a.x) * x + (pos.z - s.a.z) * z) / l2), top = lerp(s.a.y, s.b.y, t) + lerp(s.r, s.r2, t), dy = pos.y - top; if (dy < -0.05 || dy > 2.2) continue; const T = (vy + Math.sqrt(vy * vy + 2 * F.gDown * dy)) / F.gDown, px = pos.x + vel.x * T, pz = pos.z + vel.z * T; t = clamp(((px - s.a.x) * x + (pz - s.a.z) * z) / l2); const ex = s.a.x + x * t, ez = s.a.z + z * t, D = Math.hypot(ex - px, ez - pz); if (D < bd && Math.hypot(ex - pos.x, ez - pos.z) < 1.1) { bd = D; best = s; bx = ex; bz = ez; bT = T; } }
-    if (!best) return false; const x = best.b.x - best.a.x, z = best.b.z - best.a.z, l = Math.hypot(x, z) || 1, nx = -z / l, nz = x / l, vn = vel.x * nx + vel.z * nz; if (Math.abs(vn) > 8) return false; // too fast across it: that wants claws
+    if (!best) return false; const x = best.b.x - best.a.x, z = best.b.z - best.a.z, l = Math.hypot(x, z) || 1, nx = -z / l, nz = x / l, vn = vel.x * nx + vel.z * nz; if (Math.abs(vn) > (wood ? 6 : 8)) return false; // too fast across it: that wants claws
     const want = clamp(((bx - pos.x) * nx + (bz - pos.z) * nz) / Math.max(bT, 0.06), -6, 6), k = clamp((sp < 1 ? 26 : 34) * h / (Math.abs(want - vn) + 1e-3)); vel.x += nx * (want - vn) * k; vel.z += nz * (want - vn) * k; return true;
   }
   /** The lip of a cliff: steep ground beside us, level ground on top. */
@@ -95,8 +96,8 @@ export function createGrip(K) {
 
   /** Claws in. From here the body swings under its own momentum. */
   function hook(kind, s, limb, at, speed) {
-    H.kind = kind; H.limb = limb; H.s = s; H.tree = limb ? limb.tree : s?.ref || null; H.time = 0; H.away = 0; H.pull = 0; H.jump = false; H.fromClimb = false; H.want = 0; stickHeld = K.mag > 0.3; const side = kind !== 'ledge';
-    if (limb) { H.t = Math.min(limb.near(at), holdT(limb)); limb.curve(H.t, a); limb.dirAt(H.t, d); H.ax.set(d.x, 0, d.z).normalize(); H.r = limb.radiusAt(H.t); } else if (kind === 'limb') { a.lerpVectors(s.a, s.b, 0.5); H.ax.subVectors(s.b, s.a).setY(0).normalize(); H.r = s.r; H.fixed.copy(at); H.fixed.y -= s.r * 0.8; } else { H.r = 0.05; if (side) { H.ax.set(0, 0, 0); a.copy(s.c || at); } H.fixed.copy(at); if (s?.c) H.rel.subVectors(at, s.c); }
+    H.kind = kind; H.limb = limb; H.s = s; H.tree = limb ? limb.tree : s?.ref || null; H.time = 0; H.away = 0; H.pull = 0; H.jump = false; H.fromClimb = false; H.quick = false; H.deep = 0; H.want = 0; stickHeld = K.mag > 0.3; const side = kind !== 'ledge';
+    if (limb) { H.t = Math.min(limb.near(at), holdT(limb)); limb.curve(H.t, a); limb.dirAt(H.t, d); H.ax.set(d.x, 0, d.z).normalize(); H.r = limb.radiusAt(H.t); } else if (kind === 'limb') { a.lerpVectors(s.a, s.b, 0.5); H.ax.subVectors(s.b, s.a).setY(0).normalize(); H.r = s.r; H.fixed.copy(at); H.fixed.y -= s.r * 0.8; b.subVectors(s.b, s.a); H.at = clamp(c.subVectors(H.fixed, s.a).dot(b) / b.lengthSq()); } else { H.r = 0.05; if (side) { H.ax.set(0, 0, 0); a.copy(s.c || at); } H.fixed.copy(at); if (s?.c) H.rel.subVectors(at, s.c); }
     if (kind === 'rim') { H.f.set(a.x - pos.x, 0, a.z - pos.z).normalize(); H.ax.set(-H.f.z, 0, H.f.x); } else if (kind === 'ledge') H.ax.set(-H.f.z, 0, H.f.x); else { const q = (a.x - pos.x) * H.ax.z - (a.z - pos.z) * H.ax.x, sg = Math.abs(q) < 0.05 ? (Math.sin(K.yaw) * H.ax.z - Math.cos(K.yaw) * H.ax.x > 0 ? 1 : -1) : q > 0 ? 1 : -1; H.f.set(H.ax.z * sg, 0, -H.ax.x * sg); }
     H.v.copy(vel).multiplyScalar(0.72); if (H.v.length() > 5.5) H.v.setLength(5.5); const along = vel.x * H.ax.x + vel.z * H.ax.z; H.dir.copy(H.ax).multiplyScalar(Math.abs(along) > 0.8 ? Math.sign(along) : 1);
     H.on = true; anchor(); H.L = clamp(pos.distanceTo(H.k), 0.5, 1.7); K.setMode('hang'); H.on = true; vel.set(0, 0, 0); K.startBlend(clamp(0.26 - speed * 0.006, 0.17, 0.24)); seekS = null; target = null; slipT = 0; state.reach.want = 0;
@@ -105,7 +106,7 @@ export function createGrip(K) {
   }
   /** Where the paws and the pivot are now (the branch moves with the wind). */
   function anchor() {
-    if (H.limb) { H.limb.curve(H.t, a); H.r = H.limb.radiusAt(H.t); H.limb.dirAt(H.t, d); const f = H.f.dot(b.set(d.z, 0, -d.x)) >= 0 ? 1 : -1, l = Math.hypot(d.x, d.z); if (l > 0.3) { H.f.set(d.z / l * f, 0, -d.x / l * f); H.ax.set(d.x / l, 0, d.z / l); } H.slope = d.y / Math.max(l, 0.2); } else { if (H.kind === 'rim' && H.s?.c) H.fixed.addVectors(H.s.c, H.rel); a.copy(H.fixed); H.slope = 0; }
+    if (H.limb) { H.limb.curve(H.t, a); H.r = H.limb.radiusAt(H.t); H.limb.dirAt(H.t, d); const f = H.f.dot(b.set(d.z, 0, -d.x)) >= 0 ? 1 : -1, l = Math.hypot(d.x, d.z); if (l > 0.3) { H.f.set(d.z / l * f, 0, -d.x / l * f); H.ax.set(d.x / l, 0, d.z / l); } H.slope = d.y / Math.max(l, 0.2); } else { if ((H.kind === 'rim' || H.s?.dyn) && H.s?.c) H.fixed.addVectors(H.s.c, H.rel); else if (H.kind === 'limb' && H.s) { b.subVectors(H.s.b, H.s.a); H.fixed.copy(H.s.a).addScaledVector(b, H.at); } a.copy(H.fixed); H.slope = 0; }
     // thin wood is hooked over the top, a thick limb is clawed on the near side, so the forearms stay outside it
     const r = H.r, P = state.hang.paws, ph1 = H.kind === 'limb' ? lerp(0.95, 0.32, smoothstep(0.05, 0.2, r)) : 1.2, cs = Math.cos(ph1), sn = Math.sin(ph1); H.g.copy(a).addScaledVector(H.f, -r * cs).addScaledVector(UP, r * sn); H.k.copy(a).addScaledVector(H.f, -(r + CLEAR - TORSO)).addScaledVector(UP, r * sn); state.hang.r = r; state.hang.phi = ph1; state.hang.ax.copy(H.ax);
     const left = H.ax.x * H.f.z - H.ax.z * H.f.x > 0 ? 1 : -1, w = 0.105; for (let i = 0; i < 2; i++) { const sd = (i ? -1 : 1) * left, sh = state.hang.shimmy ? Math.max(0, Math.sin(H.time * 9 + i * Math.PI)) * 0.07 : 0; P[i].copy(H.g).addScaledVector(H.ax, sd * (w + sh * 0.4)); P[i].y += sd * w * H.slope + sh; if (H.kind === 'rim' || H.kind === 'ledge') { ph.groundAt(P[i].x + H.f.x * 0.06, P[i].z + H.f.z * 0.06, H.g.y + 0.2, 0.1, g1); if (Math.abs(g1.y - H.g.y) < 0.3) P[i].y = g1.y; } }
@@ -133,6 +134,7 @@ function clearWood(max, i0 = 0) { base.copy(pos); for (let it = 0; it < 2; it++)
       if (toward > -0.25 && ready()) { startPull(0.42); H.jump = true; return; } return leap(); }
     // hand over hand to where the branch carries a cat
     HS.shimmy = 0; const l = H.limb; if (l && H.time > 0.35) { let go = H.t; if (l.stand) go = clamp(H.t, l.stand[0], l.stand[1] - Math.min(0.12, 0.1 / l.len)); else go = 0; const e = (go - H.t) * l.len; if (Math.abs(e) > 0.02) { HS.shimmy = Math.sign(e); H.t += clamp(e, -1.5 * h, 1.5 * h) / l.len; if (!l.stand && H.t * l.len < 0.12) return toParent(); return; } }
+    if (H.quick && H.time > 0.09 && toward > -0.5) return startPull(F.hopUp);
     if (H.time > (toward > 0.3 || my > 0.4 ? 0.34 : F.pullAfter) && (Math.abs(HS.rate) < 1.6 || H.time > 1.1) && ready()) startPull(F.pullTime);
   }
   const BODY = [[0.3, TORSO, 0.19], [-0.3, TORSO, 0.18]];
@@ -163,7 +165,7 @@ function clearWood(max, i0 = 0) { base.copy(pos); for (let it = 0; it < 2; it++)
   }
   const STANCE = [[0.3, 0.52, 0.24], [-0.36, 0.52, 0.24], [0.8, 0.7, 0.16]];
   /** Where it will stand: over the axis of the branch, or a body length in from a rim or ledge. */
-  function endPoint() { const l = H.limb; if (l) { l.curve(H.te, H.e); l.dirAt(H.te, d); H.e.y += l.radiusAt(H.te); const q = Math.max(0.25, Math.hypot(d.x, d.z)); H.endSlope = d.y / q * Math.sign(d.x * H.dir.x + d.z * H.dir.z || 1); } else { const s = H.kind === 'rim' ? 0.42 : H.kind === 'ledge' ? 0.62 : 0.0; H.e.copy(H.fixed).addScaledVector(H.f, s); if (H.kind === 'rim' && H.s.c) { H.e.x = H.s.c.x; H.e.z = H.s.c.z; } ph.groundAt(H.e.x, H.e.z, H.g.y + 0.7, 0.2, g1); H.e.y = g1.y; H.endSlope = H.kind === 'ledge' ? clamp((ph.groundY(H.e.x + H.dir.x * 0.5, H.e.z + H.dir.z * 0.5) - ph.groundY(H.e.x - H.dir.x * 0.5, H.e.z - H.dir.z * 0.5)), -0.7, 0.7) : 0; } }
+  function endPoint() { const l = H.limb; if (l) { l.curve(H.te, H.e); l.dirAt(H.te, d); H.e.y += l.radiusAt(H.te); const q = Math.max(0.25, Math.hypot(d.x, d.z)); H.endSlope = d.y / q * Math.sign(d.x * H.dir.x + d.z * H.dir.z || 1); } else { const s = H.kind === 'rim' ? 0.42 : H.kind === 'ledge' ? H.deep || 0.62 : 0.0; H.e.copy(H.fixed).addScaledVector(H.f, s); if (H.kind === 'rim' && H.s.c) { H.e.x = H.s.c.x; H.e.z = H.s.c.z; } ph.groundAt(H.e.x, H.e.z, H.g.y + 0.7, 0.2, g1); H.e.y = g1.y; H.endSlope = H.kind === 'ledge' && !H.s ? clamp((ph.groundY(H.e.x + H.dir.x * 0.5, H.e.z + H.dir.z * 0.5) - ph.groundY(H.e.x - H.dir.x * 0.5, H.e.z - H.dir.z * 0.5)), -0.7, 0.7) : 0; } }
   function feet() { // paw prints of the final stance, on the wood
     const P = state.hang.feet, l = H.limb, sg = l ? Math.sign(H.ax.dot(H.dir) || 1) : 1; for (let i = 0; i < 4; i++) { const al = i < 2 ? 0.36 : -0.46, sd = i % 2 ? -1 : 1, lx = H.dir.z * sd, lz = -H.dir.x * sd; // dir x up: the cat's left
       if (l) { const t = clamp(H.te + al * sg / l.len), r = l.radiusAt(t), w = clamp(r * 0.55, 0.03, 0.1); l.curve(t, P[i]); P[i].x += lx * w; P[i].z += lz * w; P[i].y += Math.sqrt(Math.max(1e-4, r * r - w * w)); } else { P[i].copy(H.e).addScaledVector(H.dir, al); P[i].x += lx * 0.1; P[i].z += lz * 0.1; ph.groundAt(P[i].x, P[i].z, H.e.y + 0.1, 0.3, g1); P[i].y = Math.max(g1.y, H.e.y - 0.25); } }
@@ -190,7 +192,10 @@ function clearWood(max, i0 = 0) { base.copy(pos); for (let it = 0; it < 2; it++)
   /** Standing under or before a low branch: rear up, hook on, up it goes. */
   function reachUp(s) { const l = s.ref; if (!l?.stand) return false; const t = l.near(pos, true); if (t < l.stand[0] - 0.05 || t > l.stand[1] + 0.05) return false; const w = K.mag > 0.3 ? wantDir : a.set(Math.sin(K.yaw), 0, Math.cos(K.yaw)); l.dirAt(t, c); const al = c.x * w.x + c.z * w.z; c.setY(0).normalize().multiplyScalar(al >= 0 ? 1 : -1); mount(l, clamp(t, l.stand[0], l.stand[1]), { dir: c.clone(), dur: 0.8 }); return true; }
 
-  return { air, step, aim, mount, rim, reachUp, steep, topOver, H,
+  /** Catch the edge of something she leapt at and go straight over it (leapup.js). f = level, into the wall. deep = how far in she stands afterwards. */
+  function grab(kind, s, at, f, deep) { H.f.copy(f); hook(kind, s, null, at, Math.min(6, vel.length())); H.quick = true; H.deep = deep; }
+
+  return { air, step, aim, grab, mount, rim, reachUp, steep, topOver, H,
     /** The branch it just slid off: no foothold there for a moment. */
     get slipping() { return slipT > 0.55 ? slipL : null; }, get target() { return target; }, get active() { return H.on; },
     landed() { target = null; seekS = null; slipT = 0; state.reach.want = 0; fallTop = -1e9; }, end() { H.on = false; H.pull = 0; H.fromClimb = false; state.hang.shimmy = 0; },
