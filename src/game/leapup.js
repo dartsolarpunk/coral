@@ -67,7 +67,7 @@ export function createLeapUp(K, grip, beams) {
 
   /** One step of the flight: sets vel, turns the body, watches for the edge. Returns true while it is in charge. */
   function steer(h) {
-    if (!T.on) return false; T.time += h; const s = T.s; if (s && !s.enabled) return stop();
+    if (!T.on) return false; T.time += h; const s = T.s; if ((s && !s.enabled) || ctx.jaws?.wanting) return stop(); // her teeth want something: that comes first
     if (T.k) { const k = beams.of(s); if (!k) return stop(); T.p.lerpVectors(k.a, k.b, T.t); T.p.y += lerp(k.r, k.r2, T.t); T.e.copy(T.p).addScaledVector(T.f, -k.half); } else { const r = refOf(s); if (r) { T.p.addVectors(r, T.rel); T.e.addVectors(r, T.relE); } } T.top = T.p.y;
     if (K.mag > 0.6 && K.wantDir.x * T.f.x + K.wantDir.z * T.f.z < -0.6 && T.time > 0.15 && !T.k) return stop(); // changed her mind
     const D = (T.p.x - pos.x) * T.f.x + (T.p.z - pos.z) * T.f.z, E = (T.e.x - pos.x) * T.f.x + (T.e.z - pos.z) * T.f.z, lx = T.p.x - pos.x - T.f.x * D, lz = T.p.z - pos.z - T.f.z * D, up = Math.max(0, vel.y) / F.gUp, apex = pos.y + Math.max(0, vel.y) ** 2 / (2 * F.gUp);

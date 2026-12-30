@@ -5,7 +5,7 @@
 //  ctx.perf.stats     {fps, ms, low1 (1% low fps)} over the last ~4 s, .gpu {scene, light, fog, water, post} in ms where the browser has GPU timers
 //  ?bench=1           a fixed flight over the island, once per effect set, with a table on screen
 
-/** From cheapest to best. [tier, rt, vol, lowest resolution scale before the next step down] */
+/** From cheapest to best. [key in TIERS, rt, vol, lowest resolution scale before the next step down] */
 export const LADDER = [['low', 0, 0, 0.55], ['medium', 0, 0, 0.6], ['medium', 0, 1, 0.7], ['medium', 1, 1, 0.75], ['high', 1, 1, 0.75], ['ultra', 2, 2, 0.75]];
 const KEY = 'panther-island-speed', quietly = (f) => { try { return f(); } catch { return null; } };
 
@@ -34,23 +34,23 @@ export function createPerf(ctx) {
 
   // ---- the ladder
   let rung = 1, slow = 0, good = 0, T = 0, cool = 6, trial = 0, busy = false; const barred = new Map();
-  const apply = (i) => { rung = i; const [t, rt, vol, ms] = LADDER[i]; const F = ctx.fx, u = ctx.fxUser || {}; F.rt = u.rt ?? rt; F.vol = u.vol ?? vol; if (ctx.quality.tier !== t) ctx.setQuality(t); else ctx.setFx({}); ctx.quality.minScale = ms; if (i > 1) ctx.quality.targetFps = Math.max(ctx.quality.targetFps, i > 2 ? 53 : 46); slow = good = T = 0; cool = 5; clear(); };
+  const apply = (i) => { rung = i; const [t, rt, vol, ms] = LADDER[i]; const F = ctx.fx, u = ctx.fxUser || {}; F.rt = u.rt ?? rt; F.vol = u.vol ?? vol; if (ctx.quality.key !== t) ctx.setQuality(t); else ctx.setFx({}); ctx.quality.minScale = ms; if (i > 1) ctx.quality.targetFps = Math.max(ctx.quality.targetFps, i > 2 ? 53 : 46); slow = good = T = 0; cool = 5; clear(); };
   /** Change rung without a stall: new shaders are compiled first, off the main thread where the browser can. */
   async function go(i) { if (busy) return; busy = true; const [t, rt, vol] = LADDER[i], u = ctx.fxUser || {}; await quietly(() => pipe.prepare({ rt: u.rt ?? rt, vol: u.vol ?? vol })); apply(i); busy = false; remember(); }
-  const remember = () => { if (!manual) quietly(() => localStorage.setItem(KEY, JSON.stringify({ gpu: gpu.name, rung, v: 2, t: Date.now() }))); };
-  const known = () => { const k = quietly(() => JSON.parse(localStorage.getItem(KEY) || 'null')); return k && k.v === 2 && k.gpu === gpu.name && Date.now() - k.t < 1728e5 && LADDER[k.rung] ? k.rung : null; };
+  const remember = () => { if (!manual) quietly(() => localStorage.setItem(KEY, JSON.stringify({ gpu: gpu.name, rung, v: 3, t: Date.now() }))); };
+  const known = () => { const k = quietly(() => JSON.parse(localStorage.getItem(KEY) || 'null')); return k && k.v === 3 && k.gpu === gpu.name && Date.now() - k.t < 1728e5 && LADDER[k.rung] ? k.rung : null; };
   const top = () => (gpu.touch ? 4 : 5);
 
   const api = {
-    gpu, stats, gpuMs: gms, ladder: LADDER, get rung() { return rung; }, mark, measure, flatOut, apply, go, clear, info: '',
+    /** the quality Auto found on this GPU in the last two days, or null */ get remembered() { const k = known(); return k === null ? null : LADDER[k][0]; }, /** true once Auto has measured this GPU, or remembers it */ measured: false, gpu, stats, gpuMs: gms, ladder: LADDER, get rung() { return rung; }, mark, measure, flatOut, apply, go, clear, info: '',
     get timing() { return timing; }, set timing(v) { timing = v && !!tq; },
     /** One animation frame happened at time t (ms). */
     frame(t) { if (lastT) { const d = t - lastT; if (d < 400) { ring[head] = d; head = (head + 1) % N; count = Math.min(N, count + 1); } } lastT = t; },
     /** Runs behind the loading screen, or remembers the last two days' answer. draw() must update and render one frame. */
     async calibrate(draw, progress) {
-      const rest = () => new Promise((r) => setTimeout(r)); const i0 = Math.max(0, LADDER.findIndex((l) => l[0] === ctx.quality.tier)); const old = known(); const log = [];
+      const rest = () => new Promise((r) => setTimeout(r)); const i0 = Math.max(0, LADDER.findIndex((l) => l[0] === ctx.quality.key)); const old = known(); const log = []; api.measured = true;
       if (old !== null && Math.abs(old - i0) < 9 && !(old > 0 && i0 === 0)) { await quietly(() => pipe.prepare({ rt: LADDER[old][1], vol: LADDER[old][2] })); apply(old); api.info = `rung ${old}, remembered`; return rung; }
-      if (i0 === 0) { apply(0); api.info = 'small GPU'; return rung; }
+      if (gpu.guess === 'low') { apply(0); const m = flatOut(draw); api.info = `small GPU ${m.toFixed(1)}`; if (m > 9 || gpu.soft) return rung; } // a small GPU by its name still gets its chance when it is quick
       // time budget per frame with the GPU waited for: update + draw. 15 ms leaves room for 60 fps on a phone that also has to run the browser
       const good = 14.5, okay = 24; apply(1); let ms = flatOut(draw); log.push('1:' + ms.toFixed(1)); if (ms > 30) { apply(0); api.info = log.join(' ') + ' -> 0'; remember(); return rung; }
       let i = 1; for (let k = 2; k <= top(); k++) { if (ms > (k <= 3 ? good * 0.9 : good * 0.62)) break; progress?.(k); await rest(); await quietly(() => pipe.prepare({ rt: LADDER[k][1], vol: LADDER[k][2] })); apply(k); draw(); await rest(); const m = flatOut(draw); log.push(k + ':' + m.toFixed(1)); if (m > (k <= 3 && gpu.touch ? Math.min(okay, good * 1.2) : good)) { apply(i); break; } i = k; ms = m; }
@@ -64,9 +64,9 @@ export function createPerf(ctx) {
       if (slow > 3 && rung > 0) { barred.set(rung, performance.now() + (trial > 0 || slow > 90 ? 9e8 : 24e4)); trial = 0; go(rung - 1); return; }
       const hz = s.fps > 57 && s.low1 > 40 && pipe.scale > 0.98; good = hz ? good + 1 : 0; const next = rung + 1, gpuSum = gms.scene ? gms.scene + (gms.light || 0) + (gms.fog || 0) + (gms.water || 0) + (gms.post || 0) : 0;
       // up only after a long smooth stretch, and on phones only for effects, never a whole tier in the middle of play
-      if (good > 25 && next <= top() && !(gpu.touch && LADDER[next][0] !== q.tier) && (barred.get(next) || 0) < performance.now() && !(gpuSum > 11)) { trial = 8; go(next); }
+      if (good > 25 && next <= top() && !(gpu.touch && LADDER[next][0] !== q.key) && (barred.get(next) || 0) < performance.now() && !(gpuSum > 11)) { trial = 8; go(next); }
     },
-    text() { const s = measure(), q = ctx.quality, w = pipe.rtB.width, h = pipe.rtB.height, rays = pipe.rtOn ? (q.rt > 1 ? 4 : 3) : 0; const g = Object.keys(gms).length && timing ? '\ngpu ' + Object.entries(gms).map(([k, v]) => `${k} ${v.toFixed(1)}`).join('  ') : ''; return `${s.fps.toFixed(0)} fps  ${s.ms.toFixed(1)} ms  1% low ${s.low1.toFixed(0)}\n${q.tier}  ${w}x${h} (${Math.round(pipe.scale * 100)}%)\nrays ${rays ? (rays / 4).toFixed(2) + ' per pixel' : 'off'}  fog ${pipe.volOn ? (q.vol > 1 ? 16 : 10) + ' steps' : 'off'}\n${gpu.name.slice(0, 46)}${api.info ? '\ntest ' + api.info : ''}${g}`; },
+    text() { const s = measure(), q = ctx.quality, w = pipe.rtB.width, h = pipe.rtB.height, rays = pipe.rtOn ? (q.rt > 1 ? 4 : 3) : 0; const g = Object.keys(gms).length && timing ? '\ngpu ' + Object.entries(gms).map(([k, v]) => `${k} ${v.toFixed(1)}`).join('  ') : ''; return `${s.fps.toFixed(0)} fps  ${s.ms.toFixed(1)} ms  1% low ${s.low1.toFixed(0)}\n${q.key}  ${w}x${h} (${Math.round(pipe.scale * 100)}%)\nrays ${rays ? (rays / 4).toFixed(2) + ' per pixel' : 'off'}  fog ${pipe.volOn ? (q.vol > 1 ? 16 : 10) + ' steps' : 'off'}\n${gpu.name.slice(0, 46)}${api.info ? '\ntest ' + api.info : ''}${g}`; },
     bench: (draw) => runBench(ctx, api, draw),
   };
   return api;

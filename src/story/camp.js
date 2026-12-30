@@ -1,4 +1,4 @@
-// What the people left behind: a patched tent, a workbench, drums, a windsock that still works, the crate the rat is stuck under, and the fuel cans.
+// What the people left behind a season ago: a patched tent, a workbench, drums, a windsock that still works, the crate the rat is stuck under, and the fuel cans.
 import * as THREE from 'three';
 import { clamp, lerp, damp, rng } from '../core/util.js';
 import { KIND as K, v3, part, outward, box, rod, lathe, tube, sheet, cap, merge, paintMaterial } from './parts.js';
@@ -20,7 +20,7 @@ function crateGeo() {
 }
 
 export async function createCamp(ctx, plane) {
-  const L = ctx.layout, ph = ctx.physics, age = { value: 1 }, mat = paintMaterial(ctx, age), group = new THREE.Group(), r = rng(12); group.name = 'camp'; ctx.scene.add(group);
+  const L = ctx.layout, ph = ctx.physics, age = { value: 0.2 }, mat = paintMaterial(ctx, age), group = new THREE.Group(), r = rng(12); group.name = 'camp'; ctx.scene.add(group);
   const cs = Math.cos(HOME.yaw), sn = Math.sin(HOME.yaw), at = (x, z) => { const X = HOME.x + x * cs + z * sn, Z = HOME.z - x * sn + z * cs; return [X, L.height(X, Z), Z]; };
   const put = (g, x, z, yaw = 0, y = 0) => { const [X, Y, Z] = at(x, z); g.applyQuaternion(Q.setFromAxisAngle(UP, HOME.yaw + yaw)); g.translate(X, Y + y, Z); return g; }, all = [];
   { // tent: a ridge pole on two forked sticks, cloth sagging between the pegs

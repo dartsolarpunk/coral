@@ -49,7 +49,7 @@ export function createGrip(K) {
   // ---------------------------------------------------------------- reach and hook on
   /** Called every air step before the body moves. Returns true when it caught something (the mode has changed). */
   function air(h) {
-    noGrabT -= h; if (noGrabT < 0) noGrab = null; noAll -= h; slipT -= h; steer(h); fallTop = Math.max(fallTop, pos.y);
+    noGrabT -= h; if (noGrabT < 0) noGrab = null; noAll -= h; slipT -= h; if (ctx.jaws?.wanting || (ctx.jaws?.near?.vine && K.airT < 1.1 && slipT < 0)) { target = seekS = null; state.reach.want = 0; return false; } /* her teeth go for a vine or a knob (jaws.js); beside a vine the claws wait a moment for the button */ steer(h); fallTop = Math.max(fallTop, pos.y);
     if (vel.y < 1.5 && slipT < 0 && noAll <= 0 && settle(h, true)) { seekS = null; state.reach.want = 0; return false; }
     if (vel.y > 2.4 || (K.airT < 0.07 && slipT < 0)) { seekS = null; return false; }
     ph.groundAt(pos.x, pos.z, pos.y, 0.05, g1); const high = pos.y - g1.y; if (high < 1.25) { seekS = null; return false; }
