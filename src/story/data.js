@@ -1,4 +1,4 @@
-// The story: Coral, a bird and a rat bring an old plane back to life and leave the island together.
+// The story: Coral, a bird and a rat make a plane that was left behind ready to fly and leave the island together.
 // Pure data and tunables. Units are metres, yaw 0 faces +Z (see world/layout.js).
 export const KEY = 'coral-story';                                  // its own save slot; the shard and settings keys belong to other modules
 
