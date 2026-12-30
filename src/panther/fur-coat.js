@@ -30,7 +30,7 @@ export function createRoots(ctx, { skeleton, group, head, uniforms, near }) {
 in vec4 aBone,aWeight; uniform highp sampler2D uBones; uniform mat4 uInv; uniform float uRows; flat out uvec4 o0,o1,o2; vec3 objectNormal;
 mat4 bone(float i){ int s=textureSize(uBones,0).x, j=int(i+.5)*4, x=j%s, y=j/s; return mat4(texelFetch(uBones,ivec2(x,y),0),texelFetch(uBones,ivec2(x+1,y),0),texelFetch(uBones,ivec2(x+2,y),0),texelFetch(uBones,ivec2(x+3,y),0)); }
 void main(){ mat4 M=uInv*(bone(aBone.x)*aWeight.x+bone(aBone.y)*aWeight.y+bone(aBone.z)*aWeight.z+bone(aBone.w)*aWeight.w); vec3 p=(M*vec4(position,1.)).xyz;
-  furN=normalize((M*vec4(normal,0.)).xyz); furT=(M*vec4(aFur.xyz,0.)).xyz; furT=normalize(furT-furN*dot(furT,furN)); float L=aFur.w*uFurLen*pressed(position); vLen=L; vWet=0.; vNap=0.;
+  furN=normalize((M*vec4(normal,0.)).xyz); furT=(M*vec4(aFur.xyz,0.)).xyz; furT=normalize(furT-furN*dot(furT,furN)); float L=hairLen(aFur.w)*pressed(position); vLen=L; vWet=0.; vNap=0.;
   vec3 a=hairAt(p,8,L), b=hairAt(p,16,L), c=hairAt(p,24,L); float nap=dot(gBend.xyz,cross(furN,furT)-furN*.8);
   o0=uvec4(floatBitsToUint(p),floatBitsToUint(L)); o1=uvec4(packHalf2x16(furN.xy),packHalf2x16(vec2(furN.z,furT.x)),packHalf2x16(furT.yz),packHalf2x16(vec2(gBend.w,nap)));
   o2=uvec4(packHalf2x16(a.xy*32.),packHalf2x16(vec2(a.z,b.x)*32.),packHalf2x16(b.yz*32.),packHalf2x16(c.xy*32.)); o0.w=(o0.w&0xffff0000u)|(packHalf2x16(vec2(c.z*32.,0.))&0xffffu); // the length keeps the upper half of its bits

@@ -8,11 +8,11 @@ b('spine1', 'hips', 0, 0.668, -0.3); b('spine2', 'spine1', 0, 0.672, -0.17); b('
 b('neck1', 'chest', 0, 0.668, 0.38); b('neck2', 'neck1', 0, 0.686, 0.48); b('neck3', 'neck2', 0, 0.703, 0.58); b('head', 'neck3', 0, 0.72, 0.68);
 b('jaw', 'head', 0, 0.672, 0.735); b('tongue1', 'jaw', 0, 0.665, 0.788); b('tongue2', 'tongue1', 0, 0.6625, 0.826); // tongue3 and tongue4 stand at the end of the table, so no other skin index moves
 for (const [s, k] of [['L', 1], ['R', -1]]) {
-  b('eye' + s, 'head', 0.043 * k, 0.7405, 0.849); b('lidUp' + s, 'head', 0.043 * k, 0.7405, 0.849); b('lidLo' + s, 'head', 0.043 * k, 0.7405, 0.849); b('brow' + s, 'head', 0.04 * k, 0.77, 0.847); b('lip' + s, 'head', 0.04 * k, 0.685, 0.92);
+  b('eye' + s, 'head', 0.0465 * k, 0.7655, 0.846); b('lidUp' + s, 'head', 0.0465 * k, 0.7655, 0.846); b('lidLo' + s, 'head', 0.0465 * k, 0.7655, 0.846); b('brow' + s, 'head', 0.044 * k, 0.792, 0.849); b('lip' + s, 'head', 0.04 * k, 0.685, 0.92);
   b('ear' + s, 'head', 0.062 * k, 0.79, 0.705); b('earTip' + s, 'ear' + s, 0.078 * k, 0.83, 0.7);
   // fore limb
   b('scapula' + s, 'chest', 0.07 * k, 0.735, 0.29); b('humerus' + s, 'scapula' + s, 0.112 * k, 0.56, 0.41); b('radius' + s, 'humerus' + s, 0.118 * k, 0.415, 0.285); b('carpus' + s, 'radius' + s, 0.11 * k, 0.145, 0.315); b('handToe' + s, 'carpus' + s, 0.11 * k, 0.05, 0.345);
-  [-0.040, -0.0142, 0.0142, 0.040].forEach((d, i) => { const n = 'f' + (i + 1), a = Math.abs(d) > 0.02 ? -0.01 : 0; b(n + 'a' + s, 'handToe' + s, (0.11 + d) * k, 0.047, 0.365 + a); b(n + 'b' + s, n + 'a' + s, (0.11 + d * 1.15) * k, 0.046, 0.395 + a); b(n + 'c' + s, n + 'b' + s, (0.11 + d * 1.22) * k, 0.032, 0.42 + a); });
+  [-0.0435, -0.0155, 0.0155, 0.0435].forEach((d, i) => { const n = 'f' + (i + 1), a = Math.abs(d) > 0.02 ? -0.01 : 0; b(n + 'a' + s, 'handToe' + s, (0.11 + d) * k, 0.047, 0.365 + a); b(n + 'b' + s, n + 'a' + s, (0.11 + d * 1.15) * k, 0.046, 0.395 + a); b(n + 'c' + s, n + 'b' + s, (0.11 + d * 1.22) * k, 0.032, 0.42 + a); });
   b('dewa' + s, 'carpus' + s, 0.082 * k, 0.11, 0.335); b('dewb' + s, 'dewa' + s, 0.078 * k, 0.095, 0.352);
   // hind limb
   b('femur' + s, 'hips', 0.092 * k, 0.61, -0.42); b('tibia' + s, 'femur' + s, 0.125 * k, 0.415, -0.3); b('tarsus' + s, 'tibia' + s, 0.108 * k, 0.225, -0.55); b('footToe' + s, 'tarsus' + s, 0.106 * k, 0.05, -0.5);

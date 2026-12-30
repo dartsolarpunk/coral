@@ -36,7 +36,7 @@ function geometry(eye) {
 export function createEyes(ctx, eye) {
   const F = eyeFrame(eye), U = ctx.uniforms, q = () => new THREE.Vector4(0, 0, 0, 1);
   const uni = { uNight: U.uNight, uSunE: U.uSunDir, uPupil: { value: 0.25 }, uEyeQ: { value: [q(), q()] }, uLid: { value: [new THREE.Vector2(LID.up, LID.lo), new THREE.Vector2(LID.up, LID.lo)] }, uAxR: { value: F.r }, uAxU: { value: F.u }, uAxG: { value: F.g },
-    uIris: { value: new THREE.Color(1.0, 0.52, 0.022) }, uIrisIn: { value: new THREE.Color(0.96, 0.70, 0.09) }, uIrisOut: { value: new THREE.Color(0.47, 0.13, 0.006) }, uLidTint: { value: new THREE.Color(0.005, 0.045, 0.13) }, uLidShut: { value: new THREE.Color(0.010, 0.120, 0.215) } }; // a lid shows more of her coat the further it comes down
+    uIris: { value: new THREE.Color(0.10, 0.56, 0.86) }, uIrisIn: { value: new THREE.Color(0.40, 0.86, 1.0) }, uIrisOut: { value: new THREE.Color(0.012, 0.16, 0.40) }, uLidTint: { value: new THREE.Color(0.005, 0.045, 0.13) }, uLidShut: { value: new THREE.Color(0.010, 0.120, 0.215) } }; // a lid shows more of her coat the further it comes down
   const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.42, specularIntensity: 0.35, clearcoat: 1, clearcoatRoughness: 0.015, envMapIntensity: 1.25 });
   patch(mat, 'coralEye2', uni, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
@@ -54,30 +54,30 @@ export function createEyes(ctx, eye) {
       { vec3 P=vE,V=normalize(vEV),L=normalize(vEL); float sr=length(P.xy); if(P.z<0.)sr=2.-sr;
         // --- through the cornea: bend the view ray, meet the iris, which lies like a shallow bowl behind it
         vec3 Nc=normalize(P-vec3(0,0,.34)); vec3 R=refract(-V,Nc,1./1.336); float rz=min(R.z,-.15), t0=(.58-P.z)/rz; vec2 h=P.xy+R.xy*t0; t0=(.58+.14*dot(h,h)-P.z)/rz; h=P.xy+R.xy*t0;
-        float r=length(h)/.715, a=atan(h.y,h.x)/6.2831853+.5;
-        float pu=mix(.17,.74,uPupil), pr=length(h*vec2(1.,.94))/.715, wob=(eN(a,23.,1.)-.5)*.008, pup=smoothstep(pu-.02,pu+.02,pr+wob);
+        float r=length(h)/.80, a=atan(h.y,h.x)/6.2831853+.5;
+        float pu=mix(.15,.70,uPupil), pr=length(h*vec2(1.,.94))/.80, wob=(eN(a,23.,1.)-.5)*.008, pup=smoothstep(pu-.02,pu+.02,pr+wob);
         float q=clamp((r-pu)/(1.-pu),0.,1.);                                                                             // 0 at the pupil, 1 at the rim: the fibres stretch with it
         float w=(eN(a,17.,q*2.)-.5)*.022, f1=eN(fract(a+w),64.,q*2.2), f2=eN(fract(a+w*1.6),150.,q*3.5+7.), f3=eN(a,31.,q*1.3+3.), fib=f1*.45+f2*.35+f3*.2;
         float col=smoothstep(.10,.30,q+(f3-.5)*.16);                                                                       // ragged inner ring
         vec3 iris=mix(uIrisIn,uIris,col); iris=mix(iris,uIrisOut,smoothstep(.42,1.02,q+(f1-.5)*.30)); iris*=.52+.95*fib; iris=mix(iris,uIrisOut*.5,smoothstep(.60,.78,eN(a,29.,q*2.6+11.))*.45*smoothstep(.2,.5,q)*smoothstep(1.,.75,q)); // crypts
         iris*=1.-.35*exp(-pow((q-.24)/.05,2.))*(.4+f1);
-        float lz=max(L.z,0.), side=dot(h/.715,-L.xy); iris*=mix(.72,1.,lz)*(1.+1.35*smoothstep(-.1,.9,side)*(1.-uNight)*sqrt(max(0.,1.-L.z*L.z))*smoothstep(-.35,.25,L.z)); // light gathered by the cornea falls on the far side
+        float lz=max(L.z,0.), side=dot(h/.80,-L.xy); iris*=mix(.72,1.,lz)*(1.+1.35*smoothstep(-.1,.9,side)*(1.-uNight)*sqrt(max(0.,1.-L.z*L.z))*smoothstep(-.35,.25,L.z)); // light gathered by the cornea falls on the far side
         iris*=mix(.45,1.,smoothstep(0.,.16,q))*mix(1.,.30,smoothstep(.80,1.,q));
         vec3 c=mix(vec3(.0025),iris,pup);
-        // --- white of the eye, mostly hidden in a cat: warm, dim, veined
-        float vein=smoothstep(.70,.9,eN(a,40.,sr*9.+eN(a,12.,sr*4.)*2.))*smoothstep(.8,1.,sr); vec3 scl=mix(vec3(.33,.27,.20),vec3(.34,.09,.06),vein*.5)*smoothstep(1.5,.75,sr);
-        float limb=smoothstep(.655,.735,sr); c=mix(c,vec3(.010,.007,.006),smoothstep(.60,.69,sr)*.92); c=mix(c,scl,smoothstep(.735,.80,sr));
+        // --- white of the eye, mostly hidden in a cat: dark, dim, veined
+        float vein=smoothstep(.70,.9,eN(a,40.,sr*9.+eN(a,12.,sr*4.)*2.))*smoothstep(.8,1.,sr); vec3 scl=mix(vec3(.030,.060,.095),vec3(.020,.024,.040),vein*.5)*smoothstep(1.5,.75,sr);
+        float limb=smoothstep(.735,.82,sr); c=mix(c,vec3(.010,.007,.006),smoothstep(.68,.775,sr)*.92); c=mix(c,scl,smoothstep(.82,.89,sr));
         // --- what stays with the head while the ball turns: the shade of the lids, the tear line, the moist bed, the lids themselves
         vec3 H=normalize(vHead); vec2 lid=vSide>0.?uLid[0]:uLid[1]; float el=atan(H.y,H.z), cw=sqrt(max(0.,1.-H.x*H.x)), up=(lid.x+${LID.arch.toFixed(3)}*cw*cw*cw*cw-el)*cw, lo=(el-lid.y)*cw, hx=dot(H,uAxR);
         eyeShade=mix(.30,1.,smoothstep(-.02,.30,up))*mix(.55,1.,smoothstep(0.,.16,lo))*mix(.45,1.,smoothstep(1.02,.74,abs(hx))); eyeTear=exp(-pow((lo-.035)/.022,2.)); eyeWet=1.;
-        if(vKind>.5){ float g=eN(fract(H.y*.5+.5),60.,hx*22.); c=mix(vec3(.23,.075,.065),vec3(.016,.012,.020),clamp(smoothstep(-.62,-.86,hx)+smoothstep(.66,.88,hx),0.,1.))*(.75+.5*g); pup=1.; eyeTear=.35*g; }
+        if(vKind>.5){ float g=eN(fract(H.y*.5+.5),60.,hx*22.); c=mix(vec3(.012,.016,.026),vec3(.006,.007,.012),clamp(smoothstep(-.62,-.86,hx)+smoothstep(.66,.88,hx),0.,1.))*(.75+.5*g); pup=1.; eyeTear=.35*g; }
         if(vKind>1.5){ float edge=min(abs(up),abs(lo)); c=mix(vec3(.0025,.0035,.008),mix(uLidTint,uLidShut,smoothstep(.15,-.22,lid.x)),smoothstep(.015,mix(.42,.12,smoothstep(.15,-.22,lid.x)),edge))*(.8+.4*eN(fract(H.x*.5+.5),90.,el*30.)); c*=mix(1.,.30,smoothstep(.35,.95,abs(hx+.05)))*mix(.45,1.,smoothstep(.62,.18,edge)); eyeShade=1.; eyeTear=0.; eyeWet=.14*smoothstep(.10,.0,edge); }
         diffuseColor.rgb=c*eyeShade; eyeShine=(1.-pup)*(1.-limb)*eyeShade; }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n if(vKind>1.5)roughnessFactor=.82;')
       .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
         clearcoatNormal=normalize(clearcoatNormal+eyeTear*(viewMatrix*vec4(0.,.75,0.,0.)).xyz);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance+=diffuseColor.rgb*(.12+.62*uNight)+vec3(.55,.95,.45)*eyeShine*uNight*.34*pow(max(normalize(vEV).z,0.),5.)*(1.15-1.0*smoothstep(0.,.62,length(vE.xy-vec2(.05,-.08)))); // at night the back of the eye throws the light back`)
+        totalEmissiveRadiance+=diffuseColor.rgb*(.30+.44*uNight)+vec3(.55,.95,.45)*eyeShine*uNight*.34*pow(max(normalize(vEV).z,0.),5.)*(1.15-1.0*smoothstep(0.,.62,length(vE.xy-vec2(.05,-.08)))); // at night the back of the eye throws the light back`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         reflectedLight.directDiffuse*=eyeShade; clearcoatSpecularIndirect*=mix(.25,1.,eyeShade)*eyeWet*1.7; clearcoatSpecularDirect*=smoothstep(.3,.75,eyeShade)*eyeWet;`);
   });
