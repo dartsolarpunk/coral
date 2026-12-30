@@ -9,59 +9,74 @@
 // Nobody needs to know which mesh is there: a module that draws something solid calls addMesh() or addBatch(), and whatever geometry (LOD) is on screen is used.
 import * as THREE from 'three';
 
-const V = () => new THREE.Vector3(), MAXN = 12, VERTS = (MAXN + 1) * (MAXN + 2) / 2, SLOTS = 160, SLICE = 1200, STRAY = 0.0006; // STRAY: metres the fine patch may miss the round surface by
-const BIAS = 1 << 9, KEY = 1 << 10; // cells -512..511 per axis
+const V = () => new THREE.Vector3(), MAXN = 12, VERTS = (MAXN + 1) * (MAXN + 2) / 2, SLOTS = 220, STRAY = 0.0006; // STRAY: metres the fine patch may miss the round surface by
+const BIAS = 1 << 9, KEY = 1 << 10, REACH = 1.7; // cells -512..511 per axis
 
-/** Triangles of one geometry (or one range of a batched geometry) in a uniform grid. Built by calling step() until ready. */
+/** Triangles of one geometry (or one range of a batched geometry) in a uniform grid. Built by calling step(ms) until ready. */
+let until = 0; const late = () => performance.now() > until;
 class Index {
   constructor(geo, start = 0, count = Infinity) { this.geo = geo; this.ready = false; const p = geo.attributes.position, n = geo.attributes.normal, ix = geo.index; this.start = start; this.count = Math.min(count, (ix ? ix.count : p.count) - start); this.nt = Math.floor(this.count / 3); this.P = plain(p); this.N = n ? plain(n) : null; this.I = ix ? ix.array : null; this.job = this.build(); }
-  step() { if (!this.ready && this.job.next().done) { this.ready = true; this.job = null; } return this.ready; }
+  step(ms) { if (!this.ready) { until = performance.now() + ms; if (this.job.next().done) { this.ready = true; this.job = null; } } return this.ready; }
   *build() {
     const { P, I, start, nt } = this, T = (this.T = new Uint32Array(nt * 3)); let lo = Infinity, hi = 0, len = 0, m = 0;
     for (let t = 0; t < nt; t++) { for (let k = 0; k < 3; k++) { const v = (T[t * 3 + k] = I ? I[start + t * 3 + k] : start + t * 3 + k); if (v < lo) lo = v; if (v > hi) hi = v; } if (t % 7 === 0) { const a = T[t * 3] * 3, b = T[t * 3 + 1] * 3; len += Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]); m++; } }
-    yield; this.cell = Math.min(0.5, Math.max(0.12, (2.5 * len) / Math.max(1, m))); this.lo = lo;
-    // closed shells: a trunk and the limbs that start inside it are separate skins, and a point must be outside every one of them
-    const up = new Int32Array(hi - lo + 1); for (let i = 0; i < up.length; i++) up[i] = i; const find = (i) => { while (up[i] !== i) { up[i] = up[up[i]]; i = up[i]; } return i; };
-    for (let t = 0; t < nt; t++) { const a = find(T[t * 3] - lo); up[find(T[t * 3 + 1] - lo)] = a; up[find(T[t * 3 + 2] - lo)] = a; if (t % SLICE === SLICE - 1) yield; }
-    const S = (this.S = new Int32Array(nt)); for (let t = 0; t < nt; t++) S[t] = find(T[t * 3] - lo); yield;
-    const g = (this.grid = new Map()), c = this.cell, f = (x) => Math.floor(x / c);
-    for (let t = 0; t < nt; t++) { const i = T[t * 3] * 3, j = T[t * 3 + 1] * 3, k = T[t * 3 + 2] * 3, x1 = f(Math.max(P[i], P[j], P[k])), y0 = f(Math.min(P[i + 1], P[j + 1], P[k + 1])), y1 = f(Math.max(P[i + 1], P[j + 1], P[k + 1])), z0 = f(Math.min(P[i + 2], P[j + 2], P[k + 2])), z1 = f(Math.max(P[i + 2], P[j + 2], P[k + 2]));
-      for (let x = f(Math.min(P[i], P[j], P[k])); x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) { const q = key(x, y, z), l = g.get(q); if (l) l.push(t); else g.set(q, [t]); }
-      if (t % SLICE === SLICE - 1) yield; }
+    this.cell = Math.min(0.5, Math.max(0.12, (2.5 * len) / Math.max(1, m))); if (late()) yield;
+    // closed shells: a trunk and limbs that start inside it are separate skins, and a point must be outside every one of them. Corners that share a place (texture seams) are one corner here,
+    // or a one-piece tree would fall apart into its texture patches
+    const nv = hi - lo + 1, up = new Int32Array(nv); let hs = 16; while (hs < nv * 2) hs *= 2; { const at = new Int32Array(hs).fill(-1), q = (x) => Math.round(x * 5000);
+      for (let i = 0; i < nv; i++) { const o = (lo + i) * 3, x = P[o], y = P[o + 1], z = P[o + 2]; let h = hash(q(x), q(y), q(z)) & (hs - 1); for (;;) { const j = at[h]; if (j < 0) { at[h] = i; up[i] = i; break; } const e = (lo + j) * 3; if (Math.abs(P[e] - x) < 1e-4 && Math.abs(P[e + 1] - y) < 1e-4 && Math.abs(P[e + 2] - z) < 1e-4) { up[i] = j; break; } h = (h + 1) & (hs - 1); } if ((i & 255) === 255 && late()) yield; } }
+    const find = (i) => { while (up[i] !== i) { up[i] = up[up[i]]; i = up[i]; } return i; };
+    for (let t = 0; t < nt; t++) { const a = find(T[t * 3] - lo); up[find(T[t * 3 + 1] - lo)] = a; up[find(T[t * 3 + 2] - lo)] = a; if ((t & 255) === 255 && late()) yield; }
+    const S = (this.S = new Int32Array(nt)); for (let t = 0; t < nt; t++) S[t] = find(T[t * 3] - lo); if (late()) yield;
+    // cells: count, then fill, all in flat arrays
+    const c = this.cell, f = (x) => Math.floor(x / c), box = new Int32Array(6), span = (t) => { const i = T[t * 3] * 3, j = T[t * 3 + 1] * 3, k = T[t * 3 + 2] * 3; for (let e = 0; e < 3; e++) { const x = P[i + e], y = P[j + e], z = P[k + e]; box[e] = f(x < y ? (x < z ? x : z) : y < z ? y : z); box[e + 3] = f(x > y ? (x > z ? x : z) : y > z ? y : z); } };
+    const big = (this.big = new Set()); /* blocks of 4 x 4 x 4 cells with anything in them */ let size = 1024, n = 0, keys = new Float64Array(size).fill(-1), cnt = new Uint32Array(size), sum = 0; const slot = (q) => { let h = mixKey(q) & (size - 1); while (keys[h] !== q && keys[h] !== -1) h = (h + 1) & (size - 1); return h; };
+    const grow = () => { const k0 = keys, c0 = cnt; size *= 2; keys = new Float64Array(size).fill(-1); cnt = new Uint32Array(size); for (let i = 0; i < k0.length; i++) if (k0[i] !== -1) { const h = slot(k0[i]); keys[h] = k0[i]; cnt[h] = c0[i]; } };
+    for (let t = 0; t < nt; t++) { span(t); const [x0, y0, z0, x1, y1, z1] = box; for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) { const q = key(x, y, z), h = slot(q); if (keys[h] === -1) { keys[h] = q; n++; big.add(key(x >> 2, y >> 2, z >> 2)); } cnt[h]++; sum++; if (n * 2 > size) grow(); } if ((t & 127) === 127 && late()) yield; }
+    const from = new Uint32Array(size + 1); for (let i = 0; i < size; i++) from[i + 1] = from[i] + cnt[i]; const fill = from.slice(0, size), list = new Uint32Array(sum); this.keys = keys; this.size = size; this.from = from; this.list = list; if (late()) yield;
+    for (let t = 0; t < nt; t++) { span(t); const [x0, y0, z0, x1, y1, z1] = box; for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) list[fill[slot(key(x, y, z))]++] = t; if ((t & 127) === 127 && late()) yield; }
     this.mark = new Uint32Array(nt); this.stamp = 0; this.slot = new Int16Array(nt).fill(-1);
   }
+  any(x0, y0, z0, x1, y1, z1) { const B = this.big; for (let x = x0 >> 2; x <= x1 >> 2; x++) for (let y = y0 >> 2; y <= y1 >> 2; y++) for (let z = z0 >> 2; z <= z1 >> 2; z++) if (B.has(key(x, y, z))) return true; return false; }
+  /** Slot of a cell, or -1 when no triangle is there: its triangles are list[from[s] .. from[s + 1]]. */
+  at(x, y, z) { const q = key(x, y, z), K = this.keys, m = this.size - 1; let h = mixKey(q) & m; for (;;) { const k = K[h]; if (k === q) return h; if (k === -1) return -1; h = (h + 1) & m; } }
 }
+const hash = (x, y, z) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0, mixKey = (q) => { const l = q % 4294967296, h = (q - l) / 4294967296; let x = Math.imul((l | 0) ^ Math.imul(h, 40503), 0x9e3779b1); return (x ^ (x >>> 15)) >>> 0; };
 const key = (x, y, z) => ((x + BIAS) * KEY + y + BIAS) * KEY + z + BIAS;
-const plain = (a) => { if (!a.isInterleavedBufferAttribute && a.array instanceof Float32Array && a.itemSize === 3) return a.array; const o = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { o[i * 3] = a.getX(i); o[i * 3 + 1] = a.getY(i); o[i * 3 + 2] = a.getZ(i); } return o; };
+const plain = (a) => { if (!a.isInterleavedBufferAttribute && a.array instanceof Float32Array && a.itemSize === 3) return a.array; let o = PLAIN.get(a); if (o) return o; o = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { o[i * 3] = a.getX(i); o[i * 3 + 1] = a.getY(i); o[i * 3 + 2] = a.getZ(i); } PLAIN.set(a, o); return o; }, PLAIN = new WeakMap(); // packed normals, unpacked once for the whole batch
 
 export class Touch {
   constructor(ctx) {
     this.ctx = ctx; this.items = []; this.live = []; this.byGeo = new WeakMap(); this.frame = 0; this.stats = { patches: 0, finest: 1, live: 0 };
     this.pool = new Float32Array(SLOTS * VERTS * 6); this.own = new Array(SLOTS).fill(null); this.tri = new Int32Array(SLOTS); this.lev = new Uint8Array(SLOTS); this.used = new Uint32Array(SLOTS); this.hand = 0;
-    this.near = Array.from({ length: 6 }, () => ({ s: 0, t: 0, d2: 0, u: 0, v: 0 })); this.f = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 };
+    this.near = Array.from({ length: 12 }, () => ({ s: 0, t: 0, d2: 0, u: 0, v: 0, x: 0, y: 0, z: 0 })); this.lone = new Int8Array(12); this.queue = []; this.f = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 };
   }
-  /** A solid thing drawn as one mesh. Follows mesh.geometry, mesh.visible and mesh.matrixWorld. tag = the collider tag it belongs to. */
-  addMesh(mesh, tag = 'rock') { mesh.updateWorldMatrix(true, false); this.items.push({ mesh, tag, i: -1, geo: null, ix: null, m: new THREE.Matrix4(), mi: new THREE.Matrix4(), s: 1, c: V(), r: -1 }); }
-  /** It is gone, or it moves again. */
+  /** A solid thing drawn as one mesh. Follows mesh.geometry, mesh.visible and mesh.matrixWorld. tag = the collider tag it belongs to. moves: its place changes while she is near (matrixWorld is read every frame). */
+  addMesh(mesh, tag = 'rock', { moves = false } = {}) { mesh.updateWorldMatrix(true, false); this.items.push({ mesh, tag, moves, i: -1, geo: null, ix: null, old: null, far: 0, m: new THREE.Matrix4(), mi: new THREE.Matrix4(), s: 1, c: V(), r: -1 }); }
+  /** It is gone, or has become something else. */
   remove(mesh) { this.items = this.items.filter((q) => q.mesh !== mesh); }
   /** Instances of a THREE.BatchedMesh. bend(i, p) moves a world point of the resting instance to where the shader draws it. step = instances per thing, the first one counts. */
-  addBatch(batch, count, bend = null, tag = 'tree', step = 1) { for (let i = 0; i < count * step; i += step) this.items.push({ mesh: batch, tag, i, bend, geo: null, ix: null, m: new THREE.Matrix4(), mi: new THREE.Matrix4(), s: 1, c: V(), r: -1 }); }
+  addBatch(batch, count, bend = null, tag = 'tree', step = 1) { const at = batch.geometry.attributes; if (at.normal) plain(at.normal); plain(at.position); for (let i = 0; i < count * step; i += step) this.items.push({ mesh: batch, tag, i, bend, geo: null, ix: null, old: null, far: 0, m: new THREE.Matrix4(), mi: new THREE.Matrix4(), s: 1, c: V(), r: -1 }); }
 
   _index(it) {
     const g = it.mesh.geometry; if (it.i < 0) { let ix = this.byGeo.get(g); if (!ix) this.byGeo.set(g, (ix = new Index(g))); return ix; }
     const id = it.mesh.getGeometryIdAt(it.i); let set = this.byGeo.get(g); if (!set) this.byGeo.set(g, (set = new Map())); let ix = set.get(id); if (!ix) { const r = it.mesh.getGeometryRangeAt(id); set.set(id, (ix = new Index(g, r.indexStart ?? r.start, r.indexCount ?? r.count))); } return ix;
   }
   /** Call once a frame before asking anything: c = middle of the panther, r = how far she can reach. */
-  update(c, r = 1.7) {
-    this.frame++; const L = this.live; L.length = 0; let work = 2;
+  update(c, r = REACH) {
+    this.frame++; const L = this.live, Q = this.queue; L.length = Q.length = 0;
     for (const it of this.items) {
       const me = it.mesh; if (it.i < 0 && !me.visible) continue; const g = it.i < 0 ? me.geometry : me.getGeometryIdAt(it.i);
-      if (it.geo !== g) { it.geo = g; if (it.i < 0) { if (!me.geometry.boundingSphere) me.geometry.computeBoundingSphere(); S0.copy(me.geometry.boundingSphere).applyMatrix4(me.matrixWorld); } else { me.getBoundingSphereAt(g, S0); me.getMatrixAt(it.i, M0); S0.applyMatrix4(M0); } it.c.copy(S0.center); it.r = S0.radius; it.ix = null; }
-      const far = it.c.distanceTo(c) - it.r - r; if (far > 4) continue; it.ix ||= this._index(it); if (!it.ix.ready) { if (work > 0) { work--; it.ix.step(); } if (!it.ix.ready) { if (far <= 0) L.push(it); continue; } }
-      if (far > 0) continue; if (it.i < 0) { if (it.fixed !== me.geometry) { it.m.copy(me.matrixWorld); it.mi.copy(it.m).invert(); it.s = Math.cbrt(Math.abs(it.m.determinant())); it.fixed = me.geometry; } } else this._frame(it, c); L.push(it);
+      if (it.geo !== g || it.moves) { const swap = it.geo !== g; it.geo = g; if (it.i < 0) { if (!me.geometry.boundingSphere) me.geometry.computeBoundingSphere(); S0.copy(me.geometry.boundingSphere).applyMatrix4(me.matrixWorld); } else { me.getBoundingSphereAt(g, S0); me.getMatrixAt(it.i, M0); S0.applyMatrix4(M0); } it.c.copy(S0.center); it.r = S0.radius; if (swap) { if (it.ix?.ready) it.old = it.ix; it.ix = null; } }
+      const far = (it.far = it.c.distanceTo(c) - it.r - r); if (far > 6) continue; it.ix ||= this._index(it); if (it.ix.ready) it.old = null; else { Q.push(it); if (!it.old) { if (far <= 0) L.push(it); continue; } } // a new level of detail: the old one still tells where the wood is
+      if (far > 0) continue; if (it.i < 0) { if (it.fixed !== me.geometry || it.moves) { it.m.copy(me.matrixWorld); it.mi.copy(it.m).invert(); it.s = Math.cbrt(Math.abs(it.m.determinant())); it.fixed = me.geometry; } } else this._frame(it, c); L.push(it);
     }
-    this.stats.live = L.length;
+    this.stats.live = L.length; if (!Q.length) return;
+    // index what is not ready yet, nearest first: hurry when she can already touch it, a little a frame when she is only on the way
+    Q.sort((p, q) => this._gap(p, c) - this._gap(q, c)); let left = Q[0].far <= 0 && !Q[0].old && this._gap(Q[0], c) < r + 1 ? 3 : 0.8; for (const it of Q) { const t = performance.now(); it.ix.step(left); left -= performance.now() - t; if (left < 0.1) break; }
   }
+  /** Rough distance to the stem of a tall thing, or to the ball round a small one: what to index first. */
+  _gap(it, c) { if (it.i < 0) return it.far; it.mesh.getMatrixAt(it.i, M0); const e = M0.elements; return Math.hypot(e[12] - c.x, e[14] - c.z); }
   /** Rest space <-> world for a bent instance: the bend is measured round c, so it is exact there and good to millimetres a tail length away. */
   _frame(it, c) {
     it.mesh.getMatrixAt(it.i, M0); it.m.copy(M0); if (it.bend) {
@@ -71,7 +86,7 @@ export class Touch {
     it.mi.copy(it.m).invert(); it.s = Math.cbrt(Math.abs(it.m.determinant()));
   }
   /** Is everything drawn with this tag round her indexed? Until then the rough collider is the best there is. */
-  covers(tag) { let any = false; for (const it of this.live) if (it.tag === tag) { if (!it.ix?.ready) return false; any = true; } return any; }
+  covers(tag) { let any = false; for (const it of this.live) if (it.tag === tag) { if (!it.ix?.ready && !it.old) return false; any = true; } return any; }
 
   /** The fine patch of triangle t: a lattice of level n on the round surface, positions and normals, in rest space. */
   _patch(ix, t) {
@@ -94,32 +109,37 @@ export class Touch {
     a0 = base + a0 * 6; a1 = base + a1 * 6; a2 = base + a2 * 6; F.x = O[a0] * w0 + O[a1] * p + O[a2] * q; F.y = O[a0 + 1] * w0 + O[a1 + 1] * p + O[a2 + 1] * q; F.z = O[a0 + 2] * w0 + O[a1 + 2] * p + O[a2 + 2] * q; const nx = O[a0 + 3] * w0 + O[a1 + 3] * p + O[a2 + 3] * q, ny = O[a0 + 4] * w0 + O[a1 + 4] * p + O[a2 + 4] * q, nz = O[a0 + 5] * w0 + O[a1 + 5] * p + O[a2 + 5] * q, l = Math.hypot(nx, ny, nz) || 1; F.nx = nx / l; F.ny = ny / l; F.nz = nz / l; return F;
   }
 
-  /** Contact planes for a ball at world p, radius r. Fills out[o..] with up to K planes (nx, ny, nz, d: keep dot(n, p) >= d + r), deepest first; `slack` = how far off still counts. Returns how many. */
-  contacts(p, r, slack, out, o, K) {
-    let n = 0; const seek = r + Math.max(slack, 0.13);
+  /** Contact planes for a ball at world p, radius r. Fills out[o..] with up to K planes (nx, ny, nz, d: keep dot(n, p) >= d + r), deepest first; `slack` = how far off still counts, `deep` = how far inside she may already be and still find the way out. Returns how many. */
+  contacts(p, r, slack, out, o, K, deep = 0.13) {
+    let n = 0; const seek = r + Math.max(slack, deep);
     for (const it of this.live) {
-      const ix = it.ix; if (!ix?.ready) continue; c0.copy(p).applyMatrix4(it.mi); const R = seek / it.s, m = this._nearest(ix, c0, R);
+      const ix = it.old || it.ix; if (!ix?.ready) continue; c0.copy(p).applyMatrix4(it.mi); const R = seek / it.s, m = this._nearest(ix, c0, R);
       for (let k = 0; k < m; k++) {
         const q = this.near[k], F = this._fine(ix, q.t, q.u, q.v); let dx = c0.x - F.x, dy = c0.y - F.y, dz = c0.z - F.z; const l = Math.hypot(dx, dy, dz), side = dx * F.nx + dy * F.ny + dz * F.nz; let nx = F.nx, ny = F.ny, nz = F.nz;
+        if (this.lone[k] && (side < 0.9 * l || l < 1e-4)) continue; // another part of the same skin (a root beside the trunk, both walls of a groove) counts only where it really faces the ball
         if (side > 0 && l > 1e-4) { const cs = side / l; if (cs < 0.97) { const e = Math.min(1, (0.97 - cs) / 0.2); nx += (dx / l - nx) * e; ny += (dy / l - ny) * e; nz += (dz / l - nz) * e; } } // past a rim or a sharp ridge: straight away from it
         w0.set(nx, ny, nz).transformDirection(it.m); w1.set(F.x, F.y, F.z).applyMatrix4(it.m); const D = w0.dot(w1), gap = w0.dot(p) - D - r; if (gap > slack) continue; n = put(out, o, n, K, w0.x, w0.y, w0.z, D, gap);
       }
     }
     return n;
   }
-  /** Nearest triangle per shell within R of rest-space point q -> this.near[0..n) with weights u, v of corners 2 and 3. */
+  /** Nearest triangle per shell within R of rest-space point q, plus the nearest ones in clearly other directions while q is outside that shell -> this.near[0..n) with weights u, v of corners 2 and 3; lone[k] = 1 for the extra ones. */
   _nearest(ix, q, R) {
-    const { P, T, S, grid, cell, mark } = ix, st = ++ix.stamp, f = (x) => Math.floor(x / cell), x1 = f(q.x + R), y1 = f(q.y + R), z1 = f(q.z + R), y0 = f(q.y - R), z0 = f(q.z - R), H = this.near; let n = 0;
-    for (let x = f(q.x - R); x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) { const l = grid.get(key(x, y, z)); if (l) for (let i = 0; i < l.length; i++) { const t = l[i]; if (mark[t] === st) continue; mark[t] = st;
-      const d2 = closest(P, T[t * 3] * 3, T[t * 3 + 1] * 3, T[t * 3 + 2] * 3, q.x, q.y, q.z); if (d2 > R * R) continue; const s = S[t]; let k = 0; while (k < n && H[k].s !== s) k++; if (k === n) { if (n === H.length) continue; n++; H[k].s = s; H[k].d2 = 1e9; } const h = H[k]; if (d2 < h.d2) { h.d2 = d2; h.t = t; h.u = W.u; h.v = W.v; } } }
-    return n;
+    const { P, T, S, cell, mark, from, list, N } = ix, st = ++ix.stamp, f = (x) => Math.floor(x / cell), x1 = f(q.x + R), y1 = f(q.y + R), z1 = f(q.z + R), y0 = f(q.y - R), z0 = f(q.z - R), H = this.near, X = this.lone; let n = 0; const x0 = f(q.x - R); if (!ix.any(x0, y0, z0, x1, y1, z1)) return 0;
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) { const g = ix.at(x, y, z); if (g >= 0) for (let i = from[g]; i < from[g + 1]; i++) { const t = list[i]; if (mark[t] === st) continue; mark[t] = st;
+      const A = T[t * 3] * 3, B = T[t * 3 + 1] * 3, C = T[t * 3 + 2] * 3, d2 = closest(P, A, B, C, q.x, q.y, q.z); if (!(d2 <= R * R)) continue; /* also drops a triangle without area */ const u = W.u, v = W.v, w = 1 - u - v, l = 1 / (Math.sqrt(d2) + 1e-9), dx = (q.x - P[A] * w - P[B] * u - P[C] * v) * l, dy = (q.y - P[A + 1] * w - P[B + 1] * u - P[C + 1] * v) * l, dz = (q.z - P[A + 2] * w - P[B + 2] * u - P[C + 2] * v) * l, s = S[t];
+      let k = 0; while (k < n && (H[k].s !== s || H[k].x * dx + H[k].y * dy + H[k].z * dz < 0.7)) k++; if (k === n) { if (n === H.length) { k = 0; for (let j = 1; j < n; j++) if (H[j].d2 > H[k].d2) k = j; if (H[k].d2 <= d2) continue; } else n++; H[k].d2 = 1e9; } const h = H[k]; if (d2 < h.d2) { h.s = s; h.d2 = d2; h.t = t; h.u = u; h.v = v; h.x = dx; h.y = dy; h.z = dz; } } }
+    // the nearest of a shell says whether q is inside it; from inside, the other directions mean nothing
+    for (let k = 0; k < n; k++) X[k] = 0; for (let k = 0; k < n; k++) for (let j = 0; j < n; j++) if (j !== k && H[j].s === H[k].s && (H[j].d2 < H[k].d2 || (H[j].d2 === H[k].d2 && j < k))) { X[k] = 1; break; }
+    if (N) for (let k = 0; k < n; k++) if (!X[k]) { const h = H[k], t = h.t, w = 1 - h.u - h.v, A = T[t * 3] * 3, B = T[t * 3 + 1] * 3, C = T[t * 3 + 2] * 3; if (h.x * (N[A] * w + N[B] * h.u + N[C] * h.v) + h.y * (N[A + 1] * w + N[B + 1] * h.u + N[C + 1] * h.v) + h.z * (N[A + 2] * w + N[B + 2] * h.u + N[C + 2] * h.v) < 0) for (let j = 0; j < n; j++) if (j !== k && H[j].s === h.s) X[j] = 2; }
+    let m = 0; for (let k = 0; k < n; k++) if (X[k] < 2) { if (k !== m) { const h = H[m]; H[m] = H[k]; H[k] = h; X[m] = X[k]; } m++; } return m;
   }
   /** Feel along a line: from p + up * reach down to p - up * depth. Returns the height of the first outer surface over p, or null. n = its normal (world). */
   feel(p, up, reach, depth, n) {
     let best = null;
     for (const it of this.live) {
-      const ix = it.ix; if (!ix?.ready) continue; a.copy(p).addScaledVector(up, reach).applyMatrix4(it.mi); b.copy(p).addScaledVector(up, -depth).applyMatrix4(it.mi).sub(a); const { P, T, grid, cell, mark } = ix, st = ++ix.stamp, f = (x) => Math.floor(x / cell); let bt = 1, tri = -1, bu = 0, bv = 0;
-      const k = Math.max(1, Math.ceil(b.length() / cell * 1.5)); let lx = 1e9, ly = 0, lz = 0; const step = (x, y, z) => { const l = grid.get(key(x, y, z)); if (l) for (let i = 0; i < l.length; i++) { const t = l[i]; if (mark[t] === st) continue; mark[t] = st; const h = pierce(P, T[t * 3] * 3, T[t * 3 + 1] * 3, T[t * 3 + 2] * 3, ix.N, a, b); if (h >= 0 && h < bt) { bt = h; tri = t; bu = W.u; bv = W.v; } } };
+      const ix = it.old || it.ix; if (!ix?.ready) continue; a.copy(p).addScaledVector(up, reach).applyMatrix4(it.mi); b.copy(p).addScaledVector(up, -depth).applyMatrix4(it.mi).sub(a); const { P, T, cell, mark, from, list } = ix, st = ++ix.stamp, f = (x) => Math.floor(x / cell); let bt = 1, tri = -1, bu = 0, bv = 0;
+      const k = Math.max(1, Math.ceil(b.length() / cell * 1.5)); let lx = 1e9, ly = 0, lz = 0; const step = (x, y, z) => { const g = ix.at(x, y, z); if (g >= 0) for (let i = from[g]; i < from[g + 1]; i++) { const t = list[i]; if (mark[t] === st) continue; mark[t] = st; const h = pierce(P, T[t * 3] * 3, T[t * 3 + 1] * 3, T[t * 3 + 2] * 3, ix.N, a, b); if (h >= 0 && h < bt) { bt = h; tri = t; bu = W.u; bv = W.v; } } };
       for (let i = 0; i <= k; i++) { const s = i / k, x = f(a.x + b.x * s), y = f(a.y + b.y * s), z = f(a.z + b.z * s); if (x === lx && y === ly && z === lz) continue; if (lx !== 1e9 && (x !== lx) + (y !== ly) + (z !== lz) > 1) { step(x, ly, lz); step(lx, y, lz); step(lx, ly, z); step(x, y, lz); step(x, ly, z); step(lx, y, z); } step(x, y, z); lx = x; ly = y; lz = z; }
       if (tri < 0) continue; const F = this._fine(ix, tri, bu, bv); w1.set(F.x, F.y, F.z).applyMatrix4(it.m).sub(p); const h = w1.dot(up); if (best === null || h > best) { best = h; n.set(F.nx, F.ny, F.nz).transformDirection(it.m); }
     }
