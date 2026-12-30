@@ -83,6 +83,7 @@
 - `ctx.underwater` = the camera is below the surface, `ctx.depth` = how deep. deepglsl.js holds the one formula for water color and fog; underwater.js draws veil, caustics, shafts, specks, bubbles (`ctx.deep.bubble`, `ctx.deep.silt`).
 - `ctx.reef.topAt(x,z)`: highest solid thing per metre at sea (coral, sea rocks, seabed). Reef rocks and big corals are statics with tag 'reef', no rigid body. 22,600 pieces, three detail levels refilled around the camera, only near the sea or the pond.
 - `ctx.sealife.prey`: every fish, shark, snake, ray and turtle, with hit / take / release / eat; contract at the top of reeflife.js. It signs up with `ctx.fight` and `ctx.carry` by itself when they exist. Eaten fish come back after 60 s.
+- Whale and dolphins: src/life/bigsea.js. They used to be drawn only while near the surface and on a timer, so they vanished when she dived. Now they are always in the water off her side of the island, avoid sea rocks through `ctx.reef.topAt` (covers +-256 m now), and out in the deep (6 m of water) the whale circles her at about 14 m and dolphins visit. Both are solid only in the sense that they slide aside. `ctx.wildlife.sea.whale / pod / whaleNow() / dolphinsNow()`.
 - HUD: Dive button (key X, left trigger) beside Jump, only there while she can dive; Jump reads Up under water. It is the 4th entry of `cluster`.
 - Checked in Node with a software GL, not on a phone yet.
 ## Mouth, claws and bite (src/game/pose.js, carry.js, fight.js)
