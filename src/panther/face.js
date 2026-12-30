@@ -35,7 +35,7 @@ export function createFace(ctx, { bones, group, model, animator }) {
       const calm = Math.max(0, 1 - Math.max(pant, g, rr, lick, yw)); tongue.lie(calm, swallow < 1 ? Math.sin(Math.PI * swallow) : 0); if (mouthful) tongue.hold(1); tongue.pant(pant, info.breath || 0); tongue.stroke(g, strokePh); tongue.roar(rr * (1 - yw), T); if (lickT >= 0) tongue.lick(lickT, lickD); if (yw > 0) tongue.yawn(yw);
       model.meshes.tongue.visible = tongue.update(dt, open) && model.meshes.parts.visible;
       // ---- eyes
-      state.st = st; state.speed = sp; state.look = m.look ? look.copy(m.look) : null; state.squint = Math.max(m.squint || 0, 0.35 * lick * (lickT > 0.3 ? 1 : 0)); state.shut = Math.max(m.shut || 0, 0.97 * step(0.35, 0.8, yw)); state.prey = !!ctx.fight?.prey || (st.crouch || 0) > 0.6; gaze.update(dt, state);
+      state.st = st; state.speed = sp; state.look = m.look ? look.copy(m.look) : null; state.squint = Math.max(m.squint || 0, 0.35 * lick * (lickT > 0.3 ? 1 : 0)); state.shut = Math.max(m.shut || 0, 0.97 * step(0.35, 0.8, yw)); state.fierce = info.roaring || !!ctx.pose?.striking; state.prey = !!ctx.fight?.prey || (st.crouch || 0) > 0.6; gaze.update(dt, state);
       info.glance = ctx.story?.riding || ctx.story?.filming || gaze.info.kind === 'look' || m.sleep > 0.2 || yw > 0 ? null : gaze.info; // the head follows the eyes when nobody steers (animator.js)
     },
   };

@@ -36,7 +36,7 @@ function geometry(eye) {
 export function createEyes(ctx, eye) {
   const F = eyeFrame(eye), U = ctx.uniforms, q = () => new THREE.Vector4(0, 0, 0, 1);
   const uni = { uNight: U.uNight, uSunE: U.uSunDir, uPupil: { value: 0.25 }, uEyeQ: { value: [q(), q()] }, uLid: { value: [new THREE.Vector2(LID.up, LID.lo), new THREE.Vector2(LID.up, LID.lo)] }, uAxR: { value: F.r }, uAxU: { value: F.u }, uAxG: { value: F.g },
-    uIris: { value: new THREE.Color(1.0, 0.52, 0.022) }, uIrisIn: { value: new THREE.Color(0.96, 0.70, 0.09) }, uIrisOut: { value: new THREE.Color(0.47, 0.13, 0.006) }, uLidTint: { value: new THREE.Color(0.005, 0.045, 0.13) }, uLidShut: { value: new THREE.Color(0.018, 0.235, 0.37) } }; // a lid shows more of her coat the further it comes down
+    uIris: { value: new THREE.Color(1.0, 0.52, 0.022) }, uIrisIn: { value: new THREE.Color(0.96, 0.70, 0.09) }, uIrisOut: { value: new THREE.Color(0.47, 0.13, 0.006) }, uLidTint: { value: new THREE.Color(0.005, 0.045, 0.13) }, uLidShut: { value: new THREE.Color(0.010, 0.120, 0.215) } }; // a lid shows more of her coat the further it comes down
   const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.42, specularIntensity: 0.35, clearcoat: 1, clearcoatRoughness: 0.015, envMapIntensity: 1.25 });
   patch(mat, 'coralEye2', uni, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
@@ -71,13 +71,13 @@ export function createEyes(ctx, eye) {
         vec3 H=normalize(vHead); vec2 lid=vSide>0.?uLid[0]:uLid[1]; float el=atan(H.y,H.z), cw=sqrt(max(0.,1.-H.x*H.x)), up=(lid.x-el)*cw, lo=(el-lid.y)*cw, hx=dot(H,uAxR);
         eyeShade=mix(.30,1.,smoothstep(-.02,.30,up))*mix(.55,1.,smoothstep(0.,.16,lo))*mix(.45,1.,smoothstep(1.02,.74,abs(hx))); eyeTear=exp(-pow((lo-.035)/.022,2.)); eyeWet=1.;
         if(vKind>.5){ float g=eN(fract(H.y*.5+.5),60.,hx*22.); c=mix(vec3(.23,.075,.065),vec3(.016,.012,.020),clamp(smoothstep(-.62,-.86,hx)+smoothstep(.66,.88,hx),0.,1.))*(.75+.5*g); pup=1.; eyeTear=.35*g; }
-        if(vKind>1.5){ float edge=min(abs(up),abs(lo)); c=mix(vec3(.0025,.0035,.008),mix(uLidTint,uLidShut,smoothstep(.15,-.22,lid.x)),smoothstep(.015,mix(.42,.12,smoothstep(.15,-.22,lid.x)),edge))*(.8+.4*eN(fract(H.x*.5+.5),90.,el*30.)); eyeShade=1.; eyeTear=0.; eyeWet=.14*smoothstep(.10,.0,edge); }
+        if(vKind>1.5){ float edge=min(abs(up),abs(lo)); c=mix(vec3(.0025,.0035,.008),mix(uLidTint,uLidShut,smoothstep(.15,-.22,lid.x)),smoothstep(.015,mix(.42,.12,smoothstep(.15,-.22,lid.x)),edge))*(.8+.4*eN(fract(H.x*.5+.5),90.,el*30.)); c*=mix(1.,.30,smoothstep(.35,.95,abs(hx+.05)))*mix(.45,1.,smoothstep(.62,.18,edge)); eyeShade=1.; eyeTear=0.; eyeWet=.14*smoothstep(.10,.0,edge); }
         diffuseColor.rgb=c*eyeShade; eyeShine=(1.-pup)*(1.-limb)*eyeShade; }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n if(vKind>1.5)roughnessFactor=.82;')
       .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
         clearcoatNormal=normalize(clearcoatNormal+eyeTear*(viewMatrix*vec4(0.,.75,0.,0.)).xyz);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance+=diffuseColor.rgb*(.12+.62*uNight)+vec3(.55,.95,.45)*eyeShine*uNight*.45*smoothstep(.2,.9,normalize(vEV).z); // at night the back of the eye throws the light back`)
+        totalEmissiveRadiance+=diffuseColor.rgb*(.12+.62*uNight)+vec3(.55,.95,.45)*eyeShine*uNight*.34*pow(max(normalize(vEV).z,0.),5.)*(1.15-1.0*smoothstep(0.,.62,length(vE.xy-vec2(.05,-.08)))); // at night the back of the eye throws the light back`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         reflectedLight.directDiffuse*=eyeShade; clearcoatSpecularIndirect*=mix(.25,1.,eyeShade)*eyeWet*1.7; clearcoatSpecularDirect*=smoothstep(.3,.75,eyeShade)*eyeWet;`);
   });

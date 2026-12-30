@@ -4,7 +4,7 @@ Everything is made in code or baked from the panther graphic. No outside models,
 
 | Asset | Count | Detail levels | Textures | Collides | Where |
 |---|---|---|---|---|---|
-| Blue panther | 1 | 52k / 17k / 5k triangles, 109 bones | 2048 UV-mapped coat from `panther-graphic.png`, fur normal map | yes: head, chest, hips, paws | `src/panther`, `assets/panther.*` |
+| Blue panther | 1 | 52k / 17k / 5k triangles + 10k eyes and tongue, 111 bones | 2048 UV-mapped coat from `panther-graphic.png`, fur normal map | yes: head, chest, hips, paws | `src/panther`, `assets/panther.*` |
 | Elder Tree | 1 | leaf clusters with cross-fade | bark, leaf, moss | climbable, 10 standing limbs | `src/world/trees.js` |
 | Broadleaf and palm trees | 13 + 7 climbable | leaf clusters with cross-fade | bark, broad leaf, frond | climbable, with perches | `src/world/trees.js` |
 | Forest plants | about 380 | leaf clusters with cross-fade | shared | trunks over 12 cm | `src/world/plants.js` |

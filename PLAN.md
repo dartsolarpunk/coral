@@ -63,3 +63,9 @@ Four helpers work at once, each in its own git worktree and branch. Fixed decisi
 - Saved under `coral-story` only. Shards and settings keep their own keys and are never written from here.
 - `ctx.mapMarks.push({x, z, yaw, on, color})` draws a small plane on the map.
 - **Chapter two starts in isle.js.** The closing scene and the island it shows are loaded by `import('./ending.js')` when the last flight starts and are taken down afterwards. `height(x, z)`, `shorePoint(angle, metres)`, `BEACH` and `JETTY` are what a playable second island should keep. The ocean grid follows the camera (`follow` in lod.js), so there is sea wherever she flies.
+
+## Face: eyes, lids, tongue (src/panther/eyes.js, tongue.js, gaze.js, tongue-moves.js, face.js)
+- Eyes, lids and tongue are **made in code at load**, not baked. They sit where skeleton.js puts `eyeL/R`, `jaw`, `tongue1..4` and `TIPS.tongue`, with `eye.r` and `eye.gaze` from the panther.bin header. **A new head only has to set those**, plus `WIDTH`/`HEIGHT` in tongue.js if the mouth is wider and `MUZZLE` in tongue-moves.js (the lip and nose the tongue slides over). model.js drops the old tongue and lids from the baked parts. `tongue3/4` stand at the end of the bone table so skin indices do not move.
+- `face.update(dt, controller.state)` runs last in main.js, after pose, carry and camera. It reads `animator.info.mood` (squint, shut, sleep, pant, groom, roar, look) and writes eyes, lids, tongue, and the jaw during a lick or yawn. Nothing else should write those bones.
+- `ctx.face`: `lick(times)`, `yawn()`, `gaze.glance(worldPoint, sec)`, `gaze.slowBlink()`, `gaze.startle()`, `tongue.add(weight, {out, cup, p[4], y[4], r[4]})` for new tongue poses.
+- She looks at: the camera when it is close and in front, anything in `ctx.fight.targets`, `ctx.friends`, `ctx.carry.target`, the ground ahead when running, else around. The head follows wide looks when nobody steers (`info.glance` in animator.js).

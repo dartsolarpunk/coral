@@ -43,7 +43,7 @@ export function createTongue(ctx) {
       .replace('#include <map_fragment>', `
       { float top=smoothstep(-.02,.10,sin(vT.y*6.2831853)), t=clamp(vT.x,-.2,1.); vec2 g=vec2(vTp.x,vTp.z)*mix(560.,820.,smoothstep(.2,.9,t)); float fade=1.-smoothstep(.25,.9,length(fwidth(g)));
         float hp=papil(g)*top*(1.-.75*smoothstep(.86,.99,t)); tBump=hp*fade; float mid=exp(-pow(vTp.x/.0022,2.))*top*smoothstep(-.1,.2,t)*smoothstep(1.,.8,t);
-        vec3 c=mix(vec3(.50,.085,.105),vec3(.80,.24,.255),smoothstep(-.05,.75,t)); c=mix(c,vec3(.62,.12,.16),(1.-top)*.8); c*=1.-.28*mid; c=mix(c,c*1.18+.03,hp*mix(.5,1.,fade)); c*=.92+.16*tH(floor(vTp.xz*260.));
+        vec3 c=mix(vec3(.50,.085,.105),vec3(.80,.24,.255),smoothstep(-.05,.75,t)); c=mix(c,vec3(.62,.12,.16),(1.-top)*.8); c*=1.-.28*mid; c=mix(c,c*1.18+.03,hp*mix(.5,1.,fade));
         tDark=mix(.05,1.,smoothstep(-.12,.55,t+uOpen*.35))*mix(.35,1.,smoothstep(0.,.35,uOpen)); diffuseColor.rgb=c*tDark; }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition); float bx=dFdx(tBump),by=dFdy(tBump); vec3 r1=cross(dy,normal),r2=cross(normal,dx); float det=dot(dx,r1); normal=normalize(abs(det)*normal-.00042*sign(det)*(bx*r1+by*r2)); }`)

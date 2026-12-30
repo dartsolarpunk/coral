@@ -114,3 +114,9 @@
 - Cost: 0.2 ms a frame of script, about 9 draw calls and 56k triangles with the whole sounder in view. Tunables: BEAST, RAPTOR (speeds, hp, needs), TROOPS, COAT (body.js).
 - Test: `node tools/wild-check.mjs soak|fight|back`. Benches dev/wild-shelf.js (bodies), dev/wild-rig.js (poses).
 - Gaps: not run on a real phone; voices checked by nobody's ears yet; boars do not swim; birds fly through tree crowns; walkers do not climb boulders.
+## Eyes and tongue (src/panther/eyes.js, tongue.js, gaze.js, tongue-moves.js, face.js)
+- Eye: cornea over a sunken bowl of iris, view ray refracted in the shader, round pupil that opens at night and when she hunts, limbal ring, shade and tear line of the lids, third eyelid in the inner corner. Lids are part of the same mesh and draw call.
+- Gaze: saccades (22 ms + 130 ms per radian), fixation on a world point with each eye aimed by itself, small drift, blinks on big jumps, slow blink at the camera. Numbers in `GAZE`.
+- Tongue: anchored in the throat, free of the jaw, four joints on springs that soften toward the tip, plus cupping in the shader. Moves: swallow, pant, roar, groom, nose lick, yawn. `HABIT` sets how often.
+- Cost: 0.04 ms a frame in node, 8k + 2k triangles, one more draw call while the mouth is open.
+- Checked in node with software WebGL2 (whole game, day, night, low and medium); not on a phone.

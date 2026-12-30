@@ -37,7 +37,7 @@ export function createTongueMoves(ctx, { bones, tongue }) {
     /** Drawn back and arched clear of the jaw, tip curled, shivering with the voice. */
     roar(k, t) { const s = Math.sin(t * 73) * 0.6 + Math.sin(t * 51) * 0.4; add(k, { out: 0.08, cup: 0.55, p: [-0.30 + 0.012 * s, -0.10, 0.10 + 0.02 * s, -0.42 + 0.05 * s] }); },
     /** One stroke over a paw: low and forward, up, back in. ph runs 0..1. */
-    stroke(k, ph) { const c = Math.cos(ph * 6.2832), s = Math.sin(ph * 6.2832); add(k, { out: 0.58 + 0.34 * s, cup: -0.25 + 0.3 * c, p: [-0.10 - 0.05 * s, -0.10 * c - 0.05, -0.30 * c - 0.05, -0.55 * c - 0.05], y: [0.02, 0.03, 0.05, 0.06] }); },
+    stroke(k, ph) { const c = Math.cos(ph * 6.2832), s = Math.sin(ph * 6.2832); add(k, { out: 0.20 + 0.24 * s, cup: -0.25 + 0.3 * c, p: [-0.10 - 0.05 * s, -0.12 * c - 0.05, -0.34 * c - 0.05, -0.70 * c - 0.10], y: [0.02, 0.03, 0.05, 0.06] }); },
     /** Over the lip and up across the nose, from one corner of the mouth to the other. t 0..1, d = +1 starts at her left. */
     lick(t, d) { const o = step(0.02, 0.30, t) * (1 - step(0.74, 0.98, t)), u = step(0.14, 0.42, t) * (1 - step(0.72, 0.94, t)), w = d * (1 - 2 * step(0.22, 0.78, t)); add(1, { out: 1.02 * o, cup: 0.5 * u, p: [-0.06 * o - 0.05 * u, 0.02 - 0.20 * u, 0.06 * o - 0.92 * u, 0.12 * o - 1.12 * u], y: [0.07 * w * o, 0.13 * w * o, 0.24 * w * o, 0.30 * w * o], r: [0, 0.05 * w, 0.16 * w * u, 0.22 * w * u] }); },
     /** A yawn: the whole tongue unrolls and the tip scrolls up and back. k 0..1. */
