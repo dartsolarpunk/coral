@@ -36,7 +36,7 @@ export function createAnimator(ctx, { bones, group }) {
   const idle = { stretch: 0, sit: 0, lie: 0, groom: 0 }; const iw = { stretch: 0, sit: 0, lie: 0, groom: 0 };
   let roarT = -1, shakeT = -1, lookAt = null, flick = 0, flickSide = 1, nextFlick = 3;
   const mood = {}, info = { gait: 'stand', phase: 0, freq: 0, duty: 0, exertion: 0, breath: 0, speed: 0, legs, pose: B, tail, fit, stretchMax: 0, roaring: false, headPos: V3(), mouthPos: V3(), weights: w, idle: iw, mood, glance: null };
-  for (const e of ['splash', 'impact', 'lightning', 'shard', 'land', 'treeShake']) ctx.events?.on?.(e, (d) => { const p = d && (d.pos || d.tree); if (!p || e === 'land') return; face.sndX = p.x; face.sndZ = p.z; face.sndT = 1.6; });
+  for (const e of ['splash', 'impact', 'lightning', 'shard', 'land', 'treeShake']) ctx.events?.on?.(e, (d) => { const p = d && (d.pos || d.tree); if (!p || e === 'land' || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return; /* a rock or a bridge she bumped into has no place of its own */ face.sndX = p.x; face.sndZ = p.z; face.sndT = 1.6; });
 
   // ---------- helpers ----------
   const setW = (i, q) => { const p = PAR[i]; Q[i].copy(q); q3.copy(Q[p]).conjugate().multiply(q); bone[i].quaternion.copy(q3); P[i].copy(bone[i].position).applyQuaternion(Q[p]).add(P[p]); };
@@ -230,7 +230,13 @@ export function createAnimator(ctx, { bones, group }) {
     bone[SP[0]].position.copy(P[SP[0]]); bone[SP[0]].quaternion.copy(Q[SP[0]]); for (let i = 1; i < 6; i++) { q3.copy(Q[SP[i - 1]]).conjugate().multiply(Q[SP[i]]); bone[SP[i]].quaternion.copy(q3); } };
     const wet = M === 'swim', rush = w[MODES[M]] < 0.97 || M === 'air'; place(); for (let k = 0; k < 2 && fit.torso(dt, wet, rush); k++) place(); fit.paws(dt, M === 'climb' && !onRock ? 0.012 : 0.004, wet, rush);
     legsSolve(dt, st, br, legs); fit.limbs(dt, wet, Math.max(iw.sit, iw.lie), M === 'climb', (l) => { one[0] = l; legsSolve(0, st, br, one); }); fit.after(); headSolve(dt, st, tiltF, sh); for (let k = 0; k < 2 && fit.head(dt, wet); k++) headSolve(0, st, tiltF, sh); tailSolve(dt, st, sp, sh); faceSolve(dt, st, br, sh);
-    info.gait = M !== 'ground' ? M : !moving ? (iw.lie > 0.5 ? 'lie' : iw.sit > 0.5 ? 'sit' : 'stand') : wG > 0.5 ? 'gallop' : wT > 0.5 ? 'trot' : 'walk'; info.phase = phi; info.freq = gait.freq; info.duty = gait.duty; info.exertion = exert; info.breath = br; info.speed = sp; info.drop = drop; info.roaring = roarT >= 0;
+    info.gait = M !== 'ground' ? M : !moving ? (iw.lie > 0.5 ? 'lie' : iw.sit > 0.5 ? 'sit' : 'stand') : wG > 0.5 ? 'gallop' : wT > 0.5 ? 'trot' : 'walk'; info.phase = phi; info.freq = gait.freq; info.duty = gait.duty; info.exertion = exert; info.breath = br; info.speed = sp; info.drop = drop; info.roaring = roarT >= 0; let ok = 0; for (const b of bone) ok += b.quaternion.x + b.quaternion.w + b.position.y; if (!Number.isFinite(ok)) mend();
+  }
+  /** One broken number in anything that is eased from frame to frame would stay for good: a bone that is lost takes its skin and, hair by hair, the whole coat with it. Forget what is broken and go on. */
+  function mend() {
+    const z = (v, d = 0) => (Number.isFinite(v) ? v : d); for (const k in face) face[k] = z(face[k]); for (const k in idle) idle[k] = z(idle[k]); for (let i = 0; i < 5; i++) w[i] = z(w[i]);
+    lookY = z(lookY); lookP = z(lookP); headLP = z(headLP, 0.68); om = z(om); accZ = z(accZ); turnS = z(turnS); wPitch = z(wPitch); wRoll = z(wRoll); terrY = z(terrY); drop = z(drop); dropT = z(dropT); sq = z(sq); sqV = z(sqV); exert = z(exert); breath = z(breath); phi = z(phi); wT = z(wT); wG = z(wG);
+    for (const v of [vel, nv]) if (!Number.isFinite(v.x + v.y + v.z)) v.set(0, 0, 0); for (let i = 0; i < bone.length; i++) { const b = bone[i], q = b.quaternion; if (!Number.isFinite(q.x + q.y + q.z + q.w)) q.identity(); if (!Number.isFinite(b.position.x + b.position.y + b.position.z)) b.position.copy(OFF[i]); } first = true; if (!info.mended) console.warn('animator: a bone had lost its number'); info.mended = (info.mended || 0) + 1;
   }
 
   function switchMode(M, st) {
