@@ -48,10 +48,10 @@ export function paintMaterial(ctx, age, key = 'story') {
   patch(m, key, { uAge: age }, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aPart; varying vec2 vPt; varying vec3 vO; varying vec3 vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPt=aPart; vO=position; vON=normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE.replace(/float h11|vec2 h22|float h21|float h31|float vnoise\(|float vnoise3|float fbm/g, (q) => q.replace(/(float|vec2) /, '$1 s_')).replace(/\b(h11|h21|h22|h31|vnoise3|vnoise|fbm)\(/g, 's_$1(').replace(/s_s_/g, 's_')}
-      varying vec2 vPt; varying vec3 vO; varying vec3 vON; uniform float uAge; float pR,pM; vec3 pB;
+      varying vec2 vPt; varying vec3 vO; varying vec3 vON; uniform float uAge; float pR,pM,pH;
       float band(float d,float w){ float f=fwidth(d)+1e-4; return 1.-smoothstep(w-f,w+f,abs(d)); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-      { float k=floor(vPt.x+.5),age=uAge*vPt.y; vec3 c=diffuseColor.rgb; float n1=s_vnoise3(vO*2.1),n2=s_vnoise3(vO*7.3+3.),n3=s_vnoise3(vO*31.); pR=.55; pM=0.; pB=vec3(0.); float up=vON.y;
+      { float k=floor(vPt.x+.5),age=uAge*vPt.y; vec3 c=diffuseColor.rgb; float n1=s_vnoise3(vO*2.1),n2=s_vnoise3(vO*7.3+3.),n3=s_vnoise3(vO*31.); pR=.55; pM=0.; pH=0.; /* pH = height in metres: what the bump below is made from */ float up=vON.y;
         if(k<.5||k>5.5){ // paint: panel seams, rivets, chips down to primer and metal, streaks
           float seam=0.,riv=0.; if(k<.5){ seam=band(fract(vO.z*1.35+.2)-.5,.006); riv=(1.-smoothstep(.0045,.0085,length(vec2(abs(fract(vO.z*1.35+.2)-.5)/1.35-.028,(fract(atan(vO.x,vO.y-1.02)*9.5)-.5)*.055)))); }
           if(k>5.5&&k<6.5){ seam=band(fract(vO.x*1.18)-.5,.005)+band(vO.z+.55,.006); riv=(1.-smoothstep(.0045,.0085,length(vec2(abs(fract(vO.x*1.18)-.5)/1.18-.024,(fract(vO.z*16.)-.5)*.0625)))); }
@@ -59,13 +59,15 @@ export function paintMaterial(ctx, age, key = 'story') {
           float fade=.5+.5*n1; c=mix(c,mix(vec3(dot(c,vec3(.3,.6,.1))),c,.72)*1.05,age*.6*fade); c*=1.-.16*(1.-n2)*(.10+.90*age);
           float n4=s_vnoise3(vO*15.+9.),ch=smoothstep(.745-.115*age,.775-.105*age,n4*.55+n3*.30+n1*.15)*smoothstep(.12,.40,age); float neu=1.-smoothstep(.0,.35,age),dust=smoothstep(.02,.12,age)*(1.-smoothstep(.3,.6,age))*(.35+.65*n1)*smoothstep(-.1,.9,up); c=mix(c,vec3(.62,.54,.42),dust*.20); c=mix(c,mix(vec3(.60,.55,.46),vec3(.40,.37,.34),n3),ch*.85); pR=mix(mix(mix(.34,.62,age),.17+.05*n1+.5*dust,neu),.42,ch); pM=ch*.75;
           float streak=smoothstep(.62,.9,s_vnoise(vec2(vO.z*11.+vO.x*7.,vO.y*1.3)))*(1.-abs(up)); c*=1.-.42*streak*age; c=mix(c,vec3(.30,.13,.06),smoothstep(.55,.95,n1*.5+streak*.55)*age*.55);
-          c*=1.-mix(.55,.38,neu)*seam; c=mix(c,c*1.25,riv*mix(.7,.45,neu)); pB=vec3(0.,0.,0.); }
-        else if(k<1.5){ float r=smoothstep(.45,.8,n1*.6+n2*.5-.25+.3*age); c=mix(c*(.86+.28*n3),vec3(.33,.16,.07)*(.7+.6*n2),r*age); pR=mix(.30+.2*n2,.9,r*age); pM=mix(.92,.15,r*age); }
-        else if(k<2.5){ float cr=smoothstep(.42,.5,abs(s_vnoise3(vO*46.)-.5)*2.); float lw=smoothstep(.0,.4,age); c*=mix(.90,.72,lw)+mix(.14,.40,lw)*n2+.08*n3; c*=1.-mix(.07,.18,lw)*(1.-cr); pR=mix(.42,.62,lw)+.12*n3; }
-        else if(k<3.5){ float g=s_vnoise(vec2(dot(vO,vec3(1.,.13,.21))*2.2,dot(vO,vec3(.2,9.,13.))*2.6)),h=s_vnoise(vec2(vO.x*5.+vO.y*3.,vO.z*70.+vO.y*61.)); c*=.62+.5*g+.2*h; c=mix(c,vec3(dot(c,vec3(.33)))*1.06,age*.45); pR=.78; }
-        else if(k<4.5){ vec2 w=vec2(vO.x+vO.y*.37,vO.z+vO.y*.61)*150.; float t=.5+.25*sin(w.x)+.25*sin(w.y); float far=clamp(fwidth(w.x)*.35,0.,1.); c*=mix(.82+.3*t,.97,far)*(.8+.35*n1); c=mix(c,c*vec3(.78,.80,.66),age*smoothstep(.4,.8,n2)*.8); pR=.95; }
-        else { c*=.8+.4*n2; pR=.86; }
-        float moss=smoothstep(.52,.80,n2*.5+n1*.55)*smoothstep(.25,.8,up)*smoothstep(.35,.95,age); c=mix(c,vec3(.10,.17,.035)*(.6+.9*n3),moss*.92); pR=mix(pR,.96,moss); pM*=1.-moss; diffuseColor.rgb=c; }`)
+          c*=1.-mix(.55,.38,neu)*seam; c=mix(c,c*1.25,riv*mix(.7,.45,neu)); pH=.0016*riv-.0026*seam-.0007*ch*(.6+.8*n3)+(k<.5?.010:.006)*s_vnoise3(vO*vec3(5.,5.,4.)+9.)+.0022*age*n2; }
+        else if(k<1.5){ float r=smoothstep(.45,.8,n1*.6+n2*.5-.25+.3*age); c=mix(c*(.86+.28*n3),vec3(.33,.16,.07)*(.7+.6*n2),r*age); pR=mix(.30+.2*n2,.9,r*age); pM=mix(.92,.15,r*age); pH=.0010*n3*(.4+r*age*1.6)+.0024*n2; }
+        else if(k<2.5){ float cr=smoothstep(.42,.5,abs(s_vnoise3(vO*46.)-.5)*2.); float lw=smoothstep(.0,.4,age); c*=mix(.90,.72,lw)+mix(.14,.40,lw)*n2+.08*n3; c*=1.-mix(.07,.18,lw)*(1.-cr); pR=mix(.42,.62,lw)+.12*n3; pH=.0022*cr*(.5+lw)+.0100*s_vnoise3(vO*9.); }
+        else if(k<3.5){ float g=s_vnoise(vec2(dot(vO,vec3(1.,.13,.21))*2.2,dot(vO,vec3(.2,9.,13.))*2.6)),h=s_vnoise(vec2(vO.x*5.+vO.y*3.,vO.z*70.+vO.y*61.)); c*=.62+.5*g+.2*h; c=mix(c,vec3(dot(c,vec3(.33)))*1.06,age*.45); pR=.78; pH=.0016*h+.0030*g; }
+        else if(k<4.5){ vec2 w=vec2(vO.x+vO.y*.37,vO.z+vO.y*.61)*150.; float t=.5+.25*sin(w.x)+.25*sin(w.y); float far=clamp(fwidth(w.x)*.35,0.,1.); c*=mix(.82+.3*t,.97,far)*(.8+.35*n1); c=mix(c,c*vec3(.78,.80,.66),age*smoothstep(.4,.8,n2)*.8); pR=.95; pH=.0007*t*(1.-far)+.022*s_vnoise3(vO*4.3)+.006*s_vnoise3(vO*13.); }
+        else { c*=.8+.4*n2; pR=.86; pH=.0014*n3+.0020*n2; }
+        float moss=smoothstep(.52,.80,n2*.5+n1*.55)*smoothstep(.25,.8,up)*smoothstep(.35,.95,age); c=mix(c,vec3(.10,.17,.035)*(.6+.9*n3),moss*.92); pR=mix(pR,.96,moss); pM*=1.-moss; pH+=moss*.007*(.4+n3); diffuseColor.rgb=c; }`)
+      .replace('#include <normal_fragment_maps>', `{ vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),r1=cross(py,normal),r2=cross(normal,px); float d=dot(px,r1),far=length(vViewPosition); if(abs(d)>1e-12){ vec3 g=(dFdx(pH)*r1+dFdy(pH)*r2)/d; float l=length(g); normal=normalize(normal-g*(min(l,.8)/max(l,1e-5))*(1.-smoothstep(14.,30.,far))); } } // bump from the painted height, no texture and no tangents (Mikkelsen 2010)
+#include <normal_fragment_maps>`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=pR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=pM;');
   });
   return ctx.weatherize(m);

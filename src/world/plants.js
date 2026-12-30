@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep, rng, noise2 } from '../core/util.js';
 import { patch, NOISE } from '../core/shaderlib.js';
+import { RELIEF, reliefUniform, reliefDefines } from '../core/relief.js';
 import { foliageTexture, barkTextures, foliageKinds } from './trees.js';
 import { loadTrees, NO } from './treegen.js';
 import { registerLimbs, climbable, climbTop } from './limbs.js';
@@ -100,6 +101,7 @@ void wood(inout vec3 p,mat4 bm){
 const BARK_FS = /* glsl */`
 uniform mediump sampler2DArray uBarkC,uBarkN; varying vec4 vMa,vMb,vWood; flat varying vec2 vBid; varying vec3 vBw; vec2 gDh; float gMoss,gRough; vec3 gEmit; uniform float uTime;
 ${IGN}
+${RELIEF}
 /** One look-up that never repeats: slow noise cuts the bark into patches, each patch reads another part of the tile, and where two meet the higher ridge wins. */
 void tap(vec2 u,vec2 dx,vec2 dy,float L,float w,inout vec4 c,inout vec4 n,inout vec2 dh){
   float q=vnoise(u*vec2(.75,.5)+vMb.w*37.)*9.+vMb.w*11., i=floor(q), f=q-i; vec2 o=fract(vec2(.618,.7549)*i+.13); vec4 a=textureGrad(uBarkC,vec3(u+o,L),dx,dy), b=textureGrad(uBarkN,vec3(u+o,L),dx,dy);
@@ -107,19 +109,36 @@ void tap(vec2 u,vec2 dx,vec2 dy,float L,float w,inout vec4 c,inout vec4 n,inout 
   c+=a*w; n+=b*w; vec2 s=b.xy*2.-1.; dh+=vec2(dot(s,dx),dot(s,dy))*w; }
 /** Bark on a straightened limb: two flat projections along the grain, across x and across y, joined where they meet at 45 degrees. */
 void along(vec3 m,vec3 mx,vec3 my,float L,float k,inout vec4 c,inout vec4 n,inout vec2 dh){ vec2 a=m.xy*m.xy; float w=smoothstep(.34,.66,a.x/(a.x+a.y+1e-6)); if(w>.01) tap(m.yz*k,mx.yz*k,my.yz*k,L,w,c,n,dh); if(w<.99) tap(m.xz*k+vec2(.37,.0),mx.xz*k,my.xz*k,L,1.-w,c,n,dh); }
-void barkColor(inout vec4 diffuse){
+/** Depth of the bark: the ridges are walked along the view ray and shade each other (core/relief.js). Works on whichever straightened limb and side is strongest here, and moves all coordinates along. */
+vec3 bA,bB,bUV; vec2 bU,bD,bUs; float bLod,bDep,bSh=1.,bCav=1.;
+float barkH(vec2 u){ return (textureLod(uBarkN,vec3(u,bUV.z),bLod).z-.62)*bDep; }
+#define BARKH(e) barkH(bU+bD*(e))
+void barkRelief(float L,float k,float dep,vec3 ax,vec3 ay,vec3 bx,vec3 by,vec3 view,vec3 N,vec3 sun){
+  bA=vMa.xyz; bB=vMb.xyz; float cd=length(view); if(cd>uRelief.y) return; vec3 V=-view/cd,px=dFdx(view),py=dFdy(view); float nv=dot(V,N); bool B=vMa.w>.5; vec3 m=B?bB:bA,mx=B?bx:ax,my=B?by:ay; vec2 q=m.xy*m.xy; float w=q.x/(q.x+q.y+1e-6); bool side=w>.5;
+  vec2 u=side?m.yz:m.xz+vec2(.37/k,0.),ux=side?mx.yz:mx.xz,uy=side?my.yz:my.xz; u*=k; ux*=k; uy*=k; float p=vnoise(u*vec2(.75,.5)+vMb.w*37.)*9.+vMb.w*11.,i=floor(p),f=p-i; f=max(f-.62,0.)/.38; if(f>.5) i+=1.; bUV=vec3(0.,0.,L); u+=fract(vec2(.618,.7549)*i+.13);
+  float sure=smoothstep(.5,.85,B?vMa.w:1.-vMa.w)*smoothstep(.5,.8,side?w:1.-w)*(1.-.7*(1.-abs(f*2.-1.))*step(.001,f)); bDep=dep*sure; if(bDep<.001) return; bLod=max(log2(sqrt(min(dot(ux,ux),dot(uy,uy)))*BRES)+.3,0.); float e=0.,near=smoothstep(uRelief.x,uRelief.x*.58,cd),full=bDep; bU=u;
+#if POM > 0
+  if(near>0.&&nv>.02){ vec2 s=reliefScreen(V/max(nv,.3),px,py,N); bD=s.x*ux+s.y*uy; bDep*=near*min(1.,.3+nv*1.4); float ln=length(bD)*bDep; if(ln<.4){ RELIEF_WALK(BARKH,.38*bDep,-.62*bDep,ln*BRES*exp2(-bLod)*.28,e) bU+=bD*e; bA+=(s.x*ax+s.y*ay)*e; bB+=(s.x*bx+s.y*by)*e; e*=full/max(bDep,1e-4); } bDep=full; }
+  else
+#endif
+  e=BARKH(0.);
+  if(near>.5&&nv<.36){ // the outline: a ray that only grazes the trunk gets through where a groove is deeper than the graze
+    vec3 T=V-N*nv; float tl=length(T); if(tl>.1){ T/=tl; vec2 s=reliefScreen(T,px,py,N); float R=clamp(1./max(length(s.x*dFdx(N)+s.y*dFdy(N)),.3),.05,2.); if(barkH(u-(s.x*ux+s.y*uy)*R*nv)<-R*nv*nv*.5-.001) discard; } }
+  bLod+=.5; float fd=smoothstep(uRelief.y,uRelief.y*.6,cd); { float h=e/bDep+.62,hb=textureLod(uBarkN,vec3(bU,L),max(bLod,1.)+3.5).z; bCav=mix(1.,clamp(1.+(h-hb)*1.3,.5,1.2),fd*sure); }
+  float nl=dot(N,sun); if(nl>.02){ vec2 s=reliefScreen(sun/max(nl,.2),px,py,N); bD=s.x*ux+s.y*uy; float lk=reliefLooks(cd),rise=max(.38*bDep-e,.0005); if(length(bD)*rise<.4){ RELIEF_SUN(BARKH,e,lk>1.?rise:rise*.5,lk,bSh) bSh=mix(1.,bSh,fd); } } }
+void barkColor(inout vec4 diffuse,vec3 view,vec3 N,vec3 sun){
   if(abs(vBid.y)<.999){ float d=ign(gl_FragCoord.xy); if(vBid.y>=0.?d>vBid.y:d<-vBid.y) discard; }                                                                 // cross-fade between levels of detail
   gEmit=vec3(0.); if(vBid.x>8.5){ // a face the laser left: toasted wood with its year rings, black at the edge, glowing for a moment. vMa.xy = place on it, vMa.w = 0 middle .. 1 rim, vMb.x = when
     vec2 q=vMa.xy; float R=length(q)+.012*vnoise(q*9.)+.02*vnoise(q*2.3+vMb.w*9.), w=fwidth(R)*70., ring=mix(.5+.5*sin(R*230.+vnoise(q*4.)*3.),.5,smoothstep(.8,2.4,w)), g=vnoise(q*vec2(140.,133.)), a=atan(q.y,q.x), ray=smoothstep(.75,1.,sin(a*37.+vnoise(q*7.)*5.)), scorch=clamp(.42+.5*vnoise(q*13.)-.25*vnoise(q*31.)+.55*smoothstep(.72,1.,vMa.w),0.,1.);
     vec3 k=mix(vec3(.33,.185,.085),vec3(.52,.33,.17),ring*.8+.2*g)*(1.-.2*ray); diffuse.rgb=mix(k,vec3(.022,.016,.012),scorch); gRough=mix(.7,.95,scorch); gMoss=0.; gDh=vec2(dFdx(ring),dFdy(ring))*.0012+vec2(dFdx(g),dFdy(g))*.0015; float t=max(uTime-vMb.x,0.), h=exp(-t*.55)*(.35+.9*vnoise(q*17.+t*.4))*smoothstep(.2,.9,scorch+.25*exp(-t)); gEmit=vec3(1.,.17,.015)*h*h*4.+vec3(1.,.5,.12)*pow(h,6.)*6.; return; }
-  float L=vBid.x; vec4 c=vec4(0.),n=vec4(0.); vec2 dh=vec2(0.); vec3 ax=dFdx(vMa.xyz),ay=dFdy(vMa.xyz),bx=dFdx(vMb.xyz),by=dFdy(vMb.xyz); float k=L<.5?1.05:L<1.5?.82:L<2.5?1.25:.8, hgt=L<.5?.020:L<1.5?.036:L<2.5?.012:.03;
+  float L=vBid.x; vec4 c=vec4(0.),n=vec4(0.); vec2 dh=vec2(0.); vec3 ax=dFdx(vMa.xyz),ay=dFdy(vMa.xyz),bx=dFdx(vMb.xyz),by=dFdy(vMb.xyz); float k=L<.5?1.05:L<1.5?.82:L<2.5?1.25:.8, hgt=L<.5?.030:L<1.5?.050:L<2.5?.016:.04; if(L<2.5) barkRelief(L,k,hgt,ax,ay,bx,by,view,N,sun);
   if(L>2.5){ vec3 g=abs(normalize(cross(dFdx(vBw),dFdy(vBw)))); g=pow(g,vec3(6.)); g/=g.x+g.y+g.z; tap(vBw.zy*k,dFdx(vBw.zy)*k,dFdy(vBw.zy)*k,3.,g.x,c,n,dh); tap(vBw.xz*k,dFdx(vBw.xz)*k,dFdy(vBw.xz)*k,3.,g.y,c,n,dh); tap(vBw.xy*k,dFdx(vBw.xy)*k,dFdy(vBw.xy)*k,3.,g.z,c,n,dh); }
-  else { float w=vMa.w; if(w<.985) along(vMa.xyz,ax,ay,L,k,c,n,dh); if(w>.015){ vec4 c2=vec4(0.),n2=vec4(0.); vec2 d2=vec2(0.); along(vMb.xyz,bx,by,L,k,c2,n2,d2); w=smoothstep(.2,.8,w+(n2.z-n.z)*.35*step(w,.985)); if(vMa.w>=.985) w=1.; c=mix(c,c2,w); n=mix(n,n2,w); dh=mix(dh,d2,w); } }
-  vec2 e=(abs(vMa.x)>abs(vMa.y)?vMa.yz:vMa.xz)*k*4.3; vec4 mi=texture(uBarkN,vec3(e,L)); float nearK=smoothstep(7.,2.,length(vBw-cameraPosition)); c.rgb*=mix(1.,.62+.62*mi.z,nearK*.8);
+  else { float w=vMa.w; if(w<.985) along(bA,ax,ay,L,k,c,n,dh); if(w>.015){ vec4 c2=vec4(0.),n2=vec4(0.); vec2 d2=vec2(0.); along(bB,bx,by,L,k,c2,n2,d2); w=smoothstep(.2,.8,w+(n2.z-n.z)*.35*step(w,.985)); if(vMa.w>=.985) w=1.; c=mix(c,c2,w); n=mix(n,n2,w); dh=mix(dh,d2,w); } }
+  vec2 e=(L>2.5?vMa.xz:abs(bA.x)>abs(bA.y)?bA.yz:bA.xz)*k*4.3; vec4 mi=texture(uBarkN,vec3(e,L)); float nearK=smoothstep(7.,2.,length(vBw-cameraPosition)); c.rgb*=mix(1.,.62+.62*mi.z,nearK*.8);
   float ns=vnoise(vBw.xz*2.1+vBw.y*1.3)*.55+vnoise(vBw.zy*6.)*.45, fine=vnoise(vBw.xy*46.+vBw.z*31.); float mb=vnoise(vBw.xz*.9+vBw.y*.7+3.)*.6+vnoise(vBw.xz*2.7-vBw.y*1.9)*.4; gMoss=smoothstep(.50,.80,vWood.y*.54+mb*.95+ns*.34-.50+(n.z-.5)*.30);
   vec3 mc=mix(vec3(.022,.032,.010),vec3(.082,.102,.030),clamp(fine*.5+vnoise(vBw.xy*9.+vBw.z*7.)*.6-.08,0.,1.));
   c.rgb*=.70+.60*(vnoise(vec2(vBw.x+vBw.z,vBw.y*.45)*1.3)*.6+ns*.4); // large, soft patches: the tile must not show
-  diffuse.rgb=mix(c.rgb*(.84+.3*vMb.w),mc,gMoss*.93)*mix(.66,1.06,n.w);
+  diffuse.rgb=mix(c.rgb*(.84+.3*vMb.w),mc,gMoss*.93)*mix(.66,1.06,n.w)*mix(1.,bCav,.4);
   if(vWood.z>.002){ // burnt (mayhem/fire.js): black scales, embers in the cracks between them while it burns
     float bk=smoothstep(0.,.3,vWood.z*1.3-ns*.55-(1.-n.z)*.2), cr=smoothstep(.62,.30,n.z+.25*fine-.10); diffuse.rgb=mix(diffuse.rgb,vec3(.014,.012,.011)*(.45+1.5*n.z),bk); gMoss*=1.-bk; float g=bk*vWood.w*(cr*(.35+.65*vnoise(vBw.xy*3.1+vBw.z*2.3+uTime*.7))+bk*(1.-bk)*2.2); gEmit+=vec3(1.,.13,.012)*g*3.6+vec3(1.,.46,.09)*g*g*g*4.; }
  gRough=mix(.97-.2*n.z,.98,gMoss); gDh=dh*128.*hgt*mix(1.,.45,gMoss)+vec2(dFdx(fine),dFdy(fine))*.012*gMoss*nearK;
@@ -187,7 +206,7 @@ export async function createPlants(ctx) {
 
   // ================================================================ materials
   const cat = Array.from({ length: NB }, () => new THREE.Vector4(0, -99, 0, 0.1));
-  const uni = { uTreeTex: { value: treeTex }, uCluTex: { value: cluTex }, uLimbTex: { value: limbTex }, uDistTex: { value: distTex }, uCat: { value: cat }, uFol: { value: folTex }, uFolS: { value: S }, uStrip: { value: 0 }, uDroop: { value: 0 }, uCold: { value: 0 }, uHeat: { value: 0 }, uTime: U.uTime, uPlayer: U.uPlayer, uBarkC: { value: bark.col }, uBarkN: { value: bark.nrm } };
+  const uni = { uTreeTex: { value: treeTex }, uCluTex: { value: cluTex }, uLimbTex: { value: limbTex }, uDistTex: { value: distTex }, uCat: { value: cat }, uFol: { value: folTex }, uFolS: { value: S }, uStrip: { value: 0 }, uDroop: { value: 0 }, uCold: { value: 0 }, uHeat: { value: 0 }, uTime: U.uTime, uPlayer: U.uPlayer, uBarkC: { value: bark.col }, uBarkN: { value: bark.nrm }, uRelief: reliefUniform(ctx) };
   const vsFol = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${FOLIAGE_VS}`).replace('void main() {', 'void main() {\nfoliage();').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=gN;').replace('#include <begin_vertex>', 'vec3 transformed=gP;'); };
   const leafMat = (cards) => { const m = patch(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.58, metalness: 0, defines: cards ? { STANDARD: '', CARDS: '' } : { STANDARD: '' } }), 'leaf' + cards, uni, (s) => { vsFol(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${FOLIAGE_FS}`)
     .replace('#include <map_fragment>', /* glsl */`vec4 ft=folTex(); vec3 lc=ft.rgb; float tn=vFtint.x;
@@ -209,9 +228,10 @@ export async function createPlants(ctx) {
   const mLeafD = leafDepth(0), mCardD = leafDepth(1);
   const vsBark = (s) => { s.vertexShader = s.vertexShader.replace('#include <batching_pars_vertex>', `#include <batching_pars_vertex>\n${BARK_VS}`).replace('#include <begin_vertex>', 'vec3 transformed=position;\n#ifdef USE_BATCHING\n wood(transformed,batchingMatrix); batchingMatrix=mat4(1.);\n#else\n wood(transformed,mat4(1.));\n#endif\n'); };
   const mBark = patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), 'bark', uni, (s) => { vsBark(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${BARK_FS}`)
-    .replace('#include <map_fragment>', 'barkColor(diffuseColor);').replace('#include <normal_fragment_maps>', 'roughnessFactor=gRough; normal=bump(-vViewPosition,normal,gDh);\n#include <normal_fragment_maps>')
+    .replace('#include <map_fragment>', 'barkColor(diffuseColor,-vViewPosition,normalize(vNormal),\n#if NUM_DIR_LIGHTS > 0\n directionalLights[0].direction\n#else\n vec3(0.,1.,0.)\n#endif\n);').replace('#include <normal_fragment_maps>', 'roughnessFactor=gRough; normal=bump(-vViewPosition,normal,gDh);\n#include <normal_fragment_maps>')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=gEmit;')
-    .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n { float ao=vWood.x; reflectedLight.indirectDiffuse*=ao*ao; reflectedLight.indirectSpecular*=ao*ao; reflectedLight.directDiffuse*=mix(1.,ao,.55); reflectedLight.directSpecular*=ao; }'); });
+    .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n { float ao=vWood.x; reflectedLight.indirectDiffuse*=ao*ao; reflectedLight.indirectSpecular*=ao*ao; ao*=min(bCav,1.); reflectedLight.indirectDiffuse*=min(bCav,1.); reflectedLight.directDiffuse*=mix(1.,ao,.55)*bSh; reflectedLight.directSpecular*=ao*bSh; }'); });
+  mBark.defines = { ...mBark.defines, BRES: bark.nrm.image.width.toFixed(1) }; reliefDefines(mBark, q); events.on('quality', () => reliefDefines(mBark, ctx.quality));
   // vnoise comes from NOISE inside weatherize, which is patched in after this and lands above BARK_FS
   ctx.weatherize(mBark, { snow: 1, wet: 1 }); const mBarkD = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), 'barkD', uni, (s) => vsBark(s));
 
