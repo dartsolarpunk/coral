@@ -122,9 +122,9 @@ const FRAG_HAIR = /* glsl */`
       float hair=st.r*1.14-tuft*vWet*.30*s, w=smoothstep(s-soft,s+soft,hair)*(1.-exp(-dt*mix(5200.,700.,s)))*(1.-a); a+=w; aS+=w*s; aT+=w*t; aI+=w*st.g; aO+=w*o; aA+=w*pow(s,.7); }
     if(disc>0.&&end<.0449){ float w=1.-a; aI+=w*.4; aT+=w*end; a=1.; } float r=1./max(a,1e-4);
   #ifdef FUR_FRINGE
-    if(a>=.2||a<.02) discard;
+    if(a>=.2||a<.02||c>=.06) discard;
   #else
-    if(a<.2) discard; a=1.;
+    if(a<.2&&c<.06) discard; a=1.; // only the outline is see-through, not a crease
   #endif
      hairS=aS*r; hairId=aI*r;
     vec2 root=vMapUv+(lat*aT*r-aO*r*.8)*m; vec4 tex=textureGrad(map,root,dFdx(vMapUv),dFdy(vMapUv)); diffuseColor*=tex;
