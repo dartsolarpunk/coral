@@ -319,7 +319,7 @@ def segment(s, P, I, N):
     inner = isin('hindU') & (n[:, 0] < -.15) & (y < .56) & (x < .115); ch[inner] = CID['hindIn']
     sf = (y < .030) & (n[:, 1] < -.35); ch[sf & (z > 0)] = CID['soleF']; ch[sf & (z < 0)] = CID['soleH']
     e = isin('earL') & (y > .772); fwd = nrm([.50, 0, 1.]); ch[e] = np.where(n[e] @ fwd > .12, CID['earIn'], CID['earOut'])
-    m = (dep < -.0030) & (z > .755) & (z < .945) & (y < .70) & (y > .64); ch[m] = np.where(y[m] > mouth_line(z[m]), CID['mouthU'], CID['mouthL']); so = (np.linalg.norm(c - EYE, axis=1) < EYE_R + .0012) & (((c - EYE) * n).sum(1) < .3 * EYE_R); ch[so] = CID['socket']
+    m = (dep < -.0030) & (z > .755) & (z < .945) & (y < .70) & (y > .64); ch[m] = np.where(y[m] > mouth_line(z[m]), CID['mouthU'], CID['mouthL']); so = (np.linalg.norm(c - EYE, axis=1) < EYE_R + .0012) & (((c - EYE) * n).sum(1) < .3 * EYE_R) | (np.linalg.norm(c - EYE, axis=1) < .026) & (dep < -.0012) & ((c - EYE) @ GAZE > -.002); ch[so] = CID['socket']
     # clean: majority vote, then absorb islands
     e = np.sort(np.concatenate([I[:, [0, 1]], I[:, [1, 2]], I[:, [2, 0]]]), 1); f = np.tile(np.arange(len(I)), 3); o = np.lexsort((e[:, 1], e[:, 0])); e, f = e[o], f[o]; q = np.nonzero((e[1:] == e[:-1]).all(1))[0]; a, b = f[q], f[q + 1]; el = np.linalg.norm(P[e[q, 0]] - P[e[q, 1]], axis=1)
     K = len(CHARTS); adj = sp.csr_matrix((np.concatenate([el, el]), (np.concatenate([a, b]), np.concatenate([b, a]))), (len(I),) * 2); hard = np.isin(ch, [CID['mouthU'], CID['mouthL'], CID['socket']])
@@ -431,7 +431,7 @@ def stage_color(size=2048):
     from scipy.ndimage import distance_transform_edt; _, (iy, ix) = distance_transform_edt(~k, return_indices=True); out = out[iy, ix]; im = Image.fromarray((out ** (1 / 2.2) * 255 + .5).astype(np.uint8)); im.save(C + '/color.png'); im.save(ROOT + '/assets/panther-color.webp', quality=90, method=6); print('webp %d KB' % (os.path.getsize(ROOT + '/assets/panther-color.webp') // 1024))
 def noseleather(p):
     """1 inside the bare nose: a T with a rounded top that narrows to the philtrum."""
-    hw = np.interp(p[:, 1], [.7025, .7045, .7090, .7150, .7200, .7270, .7330, .7385, .7430, .7462, .7480], [.0004, .0070, .0185, .0258, .0278, .0278, .0258, .0218, .0163, .0100, .0004]); t = np.clip((1.05 - np.abs(p[:, 0]) / hw) / .10, 0, 1); q = np.clip((p[:, 2] - .938) / .008, 0, 1); return t * t * (3 - 2 * t) * q
+    hw = np.interp(p[:, 1], [.7025, .7045, .7090, .7150, .7200, .7270, .7320, .7360, .7385, .7400, .7410], [.0004, .0070, .0180, .0245, .0262, .0255, .0232, .0190, .0135, .0075, .0004]); t = np.clip((1.05 - np.abs(p[:, 0]) / hw) / .10, 0, 1); q = np.clip((p[:, 2] - .938) / .008, 0, 1); return t * t * (3 - 2 * t) * q * ((p[:, 1] > .7025) & (p[:, 1] < .7410))
 def nostril(p): return np.minimum(segdist(p, (.0095, .7110, .9665), (.0170, .7150, .9630)), segdist(p, (.0170, .7150, .9630), (.0222, .7183, .9575)))
 def paint(s, c, p, n, ch):
     """Hand-painted touches in linear RGB: pads, nose leather, lips, eye liner, ears, mouth."""

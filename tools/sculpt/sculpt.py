@@ -79,7 +79,7 @@ for p_, w, a in (
     ([(-.36, .385), (-.46, .305), (-.525, .25)], .0072, -.0018), ([(-.49, .335), (-.545, .27), (-.567, .235)], .0052, .0018), ([(-.52, .30), (-.555, .25)], .0045, -.0016),  # calf, Achilles
     ([(.305, .385), (.318, .27), (.327, .17)], .0052, -.0015), ([(.282, .375), (.297, .27), (.303, .17)], .0050, -.0014), ([(.33, .37), (.340, .28), (.338, .18)], .0045, -.0011), ([(.32, .40), (.309, .33), (.322, .25), (.314, .19)], .0024, .0008)): line(side(p_), w * 1.9, a * MUSCLE, belly=.55 if a < 0 else 0.)
 for q in range(8): z0 = .175 - q * .046; line(side([(z0, .675), (z0 + .004, .60), (z0 + .030, .515)]), .0130, .0010)  # ribs under the coat
-for q, z0 in enumerate((.625, .592, .556, .515)): line([(.012, .80, z0), (.055, .765, z0 + .010), (.080, .70, z0 + .018), (.075, .64, z0 + .022)], .0048, -.0011)  # loose skin on the nape
+for q, z0 in enumerate((.625, .592, .556, .515)): line([(.012, .80, z0), (.055, .765, z0 + .010), (.080, .70, z0 + .018), (.075, .64, z0 + .022)], .0060, -.0006)  # loose skin on the nape
 for s_, c_ in (('f', 'carpus'), ('h', 'tarsus')):  # tendons fan out to the toes; skin creases over each joint
     for q in range(1, 5): a, b, c = B['%s%daL' % (s_, q)], B['%s%dbL' % (s_, q)], B[c_ + 'L']; up = np.array([0, .035, .004]); line([c * [1, 0, 1] + [(a[0] - c[0]) * .35, .115 if s_ == 'f' else .12, .022], (a + c * [1, 0, 1] + [0, .05, .02]) / 2 + up * .7, a + up * .75, b + up * .5], .0036, .0014)
     for q in range(1, 5):
@@ -95,9 +95,9 @@ line([(.010, .640, .944), (.030, .643, .925), (.040, .650, .890)], .0032, -.0009
 beds = []
 for row, (y0, nn) in enumerate(((.6985, 6), (.6910, 7), (.6840, 6), (.7050, 4), (.6785, 5))):
     for j in range(nn): z0 = .9360 - .0098 * j - .003 * (row % 2); beds.append((np.interp(z0, [.86, .88, .905, .92, .935], [.061, .0615, .0620, .0585, .0500]), y0 - .001 * j, z0))
-beds = snap(beds); db = cKDTree(beds).query(P, distance_upper_bound=.006)[0]; db = np.where(np.isfinite(db), db, 1.); A += .00062 * np.exp(-((db - .0016) / .0010) ** 2) - .00055 * np.exp(-(db / .0007) ** 2)
+beds = snap(beds); db = cKDTree(beds).query(P, distance_upper_bound=.006)[0]; db = np.where(np.isfinite(db), db, 1.); A += .00036 * np.exp(-((db - .0016) / .0010) ** 2) - .00055 * np.exp(-(db / .0007) ** 2)
 def seg(a, b): a, b = np.array(a), np.array(b); d = b - a; q = np.clip((P - a) @ d / (d @ d), 0, 1); return np.linalg.norm(P - a - q[:, None] * d, axis=1)
-nostril = np.minimum(seg((.0095, .7110, .9665), (.0170, .7150, .9630)), seg((.0170, .7150, .9630), (.0222, .7183, .9575))); hw = np.interp(y, [.7025, .7045, .7090, .7150, .7200, .7270, .7330, .7385, .7430, .7462, .7480], [.0004, .0070, .0185, .0258, .0278, .0278, .0258, .0218, .0163, .0100, .0004]); leather = ss(1.05, .95, x / hw) * ss(.938, .946, z)  # as noseleather() in bake-panther.py
+nostril = np.minimum(seg((.0095, .7110, .9665), (.0170, .7150, .9630)), seg((.0170, .7150, .9630), (.0222, .7183, .9575))); hw = np.interp(y, [.7025, .7045, .7090, .7150, .7200, .7270, .7320, .7360, .7385, .7400, .7410], [.0004, .0070, .0180, .0245, .0262, .0255, .0232, .0190, .0135, .0075, .0004]); leather = ss(1.05, .95, x / hw) * ss(.938, .946, z) * ((y > .7025) & (y < .7410))  # as noseleather() in bake-panther.py
 # bare skin: nose, pads, lips, mouth, lid rims
 lum = C.max(1); red = C[:, 0] > C[:, 2]; earin = (z < .76) & (y > .77) & (lum < .52); bare = np.maximum(red, ss(.56, .47, lum) * ~earin).astype(np.float32); inn = leather; bare = np.maximum(bare, inn); hole = ss(.0066, .0036, nostril); nose = bare * (z > .938) * (y > .700) * (1 - hole); pads = bare * ((y < .04)) * ~red
 for w_, f_, a_ in ((nose, 820, .00020), (pads, 560, .00030)):
