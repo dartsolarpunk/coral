@@ -6,7 +6,7 @@ import { BONES, BONE_INDEX } from './skeleton.js';
 import { patch } from '../core/shaderlib.js';
 
 /** Lids are shells that turn about the eye bone's X axis. Elevation of their rims at rest, and how far they turn to meet (radians). */
-export const LID = { up: 0.419, lo: -0.593, closeUp: 0.72, closeLo: -0.36 };
+export const LID = { up: 0.419, lo: -0.593, closeUp: 0.88, closeLo: -0.36, arch: 0.17 }; // arch: how much higher the upper rim stands in the middle than in the corners
 const LIMBUS = 0.80, BALL = 0.872, BULGE = 0.087;                // angle of the iris edge; radii as parts of eye.r
 
 /** Axes of the left eye: right (toward the outer corner), up, gaze. The right eye is its mirror image. */
@@ -28,7 +28,7 @@ function geometry(eye) {
   grid(1, 'head', 9, 44, (i, j, o) => { const w = (j / 44) * TAU, x = Math.cos(w), y = Math.sin(w), t0 = 1.17 - 0.17 * Math.max(0, -x) ** 6 * (1 + 0.3 * y) - 0.02 * Math.abs(y), k = Math.max(0, i) / 9, t = t0 + (i < 1 ? 0.14 * (1 - i) : k * 0.62), r = i < 1 ? BALL - 0.012 + 0.050 * Math.sqrt(Math.max(0, i)) : BALL + 0.038 + 0.10 * ((k - 1 / 9) / (8 / 9));
     const corner = step(0.15, 0.85, -x) + 0.3 * step(0.86, 1, x), p = r * Math.sin(t), z = r * Math.cos(t), r1 = BALL + 0.03, p1 = i < 1 ? p : r1 * Math.sin(t0) + 0.42 * k, z1 = i < 1 ? z : r1 * Math.cos(t0) + 0.62 * k ** 0.9; o.set((p + (p1 - p) * corner) * x, (p + (p1 - p) * corner) * y, z + (z1 - z) * corner); }, true); // in the corners it climbs to the skin
   // lids: lunes about the bone's X axis, so both rims meet along their whole length. The first rows roll over the edge
-  for (const [bone, e0, e1] of [['lidUp', LID.up, 2.1], ['lidLo', LID.lo, -2.05]]) grid(2, bone, 11, 30, (i, j, o) => { const d = Math.sign(e1 - e0), w = 0.07 + (j / 30) * 3.0, k = Math.min(1, i / 3), el = i < 3 ? e0 + d * 0.055 * (1 - Math.cos((k * Math.PI) / 2)) : e0 + d * 0.055 + (e1 - e0 - d * 0.055) * ((i - 3) / 8) ** 1.4, r = 0.968 + 0.020 * Math.sin((k * Math.PI) / 2); o.set(r * Math.cos(w), r * Math.sin(w) * Math.sin(el), r * Math.sin(w) * Math.cos(el)); }, false);
+  for (const [bone, e0, e1] of [['lidUp', LID.up, 2.1], ['lidLo', LID.lo, -2.05]]) grid(2, bone, 11, 30, (i, j, o) => { const d = Math.sign(e1 - e0), w = 0.07 + (j / 30) * 3.0, k = Math.min(1, i / 3), top = bone === 'lidUp', lift = top ? LID.arch * Math.sin(w) ** 4 * (1 - Math.max(0, i) / 11) : 0, el = lift + (i < 3 ? e0 + d * 0.055 * (1 - Math.cos((k * Math.PI) / 2)) : e0 + d * 0.055 + (e1 - e0 - d * 0.055) * ((i - 3) / 8) ** 1.4), r = (top ? 0.972 : 0.968) + 0.020 * Math.sin((k * Math.PI) / 2); o.set(r * Math.cos(w), r * Math.sin(w) * Math.sin(el), r * Math.sin(w) * Math.cos(el)); }, false);
   const g = new THREE.BufferGeometry(), set = (k, A, d) => g.setAttribute(k, new THREE.Float32BufferAttribute(A, d)); set('position', P, 3); set('normal', N, 3); set('aEye', E, 3); set('aSide', S, 1); set('aKind', K, 1);
   g.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(si, 4)); set('skinWeight', si.map((_, i) => (i % 4 ? 0 : 1)), 4); g.setIndex(I); return g;
 }
@@ -68,7 +68,7 @@ export function createEyes(ctx, eye) {
         float vein=smoothstep(.70,.9,eN(a,40.,sr*9.+eN(a,12.,sr*4.)*2.))*smoothstep(.8,1.,sr); vec3 scl=mix(vec3(.33,.27,.20),vec3(.34,.09,.06),vein*.5)*smoothstep(1.5,.75,sr);
         float limb=smoothstep(.655,.735,sr); c=mix(c,vec3(.010,.007,.006),smoothstep(.60,.69,sr)*.92); c=mix(c,scl,smoothstep(.735,.80,sr));
         // --- what stays with the head while the ball turns: the shade of the lids, the tear line, the moist bed, the lids themselves
-        vec3 H=normalize(vHead); vec2 lid=vSide>0.?uLid[0]:uLid[1]; float el=atan(H.y,H.z), cw=sqrt(max(0.,1.-H.x*H.x)), up=(lid.x-el)*cw, lo=(el-lid.y)*cw, hx=dot(H,uAxR);
+        vec3 H=normalize(vHead); vec2 lid=vSide>0.?uLid[0]:uLid[1]; float el=atan(H.y,H.z), cw=sqrt(max(0.,1.-H.x*H.x)), up=(lid.x+${LID.arch.toFixed(3)}*cw*cw*cw*cw-el)*cw, lo=(el-lid.y)*cw, hx=dot(H,uAxR);
         eyeShade=mix(.30,1.,smoothstep(-.02,.30,up))*mix(.55,1.,smoothstep(0.,.16,lo))*mix(.45,1.,smoothstep(1.02,.74,abs(hx))); eyeTear=exp(-pow((lo-.035)/.022,2.)); eyeWet=1.;
         if(vKind>.5){ float g=eN(fract(H.y*.5+.5),60.,hx*22.); c=mix(vec3(.23,.075,.065),vec3(.016,.012,.020),clamp(smoothstep(-.62,-.86,hx)+smoothstep(.66,.88,hx),0.,1.))*(.75+.5*g); pup=1.; eyeTear=.35*g; }
         if(vKind>1.5){ float edge=min(abs(up),abs(lo)); c=mix(vec3(.0025,.0035,.008),mix(uLidTint,uLidShut,smoothstep(.15,-.22,lid.x)),smoothstep(.015,mix(.42,.12,smoothstep(.15,-.22,lid.x)),edge))*(.8+.4*eN(fract(H.x*.5+.5),90.,el*30.)); c*=mix(1.,.30,smoothstep(.35,.95,abs(hx+.05)))*mix(.45,1.,smoothstep(.62,.18,edge)); eyeShade=1.; eyeTear=0.; eyeWet=.14*smoothstep(.10,.0,edge); }

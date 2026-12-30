@@ -1,0 +1,23 @@
+window.pair=(n)=>{ (window.shots||=[]).push(n); }; view(-3,20,.6,{hour:10,weather:'Clear',cx:-2,cz:-5,cy:1.7,tx:3,tz:6,ty:1.8,pre:6}); return stats()
+---
+ctx.setFx({rt:0,vol:0}); run(1); return stats()
+---
+ctx.setFx({rt:1,vol:1}); view(53,-27,-1.2,{hour:16.5,cx:-5,cz:2.5,cy:1.7,tx:3,tz:-1,ty:1.2,pre:6}); return stats()
+---
+ctx.setFx({rt:0,vol:0}); run(1); return stats()
+---
+ctx.setFx({rt:1,vol:1}); view(-31,41,-1.57,{hour:18,cx:4,cz:.6,cy:1.4,tx:-4,tz:-.4,ty:1.9,pre:6}); return stats()
+---
+ctx.setFx({rt:0,vol:0}); run(1); return stats()
+---
+ctx.setFx({rt:1,vol:1}); view(6,38,3.3,{hour:22.6,cx:4,cz:6,cy:1.2,tx:-3,tz:-7,ty:3.6,pre:6}); return stats()
+---
+ctx.setFx({rt:0,vol:0}); run(1); return stats()
+---
+ctx.setFx({rt:1,vol:1}); view(28,29,3.1,{hour:6.6,weather:'Clear',cx:1,cz:5,cy:1.6,tx:0,tz:-6,ty:1,pre:6}); return stats()
+---
+ctx.setFx({rt:0,vol:0}); run(1); return stats()
+---
+ctx.setFx({rt:1,vol:1}); view(12.5,60,3.3,{hour:13,weather:'Rain',cx:1,cz:4,cy:1.1,tx:-1,tz:-5,ty:.7,pre:6}); return stats()
+---
+ctx.setFx({rt:0,vol:0}); run(1); return stats()

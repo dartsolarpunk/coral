@@ -49,6 +49,10 @@ export async function createShards(ctx) {
     else if (kind === 'rock') { const b = L.BOULDERS[+n], q = s.ref || (s.ref = physics.statics.find((o) => o.tag === 'rock' && o.ref && (o.ref === b || o.ref.id === b.id))); s.pos.set(b.x, (q ? q.bb.max.y > 0 && q.radii ? q.c.y + q.radii.y : q.bb.max.y : L.height(b.x, b.z) + b.ry * 1.3) + 0.7, b.z); } };
   const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), eu = new THREE.Euler(), sc = V(), tp = V(); let syncT = 0;
 
+  // the piece of glass closest to the camera gets the live cube of its surroundings (world/mirror.js)
+  const pieces = [...lenses.map((l, i) => ({ key: 'lens' + i, pos: V(l.x, l.y, l.z), r: l.s })), { key: 'garden', pos: V(5.2, L.height(5.2, -31) + 1.5, -31), r: 2.4 }, { key: 'garden2', pos: V(0, L.height(0, -27.6) + 1.2, -27.6), r: 1 }]; let piece = null;
+  const nearest = (cam) => { let b = null, bd = 1e9; for (const p of pieces) { const d = Math.max(0, p.pos.distanceTo(cam) - p.r) - (p === piece ? 1 : 0); if (d < bd) { bd = d; b = p; } } for (const s of list) { if (s.found) continue; const d = s.pos.distanceTo(cam) - (piece === s ? 1 : 0); if (d < bd && d < 12) { bd = d; b = s; s.key ||= 'shard' + s.index; } } piece = b; if (b) ctx.mirror.glassAt(b.pos, bd, b.key); };
+
   const api = {
     total: N, found: list.filter((s) => s.found).length, shards: list, garden, caustics,
     reset() { for (const s of list) { s.found = false; s.scale = 1; } api.found = 0; save(); },
@@ -60,7 +64,7 @@ export async function createShards(ctx) {
           if (d < 1.1 && (s.where !== 'gate' || !gate || gateOpen)) { s.found = true; s.k = 0; api.found++; save(); burst.fire(s.pos); ctx.events.emit('shard', { index: s.index, pos: s.pos.clone(), total: N, found: api.found }); } }
         else { s.k = Math.min(1, s.k + dt * 2.8); if (s.k >= 1) continue; }
         const far = s.pos.distanceTo(cam); if (far > 260) continue; const k = s.found ? (1 - s.k) * (1 + s.k * 1.6) : 1; const h = 0.5 * k; eu.set(0.12 * Math.sin(t * 0.7 + s.index), t * (0.8 + (s.found ? s.k * 14 : 0)) + s.index * 1.7, 0.16); q4.setFromEuler(eu); tp.copy(s.pos); tp.y += Math.sin(t * 1.1 + s.index) * 0.06 + (s.found ? s.k * 0.7 : 0) + 0.04; m4.compose(tp, q4, sc.setScalar(Math.max(h, 1e-3))); mesh.setMatrixAt(n, m4); glow.set(n, tp, s.found ? (1 - s.k) * 2.5 : 1, dusk, far); n++; }
-      mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = true; glow.flush(n); burst.update(dt);
+      if (ctx.mirror) nearest(cam); mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = true; glow.flush(n); burst.update(dt);
     },
   };
   ctx.events.on('play', () => { let k = 0; for (const s of list) if (saved.includes(s.index) && s.found) ctx.events.emit('shard', { index: s.index, pos: s.pos.clone(), total: N, found: ++k, restored: true }); saved = []; });

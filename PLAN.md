@@ -22,6 +22,7 @@ A one-map browser game. The player is Justin's blue panther (assets/panther-grap
 | B Panther motion | src/panther/animator.js | `createAnimator(ctx, {bones, group})` -> `{update(dt, state), roar(), ...}` |
 | C Island + ocean | src/world/terrain.js, rocks.js, ocean.js | `createTerrain`, `createRocks`, `createOcean` |
 | D Plants | src/world/plants.js (+ trees.js, grass.js) | `createPlants(ctx)` -> `{update, trees}` |
+| Flora | src/world/flora/ (flora.js, species.js, leaftex.js) | `createFlora(ctx, {spots, forest, tex, grass, hanging})` -> `{update, stats, report(), skin(material), LAYER}`, also `ctx.flora` and `ctx.flowers`. Called by plants.js |
 | E Sky + weather | src/world/sky.js, weather.js, particles.js | `createWeather(ctx)` -> `{update, set(name), names}` |
 | F Player + HUD | src/game/controller.js, camera.js, hud.js, props.js | `createController(ctx, animator)`, `createCamera`, `createHud`, `createProps` |
 | G Wildlife, glass, sound | src/life/wildlife.js, src/life/shards.js, src/life/audio.js | `createWildlife`, `createShards`, `createAudio` |
@@ -69,3 +70,10 @@ Four helpers work at once, each in its own git worktree and branch. Fixed decisi
 - `face.update(dt, controller.state)` runs last in main.js, after pose, carry and camera. It reads `animator.info.mood` (squint, shut, sleep, pant, groom, roar, look) and writes eyes, lids, tongue, and the jaw during a lick or yawn. Nothing else should write those bones.
 - `ctx.face`: `lick(times)`, `yawn()`, `gaze.glance(worldPoint, sec)`, `gaze.slowBlink()`, `gaze.startle()`, `tongue.add(weight, {out, cup, p[4], y[4], r[4]})` for new tongue poses.
 - She looks at: the camera when it is close and in front, anything in `ctx.fight.targets`, `ctx.friends`, `ctx.carry.target`, the ground ahead when running, else around. The head follows wide looks when nobody steers (`info.glance` in animator.js).
+
+## Mirrors (src/world/mirror.js)
+- `ctx.mirror` draws the world again from where a reflection looks, right after the opaque pass (one line in pipeline.js). Water: Mirror Pond or the sea, one at a time. Glass: a live cube around the closest sphere, crystal or shard, plus a second cube with only Coral in it.
+- `ctx.mirror.cull(camera)` (set in main.js) makes plants and ground list themselves for that other camera. **If a new module culls by `ctx.camera` and should show up off screen in reflections, add its list call there.** The camera passed in stands where the player's camera stands and only its projection differs, so levels of detail stay as they are; plants.js has `list()` for it: only pick what is visible, move nothing (a full `update` with dt 0 gave 0/0 in the springs of the new trees). Keep `list()` when you rewrite plants.js.
+- New meshes on layer 0 join by themselves (scanned every 0.7 s). Left out: names matching `SKIP`, things too small or too heavy for their size (`TIER`: small, dense).
+- Another reflecting material: spread `ctx.mirror.uniforms` + `ctx.mirror.glsl` (needs HAZE) and call `mirrorRef(p, r, rough, dist)`, or `glassUniforms` + `glassGlsl` and call `around(p, d)`.
+- `?nomirror=1` plays without them, to compare looks and frame rate.
