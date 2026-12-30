@@ -291,6 +291,7 @@ Whoever adds or changes a button on the play screen goes by this.
 - `hud.addSwitch({label, get, set})` adds a switch under Controls in Settings, hidden until `.show(true)`.
 - Nothing that was cut is saved: a reload brings the island back whole, so no journey can be lost.
 - Checked in Node on Mesa: 304 shaders strict-valid, 16 trees of all kinds felled and settled, playtest same results as branch `trees` without it. `tools/laser-test.mjs` tests the geometry. Script cost 0.04 ms a frame worn, 0.25 ms firing.
+- The strap presses her coat flat: `ctx.uniforms.uPress` (a plane, read by `pressed()` in fur.js). Keep it when hair gets longer, or the strap sinks into the fur.
 - Gaps: not on a phone or tablet: frame rate while a trunk parts, how aiming with the thumb on the button feels. Leaves of a felled tree pass through things. Sea rocks and the loft cannot be cut.
 
 ## Coral's fur: real strands (src/panther/hair-solver.js, fur-sim.js, fur.js, coat.js)

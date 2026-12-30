@@ -53,6 +53,7 @@ export function createHeadset(ctx, { model }) {
         vec3 ink=mix(vec3(.10,.55,1.6),vec3(1.8,.22,.05),smoothstep(.7,1.,uHot)); float scan=.9+.1*sin(m.y*9.+uTime*3.); float rim=smoothstep(.86,1.,max(abs(q.x),abs(q.y)));
         vec3 c=blue*(.045+.10*rim)*(1.+uOn*.8)+ink*g*scan*(.35+.65*uOn)*.8+vec3(.35,.6,1.)*fr*.5; float a=.20+.22*rim+.4*fr; gl_FragColor=vec4(c,a); }` })); place(glass.geometry, V(), gaze, gUp); { const g = slab(W, H, 0.0082, 0.0014); glass.geometry.dispose(); glass.geometry = g; glass.position.copy(g0); glass.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(gx, gy, gaze)); } glass.renderOrder = 6; root.add(glass);
   const muzzle = Lz(0.055);
-  return { root, muzzle, U, size: 0.14, tris: body.geometry.attributes.position.count / 3,
+  const press = new THREE.Vector4(N.x, N.y, N.z, -N.dot(C.clone().add(joint))); // the coat lies flat under the strap (fur.js)
+  return { root, muzzle, U, press: (on) => { const u = (ctx.uniforms.uPress ||= { value: new THREE.Vector4() }); if (on) u.value.copy(press); else u.value.set(0, 0, 0, 9); }, size: 0.14, tris: body.geometry.attributes.position.count / 3,
     state(heat, fire, on, locked, t) { U.uHot.value = heat; U.uFire.value = fire; U.uOn.value = on; const k = locked ? 0.5 + 0.5 * Math.sin(t * 14) : 1; led.material.color.setRGB(lerp(0.05, 2.4, clamp(heat * 1.2)) * k, lerp(0.55, 0.12, heat) * k, lerp(2.6, 0.05, clamp(heat * 1.2)) * k); } };
 }
