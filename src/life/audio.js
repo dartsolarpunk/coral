@@ -1,5 +1,5 @@
 // Part G: sound. Everything is synthesised (synth.js makes the samples, this file mixes them).
-// createAudio(ctx) -> {unlock() from a tap, update(dt), setVolume(0..1), setMuted(b), setMusic(b), play(name,pos,opts)}. Silent-safe without WebAudio.
+// createAudio(ctx) -> {unlock() from a tap, update(dt), setVolume(0..1), setMuted(b), setMusic(b, level), wire(el), song(level), play(name,pos,opts)}. Silent-safe without WebAudio.
 import { BANK, render, outdoorIR } from './synth.js';
 import { ROAR } from './bigcat.js'; // her own voice: roar0-2, effort0-2, hurt, purr
 import { clamp, lerp, smoothstep, rng } from '../core/util.js';
@@ -9,8 +9,8 @@ const STEPS = { grass: 'grass', sand: 'sand', dirt: 'dirt', rock: 'rock', stone:
 
 export async function createAudio(ctx, opt = {}) {
   const { layout: L, physics, env, events } = ctx, P = ctx.player, AC = opt.context ? null : globalThis.AudioContext || globalThis.webkitAudioContext;
-  const pcm = {}, names = Object.keys(BANK); let volume = 0.85, muted = false, musicOn = true, g = null, made = 0;
-  const none = !AC && !opt.context;
+  const pcm = {}, names = Object.keys(BANK); let volume = 0.85, muted = false, musicOn = true, scoreV = 0.55, g = null, made = 0;
+  const none = !AC && !opt.context; let island = !!opt.context; // the island itself stays silent behind the title, where only the soundtrack plays
   // Samples are computed in small slices so loading keeps moving. Anything not ready yet is simply not heard.
   const bake = (async () => { if (none) return; for (let i = 0; i < names.length; i++) { pcm[names[i]] = render(names[i], i + 1); made++; if (g) toBuffer(names[i]); await new Promise((r) => setTimeout(r)); } })(); if (opt.wait) await bake;
 
@@ -18,8 +18,8 @@ export async function createAudio(ctx, opt = {}) {
 
   function build(ac) {
     const gain = (v, to) => { const n = ac.createGain(); n.gain.value = v; if (to) n.connect(to); return n; }, filt = (type, f, q, to) => { const n = ac.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; if (to) n.connect(to); return n; };
-    const out = ac.createDynamicsCompressor(); out.threshold.value = -9; out.knee.value = 8; out.ratio.value = 14; out.attack.value = 0.002; out.release.value = 0.22; const trim = gain(0.80, ac.destination); out.connect(trim); const hp = filt('highpass', 42, 0.6, out), master = gain(0, hp), wet = filt('lowpass', 20000, 0.5, master); // wet: closes when the camera is under water
-    g = { ac, buf: {}, loops: {}, master, wet, amb: gain(0.85, wet), sfx: gain(1, wet), mus: gain(0.55, wet), deep: gain(0, master), live: 0 };
+    const out = ac.createDynamicsCompressor(); out.threshold.value = -9; out.knee.value = 8; out.ratio.value = 14; out.attack.value = 0.002; out.release.value = 0.22; const trim = gain(0.80, ac.destination); out.connect(trim); const hp = filt('highpass', 42, 0.6, out), master = gain(0, hp), world = gain(island ? 1 : 0, master), wet = filt('lowpass', 20000, 0.5, world); // wet: closes when the camera is under water
+    g = { ac, buf: {}, loops: {}, master, wet, amb: gain(0.85, wet), sfx: gain(1, wet), mus: gain(musicOn ? scoreV : 0, wet), deep: gain(0, world), world, live: 0 }; g.duck = gain(1, master); g.songLp = filt('lowpass', 20000, 0.5, g.duck); g.song = gain(0, g.songLp); // song: the soundtrack, beside the island's sounds
     const ir = outdoorIR(ac.sampleRate, ctx.quality.tier === 'low' ? 1.6 : 2.6), ib = ac.createBuffer(2, ir[0].length, ac.sampleRate); ib.copyToChannel(ir[0], 0); ib.copyToChannel(ir[1], 1); const conv = ac.createConvolver(); conv.buffer = ib; conv.connect(gain(2.4, wet)); g.rev = gain(1, conv);
     const looped = (n, to, rate = 1) => { const start = (b) => { const s = ac.createBufferSource(); s.buffer = b; s.loop = true; s.playbackRate.value = rate; s.connect(to); s.start(ac.currentTime, Math.random() * b.duration); }; (g.loops[n] = g.loops[n] || []).push(start); if (g.buf[n]) start(g.buf[n]); else if (pcm[n]) toBuffer(n); };
     const pan = (to) => { if (!ac.createStereoPanner) return Object.assign(gain(1, to), { pan: { setTargetAtTime() {} } }); const p = ac.createStereoPanner(); p.connect(to); return p; };
@@ -50,7 +50,7 @@ export async function createAudio(ctx, opt = {}) {
   events.on('jump', () => play('effort' + Math.floor(Math.random() * 3), P.pos, { gain: 0.26, rate: 0.92 + Math.random() * 0.14, ref: 6 }));
   events.on('splash', (e) => { const s = clamp(e.strength ?? 0.5); play(s > 0.45 ? 'splashBig' : pick(['splash0', 'splash1']), heard(e.pos), { gain: 0.14 + s * 0.6, rate: 1.25 - s * 0.35, ref: 7 }); });
   events.on('dive', () => { play('splashBig', P.pos, { gain: 0.4, rate: 0.8, ref: 7 }); for (let i = 0; i < 5; i++) play('bubble' + (i % 3), null, { gain: 0.14, rate: 0.6 + i * 0.15, delay: 0.15 + i * 0.09, rev: 0, bus: g?.deep }); }); events.on('surface', () => play('splash0', P.pos, { gain: 0.4, rate: 0.8, ref: 7 }));
-  events.on('roar', () => { if (T() - lastRoar < ROAR.end) return; lastRoar = T(); if (g) { const q = g.amb.gain, m = g.mus.gain, t = g.ac.currentTime; q.setTargetAtTime(0.32, t, 0.05); q.setTargetAtTime(0.85, t + 2.6, 0.9); if (musicOn) { m.setTargetAtTime(0.2, t, 0.05); m.setTargetAtTime(0.55, t + 2.8, 1); } } /* never the same take twice */ roarN = (roarN + 1 + Math.floor(Math.random() * 2)) % 3; play('roar' + roarN, P.mouthPos || P.pos, { gain: 1.5, rate: 0.97 + Math.random() * 0.06, ref: 16, rev: 0.45, force: true }); });
+  events.on('roar', () => { if (T() - lastRoar < ROAR.end) return; lastRoar = T(); if (g) { const q = g.amb.gain, m = g.mus.gain, t = g.ac.currentTime; q.setTargetAtTime(0.32, t, 0.05); q.setTargetAtTime(0.85, t + 2.6, 0.9); if (musicOn) { m.setTargetAtTime(scoreV * 0.36, t, 0.05); m.setTargetAtTime(scoreV, t + 2.8, 1); } const d = g.duck.gain; d.setTargetAtTime(0.4, t, 0.05); d.setTargetAtTime(1, t + 2.8, 1); } /* never the same take twice */ roarN = (roarN + 1 + Math.floor(Math.random() * 2)) % 3; play('roar' + roarN, P.mouthPos || P.pos, { gain: 1.5, rate: 0.97 + Math.random() * 0.06, ref: 16, rev: 0.45, force: true }); });
   events.on('climbStart', () => { for (let i = 0; i < 2; i++) play('scratch' + i, P.pos, { gain: 0.34, delay: i * 0.09, rate: 0.9, ref: 5 }); });
   events.on('catch', (e) => { const s = clamp(e.strength ?? 0.5, 0.1, 1), slide = e.kind === 'slide'; for (let i = 0; i < (slide ? 1 : 3); i++) play('scratch' + (i + Math.floor(Math.random() * 3)) % 3, heard(e.pos), { gain: (slide ? 0.3 : 0.42) * (0.55 + 0.6 * s), rate: (slide ? 0.62 : 0.78) + Math.random() * 0.22 + i * 0.08, delay: i * 0.055, ref: 6 }); if (!slide && s > 0.35) play(pick(['hit_wood0', 'hit_wood1']), heard(e.pos), { gain: 0.16 * s, rate: 0.6, ref: 6 }); scratchOwn = T(); }); // claws biting in
   events.on('slip', (e) => { for (let i = 0; i < 2; i++) play('scratch' + i, heard(e.pos), { gain: 0.24, rate: 1.15 + i * 0.12, delay: i * 0.07, ref: 5 }); });
@@ -79,7 +79,7 @@ export async function createAudio(ctx, opt = {}) {
   function update(dt) {
     if (!g || g.ac.state === 'closed') return; const cam = ctx.camera, e = cam.matrixWorld.elements, l = g.ac.listener, t = g.ac.currentTime, cx = e[12], cy = e[13], cz = e[14];
     if (l.positionX) { l.positionX.value = cx; l.positionY.value = cy; l.positionZ.value = cz; l.forwardX.value = -e[8]; l.forwardY.value = -e[9]; l.forwardZ.value = -e[10]; l.upX.value = 0; l.upY.value = 1; l.upZ.value = 0; } else { l.setPosition(cx, cy, cz); l.setOrientation(-e[8], -e[9], -e[10], 0, 1, 0); }
-    if (ctx.underwater !== sunk) { sunk = ctx.underwater; tgt(g.wet.frequency, sunk ? 520 : 20000, sunk ? 0.05 : 0.09); tgt(g.deep.gain, sunk ? 0.75 : 0, sunk ? 0.15 : 0.1); }
+    if (ctx.underwater !== sunk) { sunk = ctx.underwater; tgt(g.wet.frequency, sunk ? 520 : 20000, sunk ? 0.05 : 0.09); tgt(g.deep.gain, sunk ? 0.75 : 0, sunk ? 0.15 : 0.1); tgt(g.songLp.frequency, sunk ? 1500 : 20000, 0.2); }
     if (sunk) { tgt(g.hush.gain, 0.10 + 0.08 * Math.sin(ctx.time.t * 0.6), 0.3); if ((bubT -= dt) < 0) { bubT = P.under ? 0.5 + Math.random() * 2.4 : 2 + Math.random() * 4; play(pick(['bubble0', 'bubble1', 'bubble2']), null, { gain: 0.05 + Math.random() * 0.09, rate: 0.7 + Math.random() * 0.7, rev: 0, bus: g.deep }); } }
     music(dt); const night = smoothstep(0.35, 0.8, env.night), wet = clamp(env.rain), storm = clamp(env.storm);
     // surf clocks run every frame, gains are written about 12 times a second
@@ -107,9 +107,12 @@ export async function createAudio(ctx, opt = {}) {
     get ready() { return names.length ? made / names.length : 1; }, get running() { return !!g && g.ac.state === 'running'; }, baked: bake, graph: () => g, play, update(dt) { try { update(dt); } catch (e) { if (!api.err) { api.err = e; console.warn('audio', e); } } },
     /** Call from a tap or key press. Safe to call many times. */
     unlock() { if (none) return false; try { if (!g) build(opt.context || new AC({ latencyHint: 'interactive' })); if (g.ac.state === 'suspended' && g.ac.resume && !opt.context) g.ac.resume().catch(() => {}); } catch (e) { console.warn('no audio', e.message); g = null; return false; } return true; },
-    setVolume(v) { volume = clamp(v); setMaster(); }, setMuted(b) { muted = !!b; setMaster(); }, setMusic(b) { musicOn = !!b; if (g) g.mus.gain.setTargetAtTime(b ? 0.55 : 0, g.ac.currentTime, 0.6); },
+    setVolume(v) { volume = clamp(v); setMaster(); }, setMuted(b) { muted = !!b; setMaster(); }, setMusic(b, k = 1) { musicOn = !!b; scoreV = 0.55 * k; if (g) g.mus.gain.setTargetAtTime(b ? scoreV : 0, g.ac.currentTime, 0.6); },
+    // the soundtrack (soundtrack.js) sends its <audio> element through here
+    wire(el) { try { g.ac.createMediaElementSource(el).connect(g.song); return true; } catch (e) { console.warn('soundtrack plays beside the mixer', e.message); return false; } }, song(v, sec = 0.1) { g?.song.gain.setTargetAtTime(v, g.ac.currentTime, sec / 3); },
+    wake() { if (g && g.ac.state !== 'running' && g.ac.state !== 'closed') g.ac.resume?.()?.catch?.(() => {}); },
   };
-  events.on('unlock', () => api.unlock()); events.on('sound', (e) => { muted = e.on === false; if (e.volume != null) volume = clamp(e.volume); setMaster(); }); events.on('music', (e) => api.setMusic(e.on !== false));
+  events.on('unlock', () => api.unlock()); events.on('play', () => { island = true; if (g) g.world.gain.setTargetAtTime(1, g.ac.currentTime, 0.5); }); events.on('sound', (e) => { muted = e.on === false; if (e.volume != null) volume = clamp(e.volume); setMaster(); }); events.on('music', (e) => api.setMusic(e.on !== false));
   events.on('skid', (e) => play('step_sand' + Math.floor(Math.random() * 3), heard(e.pos), { gain: 0.3 * clamp(e.strength ?? 0.5, 0.2, 1), rate: 0.62, ref: 6 })); events.on('perch', (e) => play('rustle', heard(e.pos), { gain: 0.22, rate: 0.9, ref: 6 }));
   if (typeof document !== 'undefined' && !opt.context) document.addEventListener('visibilitychange', () => { if (!g) return; if (document.hidden) g.ac.suspend?.(); else g.ac.resume?.().catch(() => {}); });
   ctx.audio = api; return api;

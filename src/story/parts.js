@@ -41,7 +41,8 @@ export function wing(st, vertical = false, n = 14) {
 }
 export const merge = (list) => mergeGeometries(list);
 
-/** One material for all of it: brushed and chipped paint, wood grain, stitched cloth, rust and moss. uAge: 1 = left for years, 0 = looked after. */
+/** One material for all of it: enamel, wood grain, stitched cloth, metal, and what time does to them. uAge: 0 = new (glossy, no chips),
+ *  0.1 = a season of dust, 0.3 = used, 1 = left for years (chips, rust, moss). */
 export function paintMaterial(ctx, age, key = 'story') {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
   patch(m, key, { uAge: age }, (s) => {
@@ -55,12 +56,12 @@ export function paintMaterial(ctx, age, key = 'story') {
           float seam=0.,riv=0.; if(k<.5){ seam=band(fract(vO.z*1.35+.2)-.5,.006); riv=(1.-smoothstep(.0045,.0085,length(vec2(abs(fract(vO.z*1.35+.2)-.5)/1.35-.028,(fract(atan(vO.x,vO.y-1.02)*9.5)-.5)*.055)))); }
           if(k>5.5&&k<6.5){ seam=band(fract(vO.x*1.18)-.5,.005)+band(vO.z+.55,.006); riv=(1.-smoothstep(.0045,.0085,length(vec2(abs(fract(vO.x*1.18)-.5)/1.18-.024,(fract(vO.z*16.)-.5)*.0625)))); }
           if(k>6.5){ seam=band(fract(vO.z*1.1)-.5,.006); }
-          float fade=.5+.5*n1; c=mix(c,mix(vec3(dot(c,vec3(.3,.6,.1))),c,.72)*1.05,age*.6*fade); c*=1.-.16*(1.-n2)*(.35+.65*age);
-          float n4=s_vnoise3(vO*15.+9.),ch=smoothstep(.745-.115*age,.775-.105*age,n4*.55+n3*.30+n1*.15); c=mix(c,mix(vec3(.60,.55,.46),vec3(.40,.37,.34),n3),ch*.85); pR=mix(mix(.34,.62,age),.42,ch); pM=ch*.75;
+          float fade=.5+.5*n1; c=mix(c,mix(vec3(dot(c,vec3(.3,.6,.1))),c,.72)*1.05,age*.6*fade); c*=1.-.16*(1.-n2)*(.10+.90*age);
+          float n4=s_vnoise3(vO*15.+9.),ch=smoothstep(.745-.115*age,.775-.105*age,n4*.55+n3*.30+n1*.15)*smoothstep(.12,.40,age); float neu=1.-smoothstep(.0,.35,age),dust=smoothstep(.02,.12,age)*(1.-smoothstep(.3,.6,age))*(.35+.65*n1)*smoothstep(-.1,.9,up); c=mix(c,vec3(.62,.54,.42),dust*.20); c=mix(c,mix(vec3(.60,.55,.46),vec3(.40,.37,.34),n3),ch*.85); pR=mix(mix(mix(.34,.62,age),.17+.05*n1+.5*dust,neu),.42,ch); pM=ch*.75;
           float streak=smoothstep(.62,.9,s_vnoise(vec2(vO.z*11.+vO.x*7.,vO.y*1.3)))*(1.-abs(up)); c*=1.-.42*streak*age; c=mix(c,vec3(.30,.13,.06),smoothstep(.55,.95,n1*.5+streak*.55)*age*.55);
-          c*=1.-.55*seam; c=mix(c,c*1.25,riv*.7); pB=vec3(0.,0.,0.); }
+          c*=1.-mix(.55,.38,neu)*seam; c=mix(c,c*1.25,riv*mix(.7,.45,neu)); pB=vec3(0.,0.,0.); }
         else if(k<1.5){ float r=smoothstep(.45,.8,n1*.6+n2*.5-.25+.3*age); c=mix(c*(.86+.28*n3),vec3(.33,.16,.07)*(.7+.6*n2),r*age); pR=mix(.30+.2*n2,.9,r*age); pM=mix(.92,.15,r*age); }
-        else if(k<2.5){ float cr=smoothstep(.42,.5,abs(s_vnoise3(vO*46.)-.5)*2.); c*=.72+.4*n2+.12*n3; c*=1.-.18*(1.-cr); pR=.62+.2*n3; }
+        else if(k<2.5){ float cr=smoothstep(.42,.5,abs(s_vnoise3(vO*46.)-.5)*2.); float lw=smoothstep(.0,.4,age); c*=mix(.90,.72,lw)+mix(.14,.40,lw)*n2+.08*n3; c*=1.-mix(.07,.18,lw)*(1.-cr); pR=mix(.42,.62,lw)+.12*n3; }
         else if(k<3.5){ float g=s_vnoise(vec2(dot(vO,vec3(1.,.13,.21))*2.2,dot(vO,vec3(.2,9.,13.))*2.6)),h=s_vnoise(vec2(vO.x*5.+vO.y*3.,vO.z*70.+vO.y*61.)); c*=.62+.5*g+.2*h; c=mix(c,vec3(dot(c,vec3(.33)))*1.06,age*.45); pR=.78; }
         else if(k<4.5){ vec2 w=vec2(vO.x+vO.y*.37,vO.z+vO.y*.61)*150.; float t=.5+.25*sin(w.x)+.25*sin(w.y); float far=clamp(fwidth(w.x)*.35,0.,1.); c*=mix(.82+.3*t,.97,far)*(.8+.35*n1); c=mix(c,c*vec3(.78,.80,.66),age*smoothstep(.4,.8,n2)*.8); pR=.95; }
         else { c*=.8+.4*n2; pR=.86; }
