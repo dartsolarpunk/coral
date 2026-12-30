@@ -10,7 +10,7 @@ Run, climb and swim as a blue panther on a living island. Hand-coded in Three.js
 
 | | Touch | Keyboard and mouse |
 |---|---|---|
-| Move | left thumbstick (push past the rim to sprint) | W A S D, Shift to sprint |
+| Move | left thumbstick (push past the rim to sprint). The Run button is a switch: off, she only walks | W A S D, Shift to sprint, Z for the Run switch |
 | Look | right thumbstick, or drag the right half | mouse drag |
 | Jump | button on the look stick, or tap the stick | Space |
 | Climb | walk into a tree or boulder and keep holding forward | same |
