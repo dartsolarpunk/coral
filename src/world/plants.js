@@ -52,7 +52,9 @@ void foliage(){
   vec2 st=W*c2.w*fx*S; hb.xz+=st; hb.y-=dot(st,st)*.22+uDroop*fx*c2.w*14.*S; float tw=(l*.0022+agit*.05)*fx*S; hb+=tw*vec3(sin(uTime*3.1+ph*.02+c0.x),1.3*sin(uTime*3.7+c0.z*2.),cos(uTime*2.7+c0.y*3.)); hb+=ds.xyz*fx;
   hb+=L1.xyz*sw.z+L2.xyz*sw.w; hb=treeBend(hb,T1,T0.xy);
   // touch: no leaf stays inside the cat
+  #ifdef TOUCH
   vec3 pc=hb-uCat[1].xyz; if(dot(pc,pc)<7.) { for(int k=0;k<${NB};k++){ vec3 a=hb+dv*.55-uCat[k].xyz; float d=length(a)+1e-4, pen=uCat[k].w-d; if(pen>0.){ a/=d; hb+=a*pen*min(fx*1.4,.9); v+=a*pen/(len+.05)*1.6; } } }
+  #endif
   dv=len>0.?normalize(dv+v*len)*len:dv;
   vOcc=0.;
   #ifdef STANDARD
@@ -186,7 +188,7 @@ export async function createPlants(ctx) {
   const cat = Array.from({ length: NB }, () => new THREE.Vector4(0, -99, 0, 0.1));
   const uni = { uTreeTex: { value: treeTex }, uCluTex: { value: cluTex }, uLimbTex: { value: limbTex }, uDistTex: { value: distTex }, uCat: { value: cat }, uFol: { value: folTex }, uFolS: { value: S }, uStrip: { value: 0 }, uDroop: { value: 0 }, uCold: { value: 0 }, uHeat: { value: 0 }, uTime: U.uTime, uPlayer: U.uPlayer, uBarkC: { value: bark.col }, uBarkN: { value: bark.nrm } };
   const vsFol = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${FOLIAGE_VS}`).replace('void main() {', 'void main() {\nfoliage();').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=gN;').replace('#include <begin_vertex>', 'vec3 transformed=gP;'); };
-  const leafMat = (cards) => { const m = patch(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.58, metalness: 0, defines: cards ? { STANDARD: '', CARDS: '' } : { STANDARD: '' } }), 'leaf' + cards, uni, (s) => { vsFol(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${FOLIAGE_FS}`)
+  const leafMat = (cards, touch) => { const m = patch(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.58, metalness: 0, defines: cards ? { STANDARD: '', CARDS: '' } : touch ? { STANDARD: '', TOUCH: '' } : { STANDARD: '' } }), 'leaf' + cards, uni, (s) => { vsFol(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${FOLIAGE_FS}`)
     .replace('#include <map_fragment>', /* glsl */`vec4 ft=folTex(); vec3 lc=ft.rgb; float tn=vFtint.x;
       #ifdef CARDS
       if(vFuv.z>2.5&&vFuv.z<5.5) lc*=clamp(dot(lc,vec3(.3,.59,.11))*6.5,.3,1.15); // the depth between the leaves of a far clump
@@ -201,7 +203,7 @@ export async function createPlants(ctx) {
       #if NUM_DIR_LIGHTS > 0
       { float nl=dot(normal,directLight.direction), thru=pow(saturate(dot(geometryViewDir,-normalize(directLight.direction+normal*.25))),4.)*2.4 + .42*saturate(.35-nl); reflectedLight.directDiffuse+=directLight.color*diffuseColor.rgb*vec3(1.25,1.05,.45)*thru*RECIPROCAL_PI*(1.-wxSnow)*(.35+.65*vFtint.y); }
       #endif`); }); ctx.weatherize(m, { snow: 0.65, wet: 0.55 }); return m; };
-  const mLeaf = leafMat(0), mCard = leafMat(1);
+  const mLeaf = leafMat(0, true), mFar = leafMat(0), mCard = leafMat(1); // only the nearest level can be brushed by the cat
   const leafDepth = (cards) => patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), 'leafD' + cards, uni, (s) => { vsFol(s); if (cards) { s.vertexShader = '#define CARDS\n' + s.vertexShader; s.fragmentShader = '#define CARDS\n' + s.fragmentShader.replace('#include <common>', `#include <common>\n${FOLIAGE_FS}`).replace('#include <map_fragment>', 'folTex(); if(ign(gl_FragCoord.yx+31.)<.25) discard;'); } });
   const mLeafD = leafDepth(0), mCardD = leafDepth(1);
   const vsBark = (s) => { s.vertexShader = s.vertexShader.replace('#include <batching_pars_vertex>', `#include <batching_pars_vertex>\n${BARK_VS}`).replace('#include <begin_vertex>', 'vec3 transformed=position;\n#ifdef USE_BATCHING\n wood(transformed,batchingMatrix); batchingMatrix=mat4(1.);\n#else\n wood(transformed,mat4(1.));\n#endif\n'); };
@@ -221,9 +223,9 @@ export async function createPlants(ctx) {
   const shadowLists = batch.onBeforeShadow; batch.onBeforeShadow = function (...a) { for (let i = 0; i < nBark; i++) { const p = plants[i]; if (p.lod === 0 && !p.cut) batch.setGeometryIdAt(i * 2, p.proto.gid[1]); } shadowLists.apply(this, a); let t = 0; for (let k = 0; k < this._multiDrawCount; k++) t += this._multiDrawCounts[k]; stats.barkShadow = Math.round(t / 3); }; // the shadow needs a quarter of the triangles
   batch.onAfterShadow = () => { for (let i = 0; i < nBark; i++) { const p = plants[i]; if (p.lod === 0) batch.setGeometryIdAt(i * 2, p.proto.gid[0]); } };
   const lists = []; // every instanced foliage mesh
-  const mkList = ({ g: geo, card }, capacity, shadow, name) => { const g = new THREE.InstancedBufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); g.boundingSphere = geo.boundingSphere; const at = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, capacity)), 1); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aInst', at); g.instanceCount = 0; const m = new THREE.Mesh(g, card ? mCard : mLeaf); m.frustumCulled = false; m.renderOrder = card ? 2 : 0; m.name = name; const l = { m, g, at, a: at.array, n: 0, tris: geo.userData.tris, shadow };
+  const mkList = ({ g: geo, card }, capacity, shadow, name, far) => { const g = new THREE.InstancedBufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); g.boundingSphere = geo.boundingSphere; const at = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, capacity)), 1); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aInst', at); g.instanceCount = 0; const m = new THREE.Mesh(g, card ? mCard : far ? mFar : mLeaf); m.frustumCulled = false; m.renderOrder = card ? 2 : 0; m.name = name; const l = { m, g, at, a: at.array, n: 0, tris: geo.userData.tris, shadow };
     if (shadow) { m.castShadow = true; m.customDepthMaterial = card ? mCardD : mLeafD; m.onBeforeShadow = () => { g.instanceCount = l.n; }; m.onAfterShadow = () => { g.instanceCount = 0; }; } else m.receiveShadow = true; root.add(m); lists.push(l); return l; };
-  for (const k of kindNames) { const K = kinds[k], c = cap[k][0]; K.name = k; K.d1 = K.d.map((d) => d * 1.2); K.L = K.lod.map((g, i) => mkList(g, K.far && i === K.lod.length - 1 ? cap[k][1] : c, false, `${k}-${i}`)); K.SH = K.shadowLod || K.shadow >= 0 ? mkList(K.shadowLod?.[0] || K.lod[K.shadow], c, true, `${k}-shadow`) : null; K.SF = K.shadowLod ? mkList(K.shadowLod[1], cap[k][1], true, `${k}-shadow-far`) : null; }
+  for (const k of kindNames) { const K = kinds[k], c = cap[k][0]; K.name = k; K.d1 = K.d.map((d) => d * 1.2); K.L = K.lod.map((g, i) => mkList(g, K.far && i === K.lod.length - 1 ? cap[k][1] : c, false, `${k}-${i}`, i > 0)); K.SH = K.shadowLod || K.shadow >= 0 ? mkList(K.shadowLod?.[0] || K.lod[K.shadow], c, true, `${k}-shadow`) : null; K.SF = K.shadowLod ? mkList(K.shadowLod[1], cap[k][1], true, `${k}-shadow-far`) : null; }
 
   // ================================================================ springs
   const SPRING = { giant: [0.2, 0.12, 0.03, 0.006, 0.018], elder: [0.2, 0.1, 0.05, 0.012, 0.03], broad: [0.36, 0.09, 0.2, 0.07, 0.12], palm: [0.42, 0.07, 1.5, 0.26, 0.3], small: [0.6, 0.1, 0.24, 0.1, 0.3], mini: [0.7, 0.1, 0.6, 0.2, 0.35], log: [1, 1, 0, 0, 0] }; // trunk: Hz, damping, tip metres at 10 m/s, max/H, push metres
@@ -361,7 +363,7 @@ export async function createPlants(ctx) {
   const BLOD = { giant: [15, 34, 72], elder: [15, 34, 70], broad: [9, 21, 44], small: [7, 16, 34], palm: [10, 24, 50], mini: [8, 18, 38], log: [9, 22, 60] };
   function select(dt, keep = false) { // keep: another camera looks at the same frame (mirrors), levels stay as they are
     camera.updateMatrixWorld(); pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm); for (const l of lists) l.n = 0; const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
-    const K = q.trees * q.detail * (0.5543 / Math.tan((camera.fov * Math.PI) / 360)), sr = q.shadowRange, sd = env.sunDir, px = ctx.player.pos.x, py = ctx.player.pos.y, pz = ctx.player.pos.z;
+    const K = q.trees * q.detail * (0.5543 / Math.tan((camera.fov * Math.PI) / 360)), sr = q.shadowRange, sd = env.sunDir, px = ctx.player.pos.x, py = ctx.player.pos.y, pz = ctx.player.pos.z; for (const n of kindNames) { const o = kinds[n].L[1]; if (o && o.m.material !== mCard) o.m.material = kinds[n].d[0] * K < 7.5 ? mLeaf : mFar; } /* a cat between two levels still parts the leaves */
     for (let i = 0; i < N; i++) { const p = plants[i], dx = p.bx - cx, dy = p.by - cy, dz = p.bz - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz), vis = inside(p.bx, p.by, p.bz, p.br); if (!keep) p.vis = vis;
       if (i < nBark && !keep && !p.cut) { // bark: switch levels with a short dithered cross-fade
         const B = BLOD[p.big ? 'giant' : p.kind], n = p.proto.gid.length, e = Math.max(Math.hypot(p.x - cx, p.z - cz) - (p.kind === 'elder' ? 3 : 0), d - p.br * 0.75) / K; let want = 0; while (want < n - 1 && e > B[want] * (p.lod > want ? 0.92 : 1)) want++;
