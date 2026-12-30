@@ -87,7 +87,8 @@ async function speedCheck(ctx, perf, progress) {
     for (let i = 0; i < 6; i++) ctx.step(1, 1 / 60); all = time(); let last = all, sum = all; const js = (() => { const t = performance.now(); for (let i = 0; i < 6; i++) ctx.advance(1 / 60); return (performance.now() - t) / 6; })();
     for (const [i, [name, [off, on]]] of parts.entries()) { progress?.(i / parts.length); await rest(); off(); let d = 0; try { d = time(); } finally { on(); } await rest(); const b = time(); rows.push([name, (last + b) / 2 - d]); last = b; sum += b; } all = sum / (parts.length + 1); // the full picture is timed again between any two parts, because a phone slows down as it warms up
     const w = pipe.rtB.width, h = pipe.rtB.height; rows.sort((a, b) => b[1] - a[1]); const line = (a, b) => `${a.padEnd(16)}${b.toFixed(1).padStart(6)}`;
-    return `SPEED CHECK  ${q.key} ${w}x${h}\n${perf.gpu.name.slice(0, 40)}\n\n${line('one frame, ms', all)}\n${line('  drawing calls', perf.flat.cpu)}\n${line('game code', js)}\n\nwithout it, ms saved\n${rows.map((x) => line(x[0], x[1])).join('\n')}`;
+    const made = new Date(document.lastModified), day = isNaN(made) ? '' : `game of ${made.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${made.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}\n`; // tells which version was measured
+    return `SPEED CHECK  ${q.key} ${w}x${h}\n${perf.gpu.name.slice(0, 40)}\n${day}\n${line('one frame, ms', all)}\n${line('  drawing calls', perf.flat.cpu)}\n${line('game code', js)}\n\nwithout it, ms saved\n${rows.map((x) => line(x[0], x[1])).join('\n')}`;
   } finally { q.adaptive = was.adaptive; q.rt = was.rt; q.vol = was.vol; q.detail = was.detail; pipe.scale = was.scale; pipe._targets(); ctx.benching = false; perf.clear(); }
 }
 

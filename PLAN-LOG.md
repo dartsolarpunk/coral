@@ -284,6 +284,10 @@ Whoever adds or changes a button on the play screen goes by this.
   - **Finish**: below 85% sharpness the last pass works at the small size and `mUp2` enlarges it.
 - To see what a phone would pay without one: `cost/` in the shared test rig compiles every shader of a frame with the open Mali compiler (`ta.mjs`, then `sum.py` and `est.py`).
 
+- **Lost graphics chip (Dec 30, core/revive.js).** Black ground and boulders plus an empty small map on the Mali tablet = everything painted on the chip before that moment is gone, while what came after is there. The game now starts over by itself, puts her back where she was after Play, starts lighter after a second loss and gives up with a message after the fourth. Paint big pictures in short jobs (`paint` in groundtex.js waits for the chip after each strip): one long job can make the driver restart.
+- Speed check prints when the version it measured went online. Compare that before you trust a number.
+- See-through leaves (`vOcc`) are cut with a narrow band. A wide band of dots reads as holes on a coarse picture.
+
 ## Nothing goes through: paws at the roots, one-piece trees, herself (src/core/touch.js, src/panther/anim-fit.js)
 - Why paws broke through at the roots: she glides from the ground onto the trunk through the flared roots in about 0.2 s while each paw trailed behind the wood by a few frames. Lying or sitting beside big roots she lay inside them.
 - Now the last step of every frame is a fit of the whole body against what is really drawn (PLAN.md, "Last fit"). Measured on her skin against the drawn triangles, before and after, on main: start of a climb, paw skin inside wood 20.6% to 1.9% (deepest 63 to 8 cm); climbing 16.3% to 5%, nearly all under 3 cm (claws hold 1 cm deep on purpose); walking round big trunks 18.5% to 4.6%; boulders 10.4% to 0.5%. On branch `trees`: 18.5% to 2%.

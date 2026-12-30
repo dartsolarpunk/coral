@@ -1,6 +1,7 @@
 // Coral: boot and main loop. Every part lives in its own module; this file only wires them together.
 import * as THREE from 'three';
 import { createCtx, tick, TIERS } from './core/ctx.js';
+import { watchLoss, comeBack, goLight } from './core/revive.js';
 import { createHud } from './game/hud.js';
 import { createWeather } from './world/weather.js';
 import { createTerrain } from './world/terrain.js';
@@ -48,11 +49,12 @@ const savedGraphics = () => { try { return JSON.parse(localStorage.getItem('pant
 
 async function boot() {
   const canvas = document.getElementById('view'), fixed = q.get('tier'), tier = TIERS[fixed] ? fixed : null; // ?tier=low|medium|high|ultra pins it
-  const picked = tier || manual ? null : { medium: 'medium', high: 'high', ultra: 'high' }[savedGraphics()]; // a player's own pick is there from the first plant on
+  const picked = tier || manual ? null : goLight() ? 'low' : { medium: 'medium', high: 'high', ultra: 'high' }[savedGraphics()]; // a player's own pick is there from the first plant on
   const ctx = createCtx(canvas, tier || picked || 'medium'); if (picked === 'high' && !ctx.perf.gpu.touch) ctx.setQuality('ultra'); if (!tier && !picked) { const k = (!manual && ctx.perf.remembered) || ctx.perf.gpu.guess; if (k !== 'medium') ctx.setQuality(k); }
   ctx.asset = async (n) => { const inline = document.getElementById('asset:' + n); if (inline) return Uint8Array.from(atob(inline.textContent.trim()), (c) => c.charCodeAt(0)).buffer; // single-file build
     const r = await fetch(new URL('../assets/' + n, import.meta.url)); if (!r.ok) throw new Error(n + ' did not load'); return r.arrayBuffer(); };
   window.ctx = ctx;
+  if (!manual) { const sorry = document.getElementById('sorry'); watchLoss(canvas, { stop: () => (ctx.benching = true), tell: (t) => { sorry.querySelector('p').textContent = t; sorry.querySelector('small').textContent = ''; sorry.hidden = false; }, where: () => (ctx.hud?.playing ? { t: Date.now(), x: ctx.player.pos.x, y: ctx.player.pos.y, z: ctx.player.pos.z, yaw: ctx.cam.yaw, hour: ctx.weather.state.hour } : null) }); }
   const counts = (window.counts = {}); for (const k of ['jump', 'land', 'climbStart', 'climbEnd', 'splash', 'treeShake', 'impact', 'gate', 'perch', 'skid', 'roar']) ctx.events.on(k, () => (counts[k] = (counts[k] || 0) + 1));
   const hud = await createHud(ctx), times = (window.bootTimes = {}); let done = 0; const total = 25;
   const part = async (key, words, make) => { hud.progress(done / total, words); await breathe(); const t = performance.now(), m = await make(); times[key] = Math.round(performance.now() - t); done++; return m; };
@@ -116,6 +118,7 @@ async function boot() {
   ctx.setFx({}); ctx.step(1); await breathe(); ctx.step(1);           // compiles every shader behind the title
   if (!tier && !picked && !manual) await ctx.perf.calibrate(() => ctx.step(1, 1 / 60), () => hud.progress(0.99, 'Finding the best picture')); // draws the real scene a few times and picks the effects this GPU can hold
   hud.ready({ controller, camera, weather, shards, animator, audio, soundtrack, tier }); if (!manual) soundtrack.begin();   // music from the title screen on
+  const back = manual ? null : comeBack(); if (back) ctx.events.on('play', () => { controller.teleport(back.x, back.z, back.y, back.yaw); camera.yaw = back.yaw; camera.snap(); weather.setHour(back.hour); }); // the graphics chip was lost while she was out there
   if (q.has('bot')) hud.start(true);
   if (!manual) {
     let last = performance.now();

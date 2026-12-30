@@ -75,7 +75,7 @@ const FOLIAGE_FS = /* glsl */`
 uniform mediump sampler2DArray uFol; uniform float uFolS,uCold,uHeat; float gLeafHot; varying vec3 vFuv; varying vec4 vFtint; flat varying float vFade; flat varying float vLh; varying float vOcc;
 ${IGN}
 #ifdef CARDS
-vec4 folTex(){ if(vOcc>.02&&ign(gl_FragCoord.xy+7.)<vOcc) discard; float d=vLh*.78+ign(gl_FragCoord.xy)*.22; if(vFade>=0.?d>vFade:d<-vFade) discard; vec4 t=texture(uFol,vFuv); vec2 q=fwidth(vFuv.xy)*uFolS; t.a*=1.+.2*max(0.,log2(max(max(q.x,q.y),1e-3))); if(t.a<.46) discard; return t; }
+vec4 folTex(){ if(vOcc>.4&&ign(gl_FragCoord.xy+7.)*.16+.42<vOcc) discard; /* a clean cut: a wide band of dots looks like holes on a coarse picture */ float d=vLh*.78+ign(gl_FragCoord.xy)*.22; if(vFade>=0.?d>vFade:d<-vFade) discard; vec4 t=texture(uFol,vFuv); vec2 q=fwidth(vFuv.xy)*uFolS; t.a*=1.+.2*max(0.,log2(max(max(q.x,q.y),1e-3))); if(t.a<.46) discard; return t; }
 #else
 vec4 folTex(){ return texture(uFol,vFuv); }
 #endif
