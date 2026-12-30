@@ -7,7 +7,7 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator, RBFInterpolator
 import scipy.sparse as sp, scipy.sparse.linalg as spl
 from PIL import Image
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); C = '/tmp/pbake'; os.makedirs(C, exist_ok=True)
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); C = os.environ.get('PBAKE', '/tmp/pbake'); os.makedirs(C, exist_ok=True)
 SO = C + '/bake.so'; CPP = HERE + '/bake-panther.cpp'
 if not os.path.exists(SO) or os.path.getmtime(SO) < os.path.getmtime(CPP): subprocess.check_call(['g++', '-O3', '-march=native', '-fopenmp', '-shared', '-fPIC', '-o', SO, CPP])
 lib = ctypes.CDLL(SO); lib.sdf_prim.restype = None
@@ -68,8 +68,10 @@ class Sculpt:
 def smin(a, b, k): h = np.maximum(k - np.abs(a - b), 0) / k; return np.minimum(a, b) - h * h * k * .25
 def smax(a, b, k): return -smin(-a, -b, k)
 
-EYE = B['eyeL']; EYE_R = .0172; GAZE = nrm([.42, .02, 1.0])
+EYE = B['eyeL']; EYE_R = .0172; GAZE = nrm([.30, .02, 1.0])
 def mouth_line(z): return np.interp(z, [.80, .832, .85, .870, .89, .912, .930, .945, .958, 1.0], [.6720, .6705, .6680, .6640, .6610, .6605, .6625, .6660, .668, .669])
+def lipdip(x): return .0105 * (1 - np.exp(-np.maximum(x - .008, 0) * 34))   # the upper lip hangs lower at the sides than in the middle
+NW = .92   # width of the nose leather
 def sculpt(q=1.0):
     s = Sculpt(q); t0 = time.time()
     # ---- trunk and neck: z, ytop, ybot, halfwidth, centre, power
@@ -93,21 +95,23 @@ def sculpt(q=1.0):
     s.tube((.040, .640, .465), (.100, .500, .375), [.036, .042, .034], [.040, .048, .040], .045, 'pec')                               # pectoral / brachiocephalic insert
     s.tube((.030, .470, .390), (.095, .455, .315), [.032, .036, .030], [.042, .046, .034], .045, 'pec')                               # deep pectoral
     s.ell((.125, .438, .242), (.018, .028, .019), .020, U)                                                                          # olecranon
-    s.tube((.125, .445, .302), (.114, .160, .325), [.040, .049, .046, .039, .0355, .034], [.045, .052, .047, .039, .0355, .034], .026, A)   # extensors
+    s.tube((.125, .445, .302), (.114, .160, .325), [.041, .0515, .050, .0445, .0405, .0390], [.047, .0555, .052, .0445, .0400, .0375], .026, A)   # extensors
     s.tube((.108, .430, .260), (.108, .180, .300), [.026, .035, .030, .021, .016], [.027, .034, .028, .019, .014], .018, A)        # flexors
-    s.ell((.111, .148, .318), (.0375, .040, .0355), .024, A); s.ell((.113, .136, .286), (.013, .017, .012), .020, A)              # carpus, carpal pad
-    s.tube((.111, .148, .320), (.110, .048, .356), [.0365, .040, .046, .048], [.033, .032, .031, .029], .020, P)                  # metacarpus
+    s.ell((.111, .150, .318), (.0385, .050, .0365), .034, A); s.ell((.113, .136, .284), (.013, .017, .012), .020, A)              # carpus, carpal pad
+    s.tube((.111, .160, .318), (.110, .052, .352), [.0390, .0410, .0460, .0520], [.0355, .0350, .0335, .0310], .026, P)                  # metacarpus, widening into the paw
     def paw(cx, zc, D, pre, w, big):
-        for i, d in enumerate(D):
-            t = '%s%d' % (pre, i + 1); a = B['%s%daL' % (pre, i + 1)]; b = B['%s%dbL' % (pre, i + 1)]; c = B['%s%dcL' % (pre, i + 1)]; k = .0045
-            s.tube((a[0], .043, a[2] - .012), (b[0], .0465, b[2]), [w * .95, w * 1.0, w * 1.06], [.019, .020, .0195], .008, t)
-            s.ell(((b[0] + c[0]) / 2, .0365, b[2] + .008), (w * 1.10, .0275, .0235), k, t)
-            s.ell((c[0], .0255, c[2] + .0035), (w * .98, .0185, .0155), k, t)
-            s.ell((c[0], .0105, c[2] - .005), (w * .86, .0110, .0160), .003, t)
+        """Four plump toes with a round knuckle, a claw sheath and a pad each, the big pad behind them. w = half width of a toe."""
         tg = P if pre == 'f' else 'hindP'
-        s.ell((cx, .0125, zc), (.026 * big, .0130, .0185), .006, tg); s.ell((cx + .017 * big, .012, zc - .010), (.0145, .0125, .0140), .005, tg); s.ell((cx - .017 * big, .012, zc - .010), (.0145, .0125, .0140), .005, tg)
-        s.tube((cx, .034, zc - .02), (cx, .036, zc + .012), [.040 * big, .043 * big], [.022, .024], .010, tg)
-    paw(.110, .366, (-.034, -.012, .012, .034), 'f', .0128, 1.08)
+        s.tube((cx, .060, zc - .036), (cx, .0400, zc + .016), [.041 * big, .0475 * big], [.028, .0255], .016, tg)
+        for i, d in enumerate(D):
+            t = '%s%d' % (pre, i + 1); a = B['%s%daL' % (pre, i + 1)]; b = B['%s%dbL' % (pre, i + 1)]; c = B['%s%dcL' % (pre, i + 1)]; k = .0035
+            s.poly([(a[0], .0400, a[2] - .018), (a[0] * .4 + b[0] * .6, .0440, b[2] - .010), (b[0], .0415, b[2] + .003), (b[0] * .3 + c[0] * .7, .0335, c[2] - .006)], [w * .95, w * 1.05, w * 1.10, w * 1.10], .008 if i in (0, 3) else .006, t)
+            s.ell((c[0], .0265, c[2] - .0010), (w * 1.06, .0205, .0195), .009, t)                                                                 # round tip of the toe
+            s.ell((c[0], .0330, c[2] + .0130), (.0070, .0068, .0085), .010, t)                                                              # sheath the claw grows from
+            s.ell((c[0], .0108, c[2] - .005), (w * .84, .0108, .0175), .003, t)                                                              # toe pad
+        s.ell((cx, .0290, zc + .004), (.042 * big, .0190, .0300), .010, tg)                                                                # the palm between toes and pad
+        s.ell((cx, .0135, zc - .002), (.028 * big, .0138, .0195), .006, tg); s.ell((cx + .019 * big, .0128, zc - .012), (.0155, .0130, .0150), .006, tg); s.ell((cx - .019 * big, .0128, zc - .012), (.0155, .0130, .0150), .006, tg)
+    paw(.110, .366, (-.040, -.0142, .0142, .040), 'f', .0156, 1.12)
     s.ell((.0805, .104, .341), (.0105, .0175, .0135), .007, 'dew', ax=(0, 1, -.35))
     # ---- hind limb
     U, A, P = 'hindU', 'hindS', 'hindP'
@@ -121,68 +125,95 @@ def sculpt(q=1.0):
     s.tube((.121, .415, -.350), (.110, .262, -.546), [.032, .044, .040, .027, .0165], [.040, .056, .048, .028, .0165], .022, A)  # gastrocnemius -> tendon
     s.tube((.123, .408, -.306), (.108, .235, -.536), [.036, .040, .036, .031, .029], [.036, .041, .036, .031, .029], .024, A)  # tibialis
     s.ell((.108, .232, -.545), (.0290, .034, .032), .022, A); s.ell((.108, .258, -.570), (.0160, .023, .0155), .020, A)           # hock, heel point
-    s.tube((.108, .230, -.550), (.106, .050, -.494), [.0290, .0290, .0315, .0370, .043], [.0320, .0290, .0285, .0280, .0270], .020, P)     # metatarsus
-    paw(.106, -.480, (-.032, -.011, .011, .032), 'h', .0122, 1.0)
-    soften(s); head(s); print('sculpt %.1fs' % (time.time() - t0), s.sh); return s
+    s.tube((.108, .230, -.550), (.106, .050, -.494), [.0300, .0305, .0330, .0390, .046], [.0320, .0290, .0285, .0280, .0270], .020, P)     # metatarsus
+    paw(.106, -.480, (-.037, -.0130, .0130, .037), 'h', .0145, 1.04)
+    soften(s); define(s); head(s); print('sculpt %.1fs' % (time.time() - t0), s.sh); return s
 
 def soften(s):
     """Relax capsule edges into flesh: blur the field over trunk and upper limbs, fading out towards paws and head."""
     from scipy.ndimage import gaussian_filter
     F = s.F; m = np.concatenate([F[3:0:-1], F], 0); G = gaussian_filter(m, 2.0 * .0050 / (np.median(np.diff(s.Z)) + 1e-9), mode='nearest', truncate=3)[3:] if False else gaussian_filter(m, (4.0 / s.q, 2.2 / s.q, 1.8 / s.q), mode='nearest', truncate=3)[3:]
     y = s.Y[None, :, None]; z = s.Z[None, None, :]; ss = lambda a, b, v: np.clip((v - a) / (b - a), 0, 1); w = ss(.17, .36, y) * (1 - ss(.60, .70, z)) * .85; s.F = f32(F + (G - F) * w)
+def onskin(s, y, z):
+    """x of the outermost skin of the left side at (y, z)."""
+    t = np.linspace(.002, .212, 420); out = []
+    for yy, zz in zip(y, z): v = sample(s, np.stack([t, 0 * t + yy, 0 * t + zz], 1), grad=False)[0]; k = np.nonzero(v < 0)[0]; out.append(t[k[-1]] if len(k) else .03)
+    return np.array(out)
+def define(s):
+    """Muscles that show through a short coat: bellies swell, seams between them sink. Points are (z, y) on the side view; every curve is laid on the skin before anything is changed."""
+    n = 14; e = np.sin(np.linspace(0, np.pi, n)) ** .7; J = []
+    def lay(p): p = np.array(p, float); t = np.linspace(0, 1, len(p)); Q = PchipInterpolator(t, p)(np.linspace(0, 1, n)); return Q[:, 0], Q[:, 1], gaussian_filter1d(onskin(s, Q[:, 1], Q[:, 0]), 1.2, mode='nearest')
+    from scipy.ndimage import gaussian_filter1d
+    for p, r, up in (([(.235, .720), (.285, .640), (.335, .570)], .034, .0065), ([(.318, .735), (.365, .665), (.410, .600)], .028, .0055), ([(.190, .660), (.212, .570), (.250, .475)], .036, .0085), ([(.302, .600), (.306, .530), (.286, .462)], .026, .0075),   # deltoid, front of the shoulder, triceps long and lateral head
+        ([(.312, .428), (.326, .360), (.326, .255)], .025, .0060), ([(.262, .415), (.274, .345), (.290, .250)], .020, .0050),                                                                                   # forearm, front and back
+        ([(-.350, .715), (-.415, .670), (-.455, .610)], .038, .0060), ([(-.430, .625), (-.402, .530), (-.362, .440)], .042, .0085), ([(-.312, .630), (-.300, .540), (-.290, .455)], .036, .0075), ([(-.500, .600), (-.487, .500), (-.440, .410)], .028, .0060), ([(-.372, .402), (-.428, .345), (-.490, .288)], .028, .0060),   # rump, thigh back, thigh front, hamstring, calf
+        ([(.165, .610), (.060, .550), (-.070, .535)], .050, .0045), ([(.610, .705), (.515, .645), (.432, .570)], .028, .0055), ([(.640, .640), (.545, .585), (.462, .530)], .022, .0045)):                              # broad back muscle, neck straps
+        J.append((lay(p), r, up, 0))
+    for p, r, dn in (([(.262, .745), (.318, .665), (.372, .585)], .011, .0060), ([(.262, .600), (.272, .530), (.274, .455)], .010, .0065), ([(.338, .580), (.336, .520), (.318, .455)], .009, .0055), ([(.160, .665), (.170, .560), (.212, .465)], .014, .0080),   # seams of the shoulder
+        ([(.292, .420), (.302, .340), (.306, .220)], .008, .0050), ([(.345, .400), (.348, .320), (.342, .215)], .008, .0030),
+        ([(-.352, .650), (-.350, .550), (-.330, .455)], .011, .0065), ([(-.468, .610), (-.452, .510), (-.408, .420)], .010, .0060), ([(-.225, .640), (-.262, .555), (-.296, .490)], .015, .0075), ([(-.495, .345), (-.535, .285), (-.556, .245)], .008, .0050), ([(-.395, .705), (-.385, .640), (-.390, .585)], .012, .0035),   # seams of the thigh, fold of the flank, hollow before the heel tendon
+        ([(.640, .672), (.530, .612), (.448, .548)], .009, .0045), ([(.625, .738), (.525, .690), (.440, .640)], .011, .0040), ([(.120, .640), (.020, .590), (-.100, .585)], .016, .0030)):
+        J.append((lay(p), r, dn, 1))
+    from scipy.spatial import cKDTree
+    from scipy.ndimage import gaussian_filter
+    E = np.zeros(s.sh, np.float32)
+    for (z, y, x), r, h, op in ((q[0], q[1] * (1.45 if q[3] else 1), q[2], q[3]) for q in J):   # near its surface the field is a distance: adding to it moves the skin by that much, so bellies and seams stay as soft as r is wide
+        t = np.linspace(0, 1, n); u = np.linspace(0, 1, 240); Q = np.stack([np.interp(u, t, x), np.interp(u, t, y), np.interp(u, t, z)], 1); w = np.interp(u, t, e); R = 2.6 * r
+        sl, (gx, gy, gz) = s.box(Q.min(0) - R, Q.max(0) + R); d, j = cKDTree(Q).query(np.stack([gx, gy, gz], -1).reshape(-1, 3), distance_upper_bound=R); ok = np.isfinite(d); v = np.zeros(len(d), np.float32); v[ok] = w[j[ok]] * np.exp(-(d[ok] / r) ** 2) * h * (1.35 if op else -1.25); E[sl] += v.reshape(gx.shape)
+    s.F = f32(s.F + gaussian_filter(E, 2.2 / s.q))
 def melt(s, F, mm, lo=.70, hi=.80):
     """Blur a field by mm along the head, fading in from the neck, so separate masses read as one skull under skin."""
     from scipy.ndimage import gaussian_filter
     n = 14; m = np.concatenate([F[n:0:-1], F], 0); st = [np.median(np.diff(a[(a > l) & (a < h)])) for a, l, h in ((s.X, 0, .12), (s.Y, .62, .84), (s.Z, .70, .95))]; G = gaussian_filter(m, [mm * 1e-3 / v for v in st], mode='nearest', truncate=3)[n:]
     y = s.Y[None, :, None]; z = s.Z[None, None, :]; w = np.clip((z - lo + .06) / (hi - lo), 0, 1) * np.clip((y - .52) / .06, 0, 1); return f32(F + (G - F) * w)
-_a = nrm([.40, 1, -.06]); _f = np.array([.52, .0, 1.]); _f = nrm(_f - _a * np.dot(_f, _a)); EAR = (_a, _f, np.cross(_a, _f), np.array([.0700, .7960, .7060]))   # the left ear's axis, facing, side and root
+_a = nrm([.34, 1, -.05]); _f = np.array([.36, .0, 1.]); _f = nrm(_f - _a * np.dot(_f, _a)); EAR = (_a, _f, np.cross(_a, _f), np.array([.0670, .7990, .7080]))   # the left ear's axis, facing, side and root
 def head(s):
     """Broad skull, heavy brow over deep-set eyes, full cheeks, square deep muzzle, strong jaw, upright pointed ears. The eyes, the lip line, the oral cavity and the jaw pivot are where the skeleton, teeth and tongue expect them."""
     H, J = 'head', 'jaw'; ml = lambda z: float(mouth_line(z))
     # main masses: skull + upper jaw, then the lower jaw; the mouth slot separates them later. z, top, bottom, halfwidth, centre, power
-    s.loft([(.630, .778, .660, .056, .5, 2), (.680, .812, .634, .078, .5, 2), (.725, .8365, .632, .0935, .60, 2.1), (.765, .8370, .642, .0985, .60, 2.15), (.800, .8230, .652, .0930, .58, 2.2), (.828, .8040, ml(.828) - .004, .0785, .54, 2.3), (.850, .7900, ml(.85) - .004, .0660, .41, 2.4), (.872, .7710, ml(.872) - .004, .0585, .40, 2.5), (.895, .7585, ml(.895) - .004, .0540, .39, 2.6), (.918, .7500, ml(.918) - .004, .0490, .38, 2.6), (.940, .7400, ml(.94) - .003, .0415, .40, 2.4)], .030, H, n=40)
-    s.tube((.085, .724, .728), (.056, .717, .862), [.024, .028, .023, .014], [.034, .036, .028, .016], .024, H)                    # zygomatic arch
-    s.ell((.074, .692, .745), (.034, .048, .048), .026, H)                                                                           # masseter / full cheek
-    s.ell((.056, .656, .705), (.038, .046, .046), .035, H); s.ell((.036, .640, .690), (.046, .050, .052), .035, H)                 # cheek ruff, jowl to throat
-    s.ell((.030, .803, .745), (.036, .027, .058), .045, H); s.ell((.056, .676, .795), (.025, .032, .038), .024, H)                # two soft halves of the crown; cheek behind the lip corner
-    s.ell((.0320, .6900, .9120), (.0300, .0310, .0370), .012, H)                                                                     # whisker pad
-    s.ell((.0205, .6820, .9390), (.0215, .0205, .0205), .010, H)                                                                     # front of the lip
-    s.tube((0, .776, .858), (0, .7385, .944), [.0235, .0215, .0215], [.012, .0115, .0120], .016, H)                               # broad nasal bridge
-    s.tube((.0290, .724, .880), (.0265, .712, .934), [.015, .015], [.012, .011], .014, H)                                         # side of the nose, squares the muzzle
-    s.tube((.012, .7655, .8870), (.082, .7750, .7990), [.0085, .0145, .0150, .0100, .0040], [.0125, .0185, .0175, .0125, .0050], .020, H, hint=(0, 1, 0))       # brow ridge, hangs over the eye
-    s.tube((.034, .7190, .872), (.074, .7270, .826), [.0060, .0085, .0070], [.0080, .0100, .0080], .014, H, hint=(0, 1, 0))                        # lower rim of the orbit
-    # hollows: beside the bridge in front of the brow, the fold behind the whisker pad
-    s.ell((.0345, .7665, .8990), (.0060, .0090, .0160), .022, None, op=1); s.tube((.0640, .7060, .8920), (.0680, .6860, .8700), [.0030, .0045, .0030], [.0040, .0060, .0040], .022, None, op=1)
-    s.F = melt(s, s.F, 3.2)                                                                                                            # skin over all of it
+    s.loft([(.630, .782, .655, .058, .5, 2), (.680, .814, .630, .081, .5, 2), (.725, .8370, .628, .0940, .58, 2.1), (.765, .8395, .640, .0985, .58, 2.15), (.800, .8335, .652, .0935, .56, 2.2), (.828, .8215, ml(.828) - .004, .0790, .52, 2.2), (.850, .8080, ml(.85) - .004, .0640, .45, 2.3), (.872, .7915, ml(.872) - .004, .0530, .42, 2.4), (.895, .7755, ml(.895) - .004, .0460, .40, 2.5), (.918, .7610, ml(.918) - .004, .0420, .38, 2.5), (.940, .7470, ml(.94) - .003, .0360, .40, 2.3)], .030, H, n=40)
+    s.tube((.088, .720, .735), (.054, .714, .866), [.022, .028, .024, .014], [.034, .038, .030, .017], .024, H)                    # cheekbone: the widest part of her face, under and behind the eye
+    s.ell((.076, .686, .757), (.035, .052, .052), .026, H)                                                                           # masseter / full round cheek
+    s.ell((.060, .654, .712), (.038, .046, .046), .035, H); s.ell((.036, .640, .690), (.046, .050, .052), .035, H)                 # cheek ruff, jowl to throat
+    s.ell((.030, .806, .755), (.036, .027, .060), .045, H); s.ell((.053, .674, .806), (.026, .035, .040), .024, H)                # two soft halves of the crown; cheek behind the lip corner
+    s.ell((.0255, .6900, .9110), (.0265, .0300, .0370), .012, H)                                                                     # whisker pad
+    s.ell((.0175, .6815, .9400), (.0190, .0205, .0205), .010, H)                                                                     # front of the lip
+    s.tube((0, .8010, .834), (0, .7440, .946), [.0080, .0205, .0190, .0180], [.0060, .0115, .0115, .0115], .024, H)                               # nasal bridge, one long gentle slope from the brow to the nose
+    s.tube((.0265, .729, .884), (.0235, .716, .934), [.0155, .0145], [.014, .012], .014, H)                                         # side of the nose
+    s.poly([(.012, .7640, .8860), (.036, .7735, .8690), (.060, .7745, .8400), (.080, .7660, .8000)], [.0080, .0128, .0130, .0070], .026, H)       # brow ridge, hangs over the eye
+    s.tube((.030, .7190, .882), (.068, .7240, .834), [.0050, .0075, .0065], [.0070, .0095, .0080], .014, H, hint=(0, 1, 0))                        # lower rim of the orbit
+    # hollows: the inner corner of the eye running down beside the bridge, the fold behind the whisker pad
+    s.tube((.0310, .7560, .8860), (.0330, .7330, .9020), [.0040, .0055, .0030], [.0050, .0070, .0040], .022, None, op=1); s.tube((.0560, .7060, .8880), (.0590, .6840, .8680), [.0020, .0030, .0020], [.0030, .0045, .0030], .022, None, op=1)
+    s.F = melt(s, s.F, 4.0)                                                                                                            # skin over all of it
     # nose leather: a wide wedge with a flat top edge and flared wings
-    s.ell((0, .7165, .9480), (.0230, .0165, .0165), .008, H); s.tube((-.0165, .7180, .9545), (.0165, .7180, .9545), [.0088, .0105, .0088], [.0088, .0112, .0088], .005, H, hint=(0, 1, 0), mir=False)
-    s.ell((.0170, .7140, .9525), (.0085, .0090, .0105), .004, H); s.ell((0, .7060, .9590), (.0110, .0110, .0080), .005, H)
+    s.ell((0, .7165, .9480), (.0230 * NW, .0165, .0165), .008, H); s.tube((-.0165 * NW, .7180, .9545), (.0165 * NW, .7180, .9545), [.0088, .0105, .0088], [.0088, .0112, .0088], .005, H, hint=(0, 1, 0), mir=False)
+    s.ell((.0170 * NW, .7140, .9525), (.0085, .0090, .0105), .004, H); s.ell((0, .7060, .9590), (.0110 * NW, .0110, .0080), .005, H)
     # the upper head ends at the lip line (front of the lip corner); the jaw is added below it as its own mass
-    sl, (x, y, z) = s.box((-1, .57, .78), (.13, .70, 1.0)); s.F[sl] = smax(s.F[sl], -np.maximum(y - (mouth_line(z) - .10 * np.maximum(x - .012, 0)), .8340 - z), .004)
+    sl, (x, y, z) = s.box((-1, .57, .78), (.13, .70, 1.0)); s.F[sl] = smax(s.F[sl], -np.maximum(y - (mouth_line(z) - lipdip(x)), .8340 - z), .004)
     up_ = s.F; s.F = np.full(s.sh, .1, np.float32)
-    s.loft([(.700, .690, .612, .054, .5, 2), (.755, .690, .597, .060, .6, 2.2), (.800, ml(.80) + .001, .5970, .0575, .66, 2.2), (.840, ml(.84) + .001, .6000, .0515, .66, 2.3), (.875, ml(.875) + .001, .6040, .0455, .66, 2.4), (.900, ml(.90) + .001, .6070, .0415, .66, 2.4), (.918, ml(.918) - .004, .6110, .0380, .64, 2.4), (.934, ml(.934) - .005, .6180, .0300, .6, 2.4)], .001, J, n=30)
-    s.ell((0, .6390, .9230), (.0320, .0255, .0225), .028, J); s.ell((.0150, .6480, .9320), (.0165, .0150, .0170), .008, J)        # square chin
-    s.tube((.054, .636, .765), (.043, .630, .850), [.010, .011, .004], [.018, .017, .006], .024, J)                                 # edge of the jawbone
+    s.loft([(.700, .690, .608, .056, .5, 2), (.755, .690, .598, .058, .6, 2.2), (.800, ml(.80) + .001, .6005, .0530, .66, 2.2), (.840, ml(.84) + .001, .6070, .0455, .66, 2.2), (.875, ml(.875) + .001, .6135, .0385, .66, 2.2), (.900, ml(.90) + .001, .6180, .0340, .66, 2.2), (.918, ml(.918) - .004, .6215, .0300, .64, 2.2), (.934, ml(.934) - .005, .6290, .0230, .6, 2.2)], .001, J, n=30)
+    s.ell((0, .6450, .9180), (.0245, .0225, .0205), .032, J); s.ell((.0110, .6505, .9290), (.0130, .0130, .0140), .008, J)        # small firm chin, set back under the lip
+    s.tube((.052, .634, .765), (.038, .632, .850), [.010, .011, .004], [.018, .017, .006], .024, J)                                 # edge of the jawbone
     s.F = smin(up_, melt(s, s.F, 3.8), .016)
     # ears: a thin cupped leaf that narrows to a point, edges rolled forward, set into the corner of the skull
-    ax, fwd, side, c0 = EAR; HT, W0 = .0720, .0325
+    ax, fwd, side, c0 = EAR; HT, W0 = .0725, .0375
     sl, (x, y, z) = s.box((.012, .755, .635), (.150, .900, .775)); d = np.stack([x, y, z], -1) - c0; u = d @ side; v = d @ ax; w = d @ fwd; t = v / HT; tc = np.clip(t, 0, 1)
-    wd = W0 * np.where(t > 0, 1 - tc ** 1.55, 1 + .35 * np.clip(t, -1, 0)) * (1 + .06 * np.sin(np.pi * np.clip(t * 1.6, 0, 1))) - np.maximum(v - HT, 0); r = np.clip(np.abs(u) / np.maximum(wd, .004), 0, 1.6)
-    cup = .0040 + .30 * wd; sheet_ = cup * r ** 2 - .010 * tc ** 2 + .0030; th = (.0042 - .0016 * tc) * np.clip(1 + v / .026, .3, 1)                                          # depth of the leaf, leaning back a touch at the tip
+    wd = W0 * np.where(t > 0, 1 - tc ** 2.0, 1 + .35 * np.clip(t, -1, 0)) * (1 + .06 * np.sin(np.pi * np.clip(t * 1.6, 0, 1))) - np.maximum(v - HT, 0); r = np.clip(np.abs(u) / np.maximum(wd, .004), 0, 1.6)
+    cup = .0040 + .30 * wd; sheet_ = cup * r ** 2 - .010 * tc ** 2 + .0030; th = (.0050 - .0018 * tc) * np.clip(1 + v / .026, .3, 1)                                          # depth of the leaf, leaning back a touch at the tip
     gm = lambda f: np.sqrt(sum(np.gradient(f, a, axis=k) ** 2 for k, a in enumerate((s.X[sl[0]], s.Y[sl[1]], s.Z[sl[2]])))); h_ = w - sheet_; edge = np.abs(u) - wd; edge = edge / np.clip(gm(edge), 1, 4)
     shell = smax(np.abs(h_) / np.clip(gm(h_), 1, 4) - th * .85, edge, .0040); shell = smax(shell, -(v + .016), .010)
     F = s.F[sl]; near = shell < s.D[sl]; F[:] = smin(F, shell, .020); s.D[sl] = np.where(near, shell, s.D[sl]); s.T[sl] = np.where(near, TID['earL'], s.T[sl])
     ew = np.sqrt((u / .0225) ** 2 + ((v - .007) / .0260) ** 2 + ((w - .0165) / .0150) ** 2); bowl = np.maximum((ew - 1) * .0150, -(w - sheet_ - th * .8)); F[:] = smax(F, -bowl, .005)              # ear canal hollow into the skull
     s.tube(c0 + side * .0240 + ax * .010 + fwd * .010, c0 + side * .0200 + ax * .026 + fwd * .0085, [.0022, .0030, .0014], [.0022, .0030, .0014], .005, 'earL'); s.tube(c0 - side * .0235 + ax * .000 + fwd * .010, c0 - side * .0205 + ax * .024 + fwd * .0085, [.0020, .0028, .0014], [.0020, .0028, .0014], .005, 'earL')   # rolled rims low on both edges
     # eye: skin envelope, ball cavity, almond opening
-    s.ell(EYE, (.0218, .0208, .0212), .010, H); s.F0 = s.F.copy(); sl, (x, y, z) = s.box(EYE - .035, EYE + .035); d = np.stack([x, y, z], -1) - EYE; g = GAZE; r = nrm(np.cross([0, 1, 0], g)); up = np.cross(g, r); u = d @ r; v = d @ up; w = d @ g; F = s.F[sl]
+    s.ell(EYE, (.0212, .0206, .0212), .012, H); s.F0 = s.F.copy(); sl, (x, y, z) = s.box(EYE - .035, EYE + .035); d = np.stack([x, y, z], -1) - EYE; g = GAZE; r = nrm(np.cross([0, 1, 0], g)); up = np.cross(g, r); u = d @ r; v = d @ up; w = d @ g; F = s.F[sl]
     ball = np.sqrt((d ** 2).sum(-1)) - (EYE_R + .0004); u = u + .0020; v2 = v - .28 * u                                                          # outer corner up, inner corner dips
-    v2 = v2 - .0012; al = np.hypot(u, (v2 - .0095)) - .0186; al2 = np.hypot(u - .001, (v2 + .0215)) - .0270; alm = np.maximum(smax(al, al2, .002), -w); F[:] = smax(smax(F, -ball, .0012), -alm, .0030)
-    s.poly([(.0075, .7105, .9675), (.0125, .7110, .9655), (.0170, .7150, .9630), (.0235, .7190, .9560)], [.0030, .0046, .0040, .0020], .0042, None, op=1)
-    s.poly([(0, .7035, .9685), (.0090, .7045, .9685), (.0190, .7090, .9640), (.0285, .7200, .9510), (.0290, .7300, .9430)], [.0016, .0014, .0015, .0016, .0010], .005, None, op=1)   # lower edge of the leather, a T that narrows to the philtrum
+    v2 = v2 - .0012; al = np.hypot(u, (v2 - .0095)) - .0204; al2 = np.hypot(u - .001, (v2 + .0215)) - .0278; alm = np.maximum(smax(al, al2, .002), -w); F[:] = smax(smax(F, -ball, .0012), -alm, .0030)
+    s.poly([(.0075 * NW, .7105, .9675), (.0125 * NW, .7110, .9655), (.0170 * NW, .7150, .9630), (.0235 * NW, .7190, .9560)], [.0030, .0046, .0040, .0020], .0042, None, op=1)
+    s.poly([(0, .7035, .9685), (.0090 * NW, .7045, .9685), (.0190 * NW, .7090, .9640), (.0285 * NW, .7200, .9510), (.0290 * NW, .7300, .9430)], [.0016, .0014, .0015, .0016, .0010], .005, None, op=1)   # lower edge of the leather, a T that narrows to the philtrum
     s.tube((0, .706, .9675), (0, .668, .9630), [.0013, .0018], [.0045, .0055], .004, None, op=1)
     # mouth: thin slot along the lip line that opens into an oral cavity
-    sl, (x, y, z) = s.box((-1, .60, .74), (.09, .73, 1.0)); F = s.F[sl]; ym = mouth_line(z) - .10 * np.maximum(x - .012, 0) 
+    sl, (x, y, z) = s.box((-1, .60, .74), (.09, .73, 1.0)); F = s.F[sl]; ym = mouth_line(z) - lipdip(x) 
     slot = np.maximum(np.abs(y - ym) - .0016, .8340 - z)                                                                                # open to the outside from the lip corner forward
     wid = np.interp(z, [.76, .82, .87, .915, .935], [.022, .032, .026, .0165, .008]); top = np.interp(z, [.76, .82, .89, .935], [.688, .694, .684, .672]); bot = np.interp(z, [.76, .82, .89, .93], [.664, .654, .652, .657]); cy = (top + bot) / 2; hy = (top - bot) / 2
     rho = np.sqrt((x / wid) ** 2 + ((y - cy) / hy) ** 2); cav = np.maximum((rho - 1) * np.minimum(wid, hy), np.maximum(.768 - z, z - .932)); F[:] = smax(F, -smin(slot, cav, .003), .0025)
@@ -435,8 +466,8 @@ def stage_color(size=2048):
     from scipy.ndimage import distance_transform_edt; _, (iy, ix) = distance_transform_edt(~k, return_indices=True); out = out[iy, ix]; im = Image.fromarray((out ** (1 / 2.2) * 255 + .5).astype(np.uint8)); im.save(C + '/color.png'); im.save(ROOT + '/assets/panther-color.webp', quality=90, method=6); print('webp %d KB' % (os.path.getsize(ROOT + '/assets/panther-color.webp') // 1024))
 def noseleather(p):
     """1 inside the bare nose: a T with a rounded top that narrows to the philtrum."""
-    hw = np.interp(p[:, 1], [.7025, .7045, .7090, .7150, .7200, .7270, .7320, .7360, .7385, .7400, .7410], [.0004, .0070, .0180, .0245, .0262, .0255, .0232, .0190, .0135, .0075, .0004]); t = np.clip((1.05 - np.abs(p[:, 0]) / hw) / .10, 0, 1); q = np.clip((p[:, 2] - .938) / .008, 0, 1); return t * t * (3 - 2 * t) * q * ((p[:, 1] > .7025) & (p[:, 1] < .7410))
-def nostril(p): return np.minimum(segdist(p, (.0095, .7110, .9665), (.0170, .7150, .9630)), segdist(p, (.0170, .7150, .9630), (.0222, .7183, .9575)))
+    hw = np.interp(p[:, 1], [.7025, .7045, .7090, .7150, .7200, .7270, .7320, .7360, .7385, .7400, .7410], NW * np.array([.0004, .0070, .0180, .0245, .0262, .0255, .0232, .0190, .0135, .0075, .0004])); t = np.clip((1.05 - np.abs(p[:, 0]) / hw) / .10, 0, 1); q = np.clip((p[:, 2] - .938) / .008, 0, 1); return t * t * (3 - 2 * t) * q * ((p[:, 1] > .7025) & (p[:, 1] < .7410))
+def nostril(p): return np.minimum(segdist(p, (.0095 * NW, .7110, .9665), (.0170 * NW, .7150, .9630)), segdist(p, (.0170 * NW, .7150, .9630), (.0222 * NW, .7183, .9575)))
 def paint(s, c, p, n, ch):
     """Hand-painted touches in linear RGB: pads, nose leather, lips, eye liner, ears, mouth."""
     tail_stripe = True
@@ -454,7 +485,7 @@ def paint(s, c, p, n, ch):
     # nose leather, philtrum
     w = noseleather(p) * ss(.10, .35, n[:, 2]); c = mix(c, (.006, .022, .075), w * .97); c = mix(c, ink, ss(.0030, .0012, x) * ss(.955, .960, z) * ss(.664, .668, y) * ss(.712, .704, y) * .8)
     # nostril darkness and lip line
-    c = mix(c, ink, ss(.0052, .0030, nostril(p)) * .95); dm = np.abs(y - (mouth_line(z) - .10 * np.maximum(x - .012, 0))); c = mix(c, navy, ss(.0062, .0022, dm) * ss(.824, .838, z) * is_('head') * .92)
+    c = mix(c, ink, ss(.0052, .0030, nostril(p)) * .95); dm = np.abs(y - (mouth_line(z) - lipdip(x))); c = mix(c, navy, ss(.0062, .0022, dm) * ss(.824, .838, z) * is_('head') * .92)
     # eye liner: distance to the ball rim, longer towards the inner corner, plus a bright line above
     r = np.linalg.norm(p - EYE, axis=1); g = GAZE; rr = nrm(np.cross([0, 1, 0], g)); up = np.cross(g, rr); u = (p - EYE) @ rr; v = (p - EYE) @ up; hd = is_('head') * ((p - EYE) @ g > 0); c = mix(c, ink, ss(.0197, .0184, r) * hd * .98); u = u + .0020; v2 = v - .28 * u - .0012; e = np.maximum(np.hypot(u / 1.15, v2 - .0095) - .0186, np.hypot(u / 1.15 - .001, v2 + .0215) - .0270) - .0016 * ss(-.002, .012, u) * ss(-.004, .004, v2); c = mix(c, ink, ss(.0036, .0018, e) * hd)
     # light accents of the graphic, laid out in 3D so they stay clean from above: the line along each side of the back, the brow streaks

@@ -286,10 +286,11 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, hai
   }
   ctx.events.on('footstep', (e) => { grassT = /grass|litter|fern/.test(e.surface || '') ? 0.7 : 0; });
   /** The skin turns dark only under hair that already hides it, and back before the hair is gone. */
-  const grow = () => { uni.uFurLen.value = amount; uni.uUnder.value = smoothstep(0.5, 0.85, amount); };
+  const grow = () => { uni.uFurLen.value = amount * api.length; uni.uUnder.value = smoothstep(0.5, 0.85, amount); };
   const levelOf = (tier) => (tier === 'ultra' ? 'high' : tier);
   ctx.events.on('quality', (q) => { if (mode !== 'off') api.setLevel(levelOf(q.tier)); });
   const api = {
+    /** Length of the whole coat, 1 = as groomed. */ length: 1,
     stats, sim, uniforms: uni, segments: SEG, levels: LEVELS, get level() { return swap ?? lvl; }, get mesh() { return live?.shell; }, get material() { return live?.mats[0]; }, get wet() { return sim.stats.wet; }, get grown() { return amount; },
     /** 'off' | 'low' | 'medium' | 'high'. The coat shortens to nothing, swaps and grows back within half a second. now = true: at once. */
     setLevel(name, now) { if (name !== 'off' && !LEVELS[name]) return; if (now) { swap = null; show(name); amount = name === 'off' ? 0 : 1; grow(); return; } if (name !== (swap ?? lvl)) swap = name === lvl ? null : name; },

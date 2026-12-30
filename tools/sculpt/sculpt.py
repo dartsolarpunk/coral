@@ -59,8 +59,9 @@ def side(pts):  # (z, y) on the side view -> outermost skin point
     o = []
     for zz, yy in pts: d = np.hypot(V[:, 2] - zz, V[:, 1] - yy); k = np.nonzero((d < .014) & (VN[:, 0] > .1))[0]; o.append(V[k[np.argmax(V[k, 0])]] if len(k) else V[np.argmin(d + (VN[:, 0] < 0))]); o[-1] = np.array([o[-1][0], yy, zz])
     return np.array(o)
+NW = .92   # as in bake-panther.py
 def snap(pts): return V[tree.query(np.asarray(pts, float))[1]]
-A = np.zeros(n, np.float32); MUSCLE = 2.0
+A = np.zeros(n, np.float32); MUSCLE = .9
 cloud = cKDTree(P[::23]); cloudN = N[::23]; cloudP = P[::23]
 def line(pts, w, amp, taper=True, belly=0.):
     """Ridge (amp > 0) or groove along a curve on the skin. belly: soft swelling of the masses on both sides."""
@@ -87,17 +88,17 @@ for s_, c_ in (('f', 'carpus'), ('h', 'tarsus')):  # tendons fan out to the toes
         for k in range(3): zz = b[2] - .004 + k * .0042; line([(b[0] - .009, b[1] + .012, zz), (b[0], b[1] + .022, zz + .001), (b[0] + .009, b[1] + .012, zz)], .0012, -.00055)
 for k in range(4): line([(.085, .150 + k * .009, .350 - k * .002), (.110, .149 + k * .009, .356 - k * .002), (.135, .150 + k * .009, .345 - k * .002)], .0026, -.0005)  # wrist folds
 # head
-EYE = B['eyeL']; GZ = np.array([.42, .02, 1.]); GZ /= np.linalg.norm(GZ); re_ = np.linalg.norm(P - EYE, axis=1); fr = ((P - EYE) @ GZ > -.004) & (z > .79); rad = np.hypot(re_, 0); ang = np.arctan2(y - EYE[1], (P - EYE) @ np.array([.92, 0, -.39]))
+EYE = B['eyeL']; GZ = np.array([.30, .02, 1.]); GZ /= np.linalg.norm(GZ); re_ = np.linalg.norm(P - EYE, axis=1); fr = ((P - EYE) @ GZ > -.004) & (z > .79); rad = np.hypot(re_, 0); ang = np.arctan2(y - EYE[1], (P - EYE) @ np.array([.92, 0, -.39]))
 A += fr * .00050 * np.sin((re_ - .0205) * 2 * np.pi / .0040) * ss(.0195, .0215, re_) * ss(.036, .026, re_) * (.55 + .45 * np.cos(ang * 2 + .4)); A += fr * .0011 * np.exp(-((re_ - .0212) / .0016) ** 2)  # lids and the folds round them
 line([(.066, .7215, .838), (.082, .716, .800), (.092, .722, .755)], .0075, .0014); line([(.040, .729, .905), (.055, .712, .890), (.063, .692, .877), (.060, .676, .862)], .0050, -.0018); line([(.030, .770, .872), (.054, .782, .846), (.074, .780, .810)], .0060, .0015); line([(.0045, .782, .868), (.0055, .805, .825), (.006, .826, .78)], .0040, -.0010)  # cheekbone, whisker-bed edge, brow, furrow
 for q in range(5): zz = .944 - q * .0085; line([(.0015, .7540 + q * .0035, zz), (.010, .7520 + q * .0035, zz - .001), (.022, .7430 + q * .0035, zz - .004)], .0019, -.00055)  # wrinkles over the nose
 line([(.010, .640, .944), (.030, .643, .925), (.040, .650, .890)], .0032, -.0009)
 beds = []
 for row, (y0, nn) in enumerate(((.6985, 6), (.6910, 7), (.6840, 6), (.7050, 4), (.6785, 5))):
-    for j in range(nn): z0 = .9360 - .0098 * j - .003 * (row % 2); beds.append((np.interp(z0, [.86, .88, .905, .92, .935], [.061, .0615, .0620, .0585, .0500]), y0 - .001 * j, z0))
+    for j in range(nn): z0 = .9360 - .0098 * j - .003 * (row % 2); beds.append((np.interp(z0, [.86, .88, .905, .92, .935], [.050, .0510, .0515, .0490, .0420]), y0 - .001 * j, z0))
 beds = snap(beds); db = cKDTree(beds).query(P, distance_upper_bound=.006)[0]; db = np.where(np.isfinite(db), db, 1.); A += .00036 * np.exp(-((db - .0016) / .0010) ** 2) - .00055 * np.exp(-(db / .0007) ** 2)
 def seg(a, b): a, b = np.array(a), np.array(b); d = b - a; q = np.clip((P - a) @ d / (d @ d), 0, 1); return np.linalg.norm(P - a - q[:, None] * d, axis=1)
-nostril = np.minimum(seg((.0095, .7110, .9665), (.0170, .7150, .9630)), seg((.0170, .7150, .9630), (.0222, .7183, .9575))); hw = np.interp(y, [.7025, .7045, .7090, .7150, .7200, .7270, .7320, .7360, .7385, .7400, .7410], [.0004, .0070, .0180, .0245, .0262, .0255, .0232, .0190, .0135, .0075, .0004]); leather = ss(1.05, .95, x / hw) * ss(.938, .946, z) * ((y > .7025) & (y < .7410))  # as noseleather() in bake-panther.py
+nostril = np.minimum(seg((.0095 * NW, .7110, .9665), (.0170 * NW, .7150, .9630)), seg((.0170 * NW, .7150, .9630), (.0222 * NW, .7183, .9575))); hw = NW * np.interp(y, [.7025, .7045, .7090, .7150, .7200, .7270, .7320, .7360, .7385, .7400, .7410], [.0004, .0070, .0180, .0245, .0262, .0255, .0232, .0190, .0135, .0075, .0004]); leather = ss(1.05, .95, x / hw) * ss(.938, .946, z) * ((y > .7025) & (y < .7410))  # as noseleather() in bake-panther.py
 # bare skin: nose, pads, lips, mouth, lid rims
 lum = C.max(1); red = C[:, 0] > C[:, 2]; earin = (z < .76) & (y > .77) & (lum < .52); bare = np.maximum(red, ss(.56, .47, lum) * ~earin).astype(np.float32); inn = leather; bare = np.maximum(bare, inn); hole = ss(.0066, .0036, nostril); nose = bare * (z > .938) * (y > .700) * (1 - hole); pads = bare * ((y < .04)) * ~red
 for w_, f_, a_ in ((nose, 820, .00020), (pads, 560, .00030)):
