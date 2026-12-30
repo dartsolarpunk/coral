@@ -173,7 +173,7 @@ export async function createHud(ctx, { controller = null, camera = null, weather
   const perf = ctx.perf; let pinned = null, autoRung = null;
   const manual = /[?&]manual=1/.test(location.search), keyOf = (g) => (g === 'high' && !perf.gpu.touch ? 'ultra' : g); // High on a computer goes further than High on a phone
   async function applyGfx() {
-    if (set.gfx === 'auto' && !pinned) { if (!perf.measured && !manual) { say('Finding the best picture'); await new Promise((r) => setTimeout(r, 80)); if (set.gfx !== 'auto') return; await perf.calibrate(() => ctx.step(1, 1 / 60)); } else if (autoRung !== null) perf.apply(autoRung); autoRung = null; }
+    if (set.gfx === 'auto' && !pinned) { if (!perf.measured && !manual) { about.textContent = 'Finding the best picture for this device.'; say('Finding the best picture'); await new Promise((r) => setTimeout(r, 80)); if (set.gfx !== 'auto') return; await perf.calibrate(() => ctx.step(1, 1 / 60)); } else if (autoRung !== null) perf.apply(autoRung); autoRung = null; }
     else { if (perf.measured) autoRung ??= perf.rung; ctx.setQuality(set.gfx === 'auto' ? pinned : keyOf(set.gfx)); }
     ctx.quality.adaptive = !manual; await applyFx();
   }
