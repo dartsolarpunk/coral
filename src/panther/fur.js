@@ -13,7 +13,7 @@ import { createSim, partOf, PART, SEG, REST_H, REST_T } from './fur-sim.js';
 
 const LEVELS = { // guides simulated, most steps per hair, contacts per vertex, guard hairs, body mesh
   low: { guides: 130, steps: 12, near: 5, guard: 0, lod: 1 }, medium: { guides: 260, steps: 24, near: 8, guard: 1000, lod: 0 }, high: { guides: 400, steps: 24, near: 12, guard: 3000, lod: 0 } };
-const FAR = 15, TILE_U = 0.064, TILE_V = 0.03; // metres; size of the strand map on the skin, along and across the hair
+const FAR = 15, TILE_U = 0.06, TILE_V = 0.021; // metres; size of the strand map on the skin, along and across the hair
 
 /** Hair length in metres by bone, short like a panther's. */
 function boneLength(n) {
@@ -67,7 +67,7 @@ function strandTexture(rand, S = 512) {
   /** Soft streaks along u, 0..1 with mean 0.5: locks of hair of one length and shade. */
   const streaks = (count, lu, lv) => { const f = new Float32Array(S * S); for (let i = 0; i < count; i++) { const x = rand() * S, y = rand() * S, a = lu * (0.6 + 0.8 * rand()), b = lv * (0.6 + 0.8 * rand()), k = rand() - 0.5, sl = (rand() - 0.5) * 0.12, A = Math.ceil(a), B = Math.ceil(b + A * 0.06); for (let v = -B; v <= B; v++) for (let u = -A; u <= A; u++) { const q = (v - sl * u) / b, d = (u / a) ** 2 + q * q; if (d < 1) f[((Math.floor(y) + v) & W) * S + ((Math.floor(x) + u) & W)] += k * (1 - d) ** 2; } } let m = 0, s = 0; for (const v of f) m += v; m /= S * S; for (const v of f) s += (v - m) ** 2; s = Math.sqrt(s / (S * S)); for (let i = 0; i < S * S; i++) f[i] = clamp(0.5 + (f[i] - m) / s * 0.21); return f; };
   const lock = streaks(520, 62, 13), fine = streaks(3600, 46, 4.2), shade = streaks(300, 90, 24);
-  for (let i = 0; i < 24000; i++) { const x = rand() * S, y = rand() * S, o0 = Math.floor(y) * S + Math.floor(x), H = clamp(0.12 + 0.42 * lock[o0] + 0.3 * fine[o0] + 0.34 * rand() * rand() + 0.12 * rand()), t = clamp(0.3 * rand() + 0.2 * shade[o0] + 0.75 * fine[o0] - 0.13), ru = 6 + rand() * 6, rv = 0.95 + rand() * 0.7, sl = (rand() - 0.5) * 0.1; for (let b = -2; b <= 2; b++) for (let a = -12; a <= 12; a++) { const X = Math.floor(x) + a, Y = Math.floor(y) + b, d = ((X + 0.5 - x) / ru) ** 2 + ((Y + 0.5 - y - sl * a) / rv) ** 2; if (d > 1) continue; const v = H * Math.sqrt(1 - d), o = ((Y & W) * S) + (X & W); if (v > h[o]) { h[o] = v; g[o] = t; } } }
+  for (let i = 0; i < 24000; i++) { const x = rand() * S, y = rand() * S, o0 = Math.floor(y) * S + Math.floor(x), H = clamp(0.12 + 0.42 * lock[o0] + 0.3 * fine[o0] + 0.34 * rand() * rand() + 0.12 * rand()), t = clamp(0.3 * rand() + 0.2 * shade[o0] + 0.75 * fine[o0] - 0.13), ru = 6 + rand() * 6, rv = 0.85 + rand() * 0.6, sl = (rand() - 0.5) * 0.1; for (let b = -2; b <= 2; b++) for (let a = -12; a <= 12; a++) { const X = Math.floor(x) + a, Y = Math.floor(y) + b, d = ((X + 0.5 - x) / ru) ** 2 + ((Y + 0.5 - y - sl * a) / rv) ** 2; if (d > 1) continue; const v = H * Math.sqrt(1 - d), o = ((Y & W) * S) + (X & W); if (v > h[o]) { h[o] = v; g[o] = t; } } }
   const d = new Uint8Array(S * S * 4), nu = 9, nv = 11, cs = []; for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) cs.push([(i + 0.5 + (rand() - 0.5) * 0.8 + (j & 1) * 0.5) * S / nu, (j + 0.5 + (rand() - 0.5) * 0.8) * S / nv]);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { let bd = 1e9, bx = 0, by = 0; const J = Math.floor(y / S * nv), I = Math.floor(x / S * nu); for (let b = -1; b <= 1; b++) for (let a = -2; a <= 1; a++) { const c = cs[((J + b + nv) % nv) * nu + ((I + a + nu) % nu)]; let dx = c[0] - x, dy = c[1] - y; dx -= Math.round(dx / S) * S; dy -= Math.round(dy / S) * S; const e = dx * dx + dy * dy; if (e < bd) { bd = e; bx = dx; by = dy; } } const o = (y * S + x), q = o * 4; d[q] = h[o] * 255; d[q + 1] = g[o] * 255; d[q + 2] = clamp(bx / 128 + 0.5) * 255; d[q + 3] = clamp(by / 128 + 0.5) * 255; }
   const t = new THREE.DataTexture(d, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
@@ -127,7 +127,7 @@ const FRAG_HAIR = /* glsl */`
     float eye=length(vViewPosition); if(eye<.2&&fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>smoothstep(.10,.2,eye)) discard; diffuseColor.a=a; { vec4 mac=textureLod(uStrand,base*vec2(.23,.19),max(lod-2.,0.)); hairId=mix(.5,clamp(hairId+(mac.g-.45)*.34,0.,1.),hairK); }
     hairAo=mix(1.,mix(.34,1.14,aA*r)*(1.-.10*min(tuft,1.)),hairK); }
 #endif
-  hairTint=diffuseColor.rgb; diffuseColor.rgb=(diffuseColor.rgb*mix(.9,1.05,hairK)+vec3(.002,.012,.020)*hairK)*hairAo*(.60+.80*hairId)*(1.-.42*vWet);`;
+  hairTint=diffuseColor.rgb; diffuseColor.rgb=(diffuseColor.rgb*mix(.9,1.05,hairK)+vec3(.002,.012,.020)*hairK)*hairAo*(.60+.80*hairId)*(1.-.30*vWet);`;
 const FRAG_NORMAL = /* glsl */`#include <normal_fragment_maps>
   hairN=normal; roughnessFactor=mix(roughnessFactor,.20,vWet); hairT=normalize(vStrand+1e-4+normal*(hairId-.5)*.34); normal=normalize(normal+(hairId-.5)*.25*cross(hairT,normal));`;
 const FRAG_LIGHT = /* glsl */`#include <lights_fragment_end>
@@ -136,11 +136,11 @@ const FRAG_LIGHT = /* glsl */`#include <lights_fragment_end>
     vec3 l=directionalLights[0].direction, v=normalize(vViewPosition), hh=normalize(l+v), lc=directionalLights[0].color; float ndl=dot(hairN,l);
     float full=max(dot(BRDF_Lambert(diffuseColor.rgb)*lc*max(dot(normal,l),0.),vec3(1.)),1e-5), lit=clamp(dot(reflectedLight.directDiffuse,vec3(1.))/full,0.,1.)*smoothstep(-.02,.30,ndl);
     float a=dot(normalize(hairT+hairN*.06),hh), b=dot(normalize(hairT-hairN*.16),hh), s1=pow(max(1.-a*a,0.),mix(46.,120.,vWet)), s2=pow(max(1.-b*b,0.),9.); float gl=.35+1.3*hairId*hairId;
-    reflectedLight.directSpecular+=lc*lit*hairAo*((hairTint*.75+vec3(.10,.30,.38))*s1*gl*mix(.095,.62,vWet)*(1.-.6*pow(1.-saturate(dot(hairN,v)),3.))+(hairTint*.85+.03)*s2*.11*(.5+hairId));
+    reflectedLight.directSpecular+=lc*lit*hairAo*((hairTint*.75+vec3(.10,.30,.38))*s1*gl*mix(.12,.45,vWet)*(1.-.6*pow(1.-saturate(dot(hairN,v)),3.))+(hairTint*.85+.015)*s2*.07*(.5+hairId));
     float back=pow(max(dot(-l,v),0.),5.)*pow(1.-abs(dot(hairN,v)),3.); reflectedLight.directDiffuse+=lc*hairTint*back*.5; } // sun through the tips
 #endif`;
 const FRAG_AO = /* glsl */`#include <aomap_fragment>
-  { float nv=saturate(dot(hairN,normalize(vViewPosition))); vec3 wn=inverseTransformDirection(hairN,viewMatrix); float fr=pow(1.-nv,3.)*(.55+.45*wn.y); reflectedLight.indirectDiffuse*=hairAo*vBake; reflectedLight.indirectSpecular*=hairAo*vBake*(hairTint*1.3+vec3(.10,.20,.26))*(1.-.75*pow(1.-nv,2.)); reflectedLight.directSpecular*=vBake;
+  { float nv=saturate(dot(hairN,normalize(vViewPosition))); vec3 wn=inverseTransformDirection(hairN,viewMatrix); float fr=pow(1.-nv,3.)*(.55+.45*wn.y); reflectedLight.indirectDiffuse*=(1.12+.35*(hairAo-1.))*vBake; reflectedLight.indirectSpecular*=hairAo*vBake*(hairTint*1.3+vec3(.10,.20,.26))*(1.-.75*pow(1.-nv,2.)); reflectedLight.directSpecular*=vBake; reflectedLight.directDiffuse*=mix(mix(1.,vBake,.35)*mix(.8,1.,smoothstep(.25,.85,vBake)),1.,hairK);
     totalEmissiveRadiance+=uRim*fr*vBake*uRimPow*(.12+.85*uNight)+diffuseColor.rgb*(uGlow+.11*uNight); }`;
 /** Sky reflected by hair: the normal that a bundle of cylinders shows to the eye, so sky and ground run along the coat like on silk. */
 const SILK_ENV = THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'getIBLRadiance( geometryViewDir, normalize(mix(geometryNormal,geometryViewDir-hairT*dot(geometryViewDir,hairT),.45)), material.roughness )');
