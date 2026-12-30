@@ -29,5 +29,5 @@ Sculpted in code for this game. The pictures below were looked at for shape and 
 | Panther pictures and the 15 second animation supplied by DART Meadow Studio | the target: build of a female panther, pointed ears, icy blue eyes, sleek short coat |
 | "[African Leopard Chitwa South Africa Luca Galuzzi 2004](https://commons.wikimedia.org/wiki/File:African_Leopard_Chitwa_South_Africa_Luca_Galuzzi_2004.JPG)" by Luca Galuzzi, www.galuzzi.it, CC BY-SA 2.5 | proportions of a leopard's head |
 | "Black Leopard (14755011224)" by Smudge 9000 on Flickr, Wikimedia Commons, CC BY-SA 2.0 | muzzle, whisker pads and brow |
-| CLIPNAME | the way of working: comb the hair by region, and build the coat as a dense underfur with longer guard hairs over it |
+| Video tutorial "Create Any Fur in Blender! Part 1: Grooming", from a recording supplied by the studio, seen as stills without sound; its maker's name was not readable enough to print here | the way of working: comb the hair by region, and build the coat as a dense underfur with longer guard hairs over it |
 | J. Kajiya, T. Kay, "Rendering Fur with Three Dimensional Textures", SIGGRAPH 1989 | the sheen across the hairs |
