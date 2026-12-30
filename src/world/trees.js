@@ -132,7 +132,7 @@ function vine(n, seg, full) { const r = rng(31), b = new LeafBuf(), L = 3.2, X =
  *  far = the last level is one card clump per GROUP of sprays; shadow = level used by the shadow pass, -1 none. */
 export function foliageKinds(q) {
   const hi = q.tier === 'high' || q.tier === 'ultra', lo = q.tier === 'low', G = (g) => ({ g }), C = (g) => ({ g, card: true });
-  return { broad: { lod: [G(spray(hi ? 50 : lo ? 26 : 38, 1, HEX, true)), G(spray(hi ? 20 : lo ? 11 : 15, 1.62, KITE)), G(spray(lo ? 5 : 7, 2.4, KITE)), C(cloudLOD2(3))], d: [7.5, 15, 34], far: true, out: 1e4, shadowLod: [G(spray(3, 3.4, KITE)), C(cloudLOD2(2, true))] },
+  return { broad: { lod: [G(spray(hi ? 50 : lo ? 26 : 38, 1, HEX, true)), G(spray(hi ? 20 : lo ? 11 : 15, 1.62, KITE)), G(spray(lo ? 5 : 7, 2.4, KITE)), C(cloudLOD2(3))], d: [7, 13.5, 29], far: true, out: 1e4, shadowLod: [G(spray(3, 3.4, KITE)), C(cloudLOD2(2, true))] },
     palm: { lod: [G(palmLOD0(lo ? 24 : 34)), C(palmStrip(7)), C(palmStrip(4))], d: [17, 46], out: 1e4, shadow: 1 },
     ivy: { lod: [G(ivy(lo ? 6 : 9, 1, true)), G(ivy(6, 1.35)), G(ivy(3, 1.9))], d: [6.5, 16], out: 46, shadow: -1 },
     vine: { lod: [G(vine(22, 7, true)), G(vine(13, 3))], d: [9], out: 48, shadow: -1 }, };

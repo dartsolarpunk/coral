@@ -26,6 +26,7 @@ A one-map browser game. The player is Justin's blue panther (assets/panther-grap
 | E Sky + weather | src/world/sky.js, weather.js, particles.js | `createWeather(ctx)` -> `{update, set(name), names}` |
 | F Player + HUD | src/game/controller.js, camera.js, hud.js, props.js | `createController(ctx, animator)`, `createCamera`, `createHud`, `createProps` |
 | G Wildlife, glass, sound | src/life/wildlife.js, src/life/shards.js, src/life/audio.js | `createWildlife`, `createShards`, `createAudio` |
+| Soundtrack | src/life/soundtrack.js, src/game/musicbox.js, tools/add-tracks.mjs, assets/music/ | `createSoundtrack(ctx, {saved})` -> `{tracks, list, begin, play(i), next, prev, pause(b), setOn(b), setVolume(v), update}`, also `ctx.soundtrack`; `createMusicBox(parent, {save, say, soundOn})` = the Music part of Settings |
 | W Wild animals | src/wild/*, tools/bake-wild.py, assets/wild-*.bin | `createWild(ctx)` -> `{update, animals, troops, hurtCoral}` |
 | Lead | src/main.js, index.html, core/*, layout.js, build | |
 
@@ -63,6 +64,7 @@ Four helpers work at once, each in its own git worktree and branch. Fixed decisi
 - Aboard the plane or in the closing scene (`P.mode === 'ride'`) main.js skips controller, catapult, fight and carry; story.js poses Coral and moves the camera. Events: `takeoff`, `landing {sink, water}`, `planeCrash`, `dry`, `friend {id}`, `journeyDone {id}`, `film {on}`.
 - Saved under `coral-story` only. Shards and settings keep their own keys and are never written from here.
 - `ctx.mapMarks.push({x, z, yaw, on, color})` draws a small plane on the map.
+- `ctx.story.plane.stow = {pos, size}` is an empty hiding place inside the plane, in plane space; details in PLAN-LOG.md.
 - **Chapter two starts in isle.js.** The closing scene and the island it shows are loaded by `import('./ending.js')` when the last flight starts and are taken down afterwards. `height(x, z)`, `shorePoint(angle, metres)`, `BEACH` and `JETTY` are what a playable second island should keep. The ocean grid follows the camera (`follow` in lod.js), so there is sea wherever she flies.
 
 ## Face: eyes, lids, tongue (src/panther/eyes.js, tongue.js, gaze.js, tongue-moves.js, face.js)

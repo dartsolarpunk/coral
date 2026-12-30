@@ -64,7 +64,7 @@ export async function createUnderwater(ctx, ocean) {
   return { veil, specks, pool, bubble, silt,
     update(dt) {
       const c = cam.position, w = ctx.water.heightAt(c.x, c.z), near = w > -1e3 && c.y - w < 0.35 && ctx.physics.groundY(c.x, c.z) < w; veil.visible = rays.visible = near; const below = (ctx.underwater = near && c.y < w); base.uUnderC.value = near ? 1 : 0;
-      ctx.pipeline.grade.underwater = damp(ctx.pipeline.grade.underwater, below ? 0.16 : 0, 12, dt); if (ctx.pipeline.grade.underwater < 0.004) ctx.pipeline.grade.underwater = 0;
+      ctx.pipeline.grade.underwater = damp(ctx.pipeline.grade.underwater, below ? 0.16 : 0, 12, dt); { const g = ctx.pipeline.grade; if (g.underwater < 0.004) g.underwater = 0; const k = g.underwater / 0.16; if (k) { g.sat *= 1 + 0.02 * k; g.contrast += 0.09 * k; g.local *= 1 - 0.65 * k; } } // deep, clear colours: weather.js sets these afresh every frame
       const pond = Math.hypot(c.x - PO.x, c.z - PO.z) < 18; uDeep.value.set(below ? w - c.y : 0, pond ? 1 : 0, 0, 0); ctx.depth = below ? w - c.y : 0; // metres of water over the camera
       if (near) { const e = 0.3; vm.uniforms.uSurf.value.set(w, (ctx.water.heightAt(c.x + e, c.z) - w) / e, (ctx.water.heightAt(c.x, c.z + e) - w) / e, 0); vm.uniforms.uPx1.value = 2 * cam.near * Math.tan(cam.fov * Math.PI / 360) / ctx.pipeline.uniforms.uRes.value.y; }
       const pxl = 2 * Math.tan(cam.fov * Math.PI / 360) / ctx.pipeline.uniforms.uRes.value.y; for (const m of [specks, pool]) { m.material.uniforms.uTop.value = w > -1e3 ? w : 0; m.material.uniforms.uPxl.value = pxl; }
