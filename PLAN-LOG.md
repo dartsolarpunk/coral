@@ -278,7 +278,9 @@ Whoever adds or changes a button on the play screen goes by this.
 - **What a phone's compiler does with our shaders decides the speed (Dec 30).** Mali runs out of registers on big materials and then reads and writes memory hundreds of times a pixel. So: one job per material, work out a thing once, no loops over things most pixels do not have.
   - Shared code (`shaderlib.js`): the sun's shadow map is a compared depth texture (`compareShadow` in sunmaps.js), so its sampler is a `sampler2DShadow`; `vnoise` in a weatherized material reads the small `tNz` texture (values differ from the old hash outside 0..256); `skinMatrix` is made once in `skinbase_vertex`.
   - **Ground**: seven meshes, one material each (`terrain-litter`, `-trail`, `-rock`, `-shore`, `-far`, `-farRock`, `-farShore`) with `G_DIRT`, `G_EDGE`, `G_WET`. Find them with `startsWith('terrain')`. Puddle and snow code is only in the wet set, swapped in by `rainy()`. The wettest one uses **16 textures, the most a phone allows: pack a new map into a free channel, never add one.** Ground is drawn after what stands on it.
-  - **Rocks** go to `matFar` past 9.5 m. **Leaves**: only the nearest level has `TOUCH` (the cat parting them).
+  - Far kinds (`G_FAR`, rocks' `matFar`, bark's `FAR`) have no relief code and take over past `relief.lit` metres, where it has faded out.
+  - **Bark** reads the strongest of its four projections and the next one. `bark-far` is a twin of the batch that owns nothing: `customSort` hands it the far trees and everything in mirrors. A patch for `mBark` has to go on `mBarkFar` too.
+  - **Rocks** go to `matFar` there. **Leaves**: only the nearest level has `TOUCH` (the cat parting them).
   - **Finish**: below 85% sharpness the last pass works at the small size and `mUp2` enlarges it.
 - To see what a phone would pay without one: `cost/` in the shared test rig compiles every shader of a frame with the open Mali compiler (`ta.mjs`, then `sum.py` and `est.py`).
 
