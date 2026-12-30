@@ -21,8 +21,10 @@ Everything is made in code or baked from the panther graphic. No outside models,
 | Next island: ground, arch, forest, waterfalls, huts, lamps | 1 | loaded for the last flight only | in shader, shared leaves | glimpse only | `src/story/isle.js` |
 | Wild boars, dragon lizards, eagles, falcons | 5 + 3 + 3 + 3 | 3 each (24k, 16k, 14k, 14k triangles up close) | bristle, scale and feather tiles drawn in code | yes: hit, pushed, some carried | `src/wild`, `assets/wild-*.bin` |
 | Eagle nest, fish | 1 + 1 | 1 | | | `src/wild/wild.js` |
-| Sounds | about 70 | | | | `src/life/audio.js`, `src/wild/voices.js` |
+| Sounds | about 70 | | | | `src/life/audio.js`, `src/life/bigcat.js`, `src/wild/voices.js` |
 
 The plane, bird, rat, next island, engine sound and the tune of the closing scene are original and made in code for this game. The plane is not modelled on any real maker's aircraft.
 
 The wild animals are original sculpts written as code in `tools/bake-wild.py` (muscles as distance fields, then meshed, weighted, coloured and given hair and feathers). Their movement, minds and voices are code too. Nothing was taken from a model or sound library.
+
+Coral's roar, grunts, hurt cry and resting rumble are original too: `src/life/bigcat.js` computes them from a model of a big cat's throat. No recording of an animal was used.
