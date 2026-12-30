@@ -174,3 +174,14 @@ Status: contract agreed first, code follows on branch `controls`. Whoever adds o
 
 ## Links in Settings (src/game/hud.js)
 - Own section "DART Meadow Studio" above How to play: Buy Me a Coffee and dartmeadow.studio. `out(label, url)` makes an `a.wide` that opens a new tab, so the game stays open behind it. Nothing is saved or sent.
+
+## Coral's sculpted head and coat (tools/bake-panther.py, tools/sculpt, src/panther/coat.js)
+- **What changed**: new `panther.bin` body (89k / 29k / 9k triangles, 52k of the first in her head, same layout, new UVs) and `coral-coat-*` + `coral-relief-*` baked for it. They only fit each other from the same bake: to change her, edit the .py files and bake again (tools/sculpt/README.md, about 4 minutes), never pick one side's .bin or map in a merge.
+- **Unchanged**: skeleton, bone names, eye centres and radius, lip line, jaw pivot, teeth, whisker bones, saved data.
+- **For the fur** (blue in the hair, dark skin under it):
+  - Colour for the hair: `assets/panther-color.webp`, same UVs, the flat pattern with no hairs or shading drawn in. `model.material.map` (coral-coat) already has hairs and their shadows painted in, so tinting strands with it darkens them twice.
+  - Dark skin: change the body colour in `coat.js` where fur grows (mix the map toward one dark tone), not in the baked map, so low tier without fur keeps the full coat. Keep nose, pads, lips, gums and lid rims as they are: they are the texels that are dark gray or pink in the coat, as `findLeather` reads them.
+  - Fur on her head needs lod0 or lod1 of this body. Bare places, rest pose, metres, |x|: nose leather y .7025 to .741, half width up to .026, z over .938; ear canal around (.0765, .812, .709), radius about .02 (thin short hairs only); eyes EYE +- .0197. Hair direction on the face runs back from (0, .712, .975). Ears: hairs point up along (.37, .93, -.06), at most about 4 mm, or the points go round.
+  - If strands show the surface relief twice, turn `normalScale` down as the fur fades in.
+- Whisker roots are sampled from the sculpt in `parts()`, so they follow a changed muzzle.
+- Checked in Node with software drawing (coral-rig): low, medium and high, standing, roaring, galloping, no shader or GL errors; walkthrough by groups. Not on a phone: up close she costs more vertices than before. If a phone struggles, use lod1 from a shorter distance in main.js (`setLOD`).
