@@ -1,6 +1,7 @@
 // Part G: sound. Everything is synthesised (synth.js makes the samples, this file mixes them).
 // createAudio(ctx) -> {unlock() from a tap, update(dt), setVolume(0..1), setMuted(b), setMusic(b), play(name,pos,opts)}. Silent-safe without WebAudio.
 import { BANK, render, outdoorIR } from './synth.js';
+import { ROAR } from './bigcat.js'; // her own voice: roar0-2, effort0-2, hurt, purr
 import { clamp, lerp, smoothstep, rng } from '../core/util.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -43,13 +44,13 @@ export async function createAudio(ctx, opt = {}) {
   }
 
   // ---------------------------------------------------------------- events from the game
-  const heard = (p) => p && Number.isFinite(p.x) ? p : null; let scratchOwn = 0, lastRoar = -9; const T = () => ctx.time.t;
+  const heard = (p) => p && Number.isFinite(p.x) ? p : null; let scratchOwn = 0, lastRoar = -9, roarN = Math.floor(Math.random() * 3); const T = () => ctx.time.t;
   events.on('footstep', (e) => { const s = clamp(e.strength ?? 0.5, 0.1, 1.2), climb = P.mode === 'climb' || e.surface === 'bark'; if (climb) { scratchOwn = T(); play('scratch' + Math.floor(Math.random() * 3), heard(e.pos), { gain: 0.26 * (0.6 + s * 0.6), rate: 0.85 + Math.random() * 0.35, ref: 5 }); return; } if (P.under) { play('step_sand' + Math.floor(Math.random() * 3), heard(e.pos), { gain: 0.3 * s, rate: 0.55, ref: 5, rev: 0 }); return; } const k = STEPS[e.surface] || 'grass'; const soft = env.snowCover > 0.4 && k !== 'water' ? 0.7 : 1; play(`step_${env.snowCover > 0.5 && k !== 'water' && k !== 'wood' ? 'sand' : k}${Math.floor(Math.random() * 3)}`, heard(e.pos), { gain: (k === 'water' ? 0.34 : 0.20) * (0.45 + s * 0.9) * soft, rate: 0.88 + Math.random() * 0.24, ref: 5, rev: 0.05 }); if (env.wet > 0.5 && k !== 'water' && k !== 'sand') play('step_water' + Math.floor(Math.random() * 3), heard(e.pos), { gain: 0.07 * s, rate: 1.3, ref: 5, rev: 0 }); });
-  events.on('land', (e) => { const s = clamp(e.strength ?? 0.5); play('thud', heard(e.pos), { gain: 0.22 + s * 0.55, rate: 1.1 - s * 0.2, ref: 6 }); if (s > 0.55) play('effort', heard(e.pos), { gain: 0.22 * s, rate: 0.8, ref: 6, delay: 0.03 }); });
-  events.on('jump', () => play('effort', P.pos, { gain: 0.26, rate: 0.92 + Math.random() * 0.14, ref: 6 }));
+  events.on('land', (e) => { const s = clamp(e.strength ?? 0.5); play('thud', heard(e.pos), { gain: 0.22 + s * 0.55, rate: 1.1 - s * 0.2, ref: 6 }); if (s > 0.55) play('effort' + Math.floor(Math.random() * 3), heard(e.pos), { gain: 0.26 * s, rate: 0.86, ref: 6, delay: 0.03 }); });
+  events.on('jump', () => play('effort' + Math.floor(Math.random() * 3), P.pos, { gain: 0.26, rate: 0.92 + Math.random() * 0.14, ref: 6 }));
   events.on('splash', (e) => { const s = clamp(e.strength ?? 0.5); play(s > 0.45 ? 'splashBig' : pick(['splash0', 'splash1']), heard(e.pos), { gain: 0.14 + s * 0.6, rate: 1.25 - s * 0.35, ref: 7 }); });
   events.on('dive', () => { play('splashBig', P.pos, { gain: 0.4, rate: 0.8, ref: 7 }); for (let i = 0; i < 5; i++) play('bubble' + (i % 3), null, { gain: 0.14, rate: 0.6 + i * 0.15, delay: 0.15 + i * 0.09, rev: 0, bus: g?.deep }); }); events.on('surface', () => play('splash0', P.pos, { gain: 0.4, rate: 0.8, ref: 7 }));
-  events.on('roar', () => { if (T() - lastRoar < 0.8) return; lastRoar = T(); if (g) { const q = g.amb.gain, m = g.mus.gain, t = g.ac.currentTime; q.setTargetAtTime(0.32, t, 0.05); q.setTargetAtTime(0.85, t + 2.6, 0.9); if (musicOn) { m.setTargetAtTime(0.2, t, 0.05); m.setTargetAtTime(0.55, t + 2.8, 1); } } const r = 0.94 + Math.random() * 0.1; play('roar0', P.pos, { gain: 1.25, rate: r, ref: 14, rev: 0.55, force: true }); play('roar0', P.pos, { gain: 0.35, rate: r * 0.52, ref: 14, rev: 0.1, lp: 420 }); });
+  events.on('roar', () => { if (T() - lastRoar < ROAR.end) return; lastRoar = T(); if (g) { const q = g.amb.gain, m = g.mus.gain, t = g.ac.currentTime; q.setTargetAtTime(0.32, t, 0.05); q.setTargetAtTime(0.85, t + 2.6, 0.9); if (musicOn) { m.setTargetAtTime(0.2, t, 0.05); m.setTargetAtTime(0.55, t + 2.8, 1); } } /* never the same take twice */ roarN = (roarN + 1 + Math.floor(Math.random() * 2)) % 3; play('roar' + roarN, P.mouthPos || P.pos, { gain: 1.5, rate: 0.97 + Math.random() * 0.06, ref: 16, rev: 0.45, force: true }); });
   events.on('climbStart', () => { for (let i = 0; i < 2; i++) play('scratch' + i, P.pos, { gain: 0.34, delay: i * 0.09, rate: 0.9, ref: 5 }); });
   events.on('catch', (e) => { const s = clamp(e.strength ?? 0.5, 0.1, 1), slide = e.kind === 'slide'; for (let i = 0; i < (slide ? 1 : 3); i++) play('scratch' + (i + Math.floor(Math.random() * 3)) % 3, heard(e.pos), { gain: (slide ? 0.3 : 0.42) * (0.55 + 0.6 * s), rate: (slide ? 0.62 : 0.78) + Math.random() * 0.22 + i * 0.08, delay: i * 0.055, ref: 6 }); if (!slide && s > 0.35) play(pick(['hit_wood0', 'hit_wood1']), heard(e.pos), { gain: 0.16 * s, rate: 0.6, ref: 6 }); scratchOwn = T(); }); // claws biting in
   events.on('slip', (e) => { for (let i = 0; i < 2; i++) play('scratch' + i, heard(e.pos), { gain: 0.24, rate: 1.15 + i * 0.12, delay: i * 0.07, ref: 5 }); });

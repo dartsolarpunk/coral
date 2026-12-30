@@ -1,10 +1,11 @@
 // Coral: boot and main loop. Every part lives in its own module; this file only wires them together.
 import * as THREE from 'three';
-import { createCtx, tick } from './core/ctx.js';
+import { createCtx, tick, TIERS } from './core/ctx.js';
 import { createHud } from './game/hud.js';
 import { createWeather } from './world/weather.js';
 import { createTerrain } from './world/terrain.js';
 import { createRocks } from './world/rocks.js';
+import { createMirror } from './world/mirror.js';
 import { createOcean } from './world/ocean.js';
 import { createUnderwater } from './world/underwater.js';
 import { createReef } from './world/reef.js';
@@ -21,6 +22,7 @@ import { createStones } from './world/stones.js';
 import { createPantherModel } from './panther/model.js';
 import { createFur } from './panther/fur.js';
 import { createAnimator } from './panther/animator.js';
+import { createFace } from './panther/face.js';
 import { createController } from './game/controller.js';
 import { createCamera } from './game/camera.js';
 import { createProps } from './game/props.js';
@@ -35,15 +37,9 @@ import { createStory } from './story/story.js';
 const q = new URLSearchParams(location.search), manual = q.has('manual');   // manual: tests step the game by hand
 const breathe = () => new Promise((r) => setTimeout(r));                      // let the loading screen paint
 
-function pickTier() {
-  if (q.get('tier')) return q.get('tier');
-  const mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4, touch = matchMedia('(pointer: coarse)').matches;
-  if (mem <= 3 || cores <= 4 && touch) return 'low';
-  return 'medium';                                                            // the HUD steps this up or down after watching the frame rate
-}
-
 async function boot() {
-  const ctx = createCtx(document.getElementById('view'), pickTier());
+  const canvas = document.getElementById('view'), fixed = q.get('tier'), tier = TIERS[fixed] ? fixed : null; // ?tier=low|medium|high|ultra pins it
+  const ctx = createCtx(canvas, tier || 'medium'); if (!tier && ctx.perf.gpu.guess !== 'medium') ctx.setQuality(ctx.perf.gpu.guess);
   ctx.asset = async (n) => { const inline = document.getElementById('asset:' + n); if (inline) return Uint8Array.from(atob(inline.textContent.trim()), (c) => c.charCodeAt(0)).buffer; // single-file build
     const r = await fetch(new URL('../assets/' + n, import.meta.url)); if (!r.ok) throw new Error(n + ' did not load'); return r.arrayBuffer(); };
   window.ctx = ctx;
@@ -54,10 +50,12 @@ async function boot() {
   const weather = (ctx.weather = await part('weather', 'Painting the sky', () => createWeather(ctx)));
   const terrain = await part('terrain', 'Raising the island', () => createTerrain(ctx));
   const rocks = await part('rocks', 'Placing boulders', () => createRocks(ctx));
+  const mirror = q.has('nomirror') ? null : createMirror(ctx);                   // before everything that reflects; ?nomirror=1 to compare
   const ocean = await part('ocean', 'Filling the ocean', () => createOcean(ctx));
   const deep = await part('deep', 'Diving under', () => createUnderwater(ctx, ocean));
   const reef = await part('reef', 'Growing the reef', () => createReef(ctx));
   const plants = await part('plants', 'Growing the forest', () => createPlants(ctx));
+  if (mirror) mirror.cull = (c) => { if (plants.list) plants.list(); else plants.update(1e-6); const l = terrain.lod, r0 = l.r0; l.r0 = r0 * 0.4; l.update(c, Math.max(0, Math.abs(c.position.y - ctx.terrainMaps.heightAt(c.position.x, c.position.z)))); l.r0 = r0; };
   const fort = await part('fort', 'Nailing up the loft', () => createFort(ctx, { trees: plants.trees }));
   const saplings = await part('saplings', 'Planting saplings', () => createSaplings(ctx));
   const shards = await part('shards', 'Cutting the glass', () => createShards(ctx));
@@ -65,6 +63,7 @@ async function boot() {
   const model = await part('panther', 'Waking the panther', () => createPantherModel(ctx));
   ctx.scene.add(model.group); ctx.player.group = model.group;
   const animator = await part('motion', 'Stretching', () => createAnimator(ctx, { bones: model.bones, group: model.group }));
+  const face = createFace(ctx, { bones: model.bones, group: model.group, model, animator });
   const fur = await part('fur', 'Brushing the coat', () => (q.has('fur') ? createFur(ctx, { ...model, map: model.material.map }) : null));
   const props = await part('props', 'Stacking crates', () => createProps(ctx));
   const controller = await part('controller', 'Finding footing', () => createController(ctx, animator));
@@ -74,8 +73,9 @@ async function boot() {
   const vines = await part('vines', 'Hanging the vines', () => createVines(ctx, { trees: plants.trees }));
   const treasures = await part('treasures', 'Hiding old treasures', () => createTreasures(ctx));
   const audio = await part('audio', 'Tuning the surf', () => createAudio(ctx));
-  Object.assign(ctx, { deep, controller, cam: camera, props, fort, hud, animator, model, fur, audio });
+  Object.assign(ctx, { deep, controller, cam: camera, props, fort, hud, animator, model, face, fur, audio });
   const story = await part('story', 'Dusting off an old secret', () => createStory(ctx));
+  if (q.has('rt')) ctx.fx.rt = +q.get('rt'); if (q.has('vol')) ctx.fx.vol = +q.get('vol'); if (q.has('rt') || q.has('vol')) ctx.fxUser = { ...ctx.fx };
 
   ctx.events.on('leap', (e) => { const p = weather.particles, P = ctx.player, K = p.KIND; for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, c = Math.cos(a), s = Math.sin(a); if (e.stage === 2) p.spawn(K.SPARK, P.pos.x + c * 0.3, P.pos.y + 0.3, P.pos.z + s * 0.3, c * 2.4, -1.2, s * 2.4, 0.5, 0.05, 0.01, 0.3, 1.6, 2.4, 1); else if (i < 9) p.spawn(K.PUFF, P.pos.x + c * 0.25, P.pos.y + 0.08, P.pos.z + s * 0.25, c * 1.6, 0.5, s * 1.6, 0.6, 0.12, 0.5, 0.7, 0.62, 0.5, 0.35); } });
 
@@ -88,7 +88,7 @@ async function boot() {
     if (P.mode === 'swim') { wetFor += dt; dryAt = -1; } else if (wetFor > 1) { wetFor = 0; dryAt = 0.5; }
     if (dryAt > 0 && (dryAt -= dt) <= 0 && P.speed < 4) animator.shake();
     if (aboard) story.pose(dt, animator); else animator.update(dt, controller.state); pose.update(dt); if (!aboard) { fight.update(dt, input); carry.update(dt, input); catapult.update(dt, input); } stones.update(dt); critters.update(dt); P.mouthPos = animator.info.mouthPos;
-    props.update(dt); fort.update(dt); vines.update(dt); treasures.update(dt); if (!story.camera(dt, input)) camera.update(dt, input);
+    props.update(dt); fort.update(dt); vines.update(dt); treasures.update(dt); if (!story.camera(dt, input)) camera.update(dt, input); face.update(dt, controller.state);
     model.setLOD(camera.dist > 9 ? 1 : 0); model.update(dt); fur?.update(dt);
     weather.update(dt); terrain.update(dt); rocks.update(dt); ocean.update(dt); deep.update(dt); reef.update(dt); shards.update(dt); life.update(dt); wild.update(dt); audio.update(dt);
     ctx.physics.update(dt);
@@ -99,15 +99,17 @@ async function boot() {
   ctx.renderer.setRenderTarget(ctx.pipeline.rtA);                             // compile for the HDR target; the browser does it off the main thread where it can
   await Promise.race([ctx.renderer.compileAsync(ctx.scene, ctx.camera).catch(() => {}), new Promise((r) => setTimeout(r, 25000))]);
   hud.progress(0.98, 'Almost there'); await breathe();
-  ctx.step(1); await breathe(); ctx.step(1);                                  // compiles every shader behind the title
-  hud.ready({ controller, camera, weather, shards, animator, audio });
+  ctx.setFx({}); ctx.step(1); await breathe(); ctx.step(1);           // compiles every shader behind the title
+  if (!tier && !manual) await ctx.perf.calibrate(() => ctx.step(1, 1 / 60), () => hud.progress(0.99, 'Finding the best picture')); // draws the real scene a few times and picks the effects this GPU can hold
+  hud.ready({ controller, camera, weather, shards, animator, audio, tier });
   if (q.has('bot')) hud.start(true);
   if (!manual) {
     let last = performance.now();
-    const loop = (t) => { requestAnimationFrame(loop); const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000)); last = t; if (document.hidden) return; update(dt); ctx.pipeline.render(dt); };
+    const loop = (t) => { requestAnimationFrame(loop); const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000)); last = t; if (document.hidden || ctx.benching) return; ctx.perf.frame(t); update(dt); ctx.pipeline.render(dt); };
     requestAnimationFrame(loop);
   }
   window.__ready = true;
+  if (q.has('bench')) { hud.start(true); setTimeout(() => ctx.perf.bench((dt) => { update(dt); ctx.pipeline.render(dt); }), 600); }
 }
 
 boot().catch((e) => {

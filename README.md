@@ -10,7 +10,7 @@ Run, climb and swim as a blue panther on a living island. Hand-coded in Three.js
 
 | | Touch | Keyboard and mouse |
 |---|---|---|
-| Move | left thumbstick (push past the rim to sprint) | W A S D, Shift to sprint |
+| Move | left thumbstick (push past the rim to sprint). The Run button is a switch: off, she only walks | W A S D, Shift to sprint, Z for the Run switch |
 | Look | right thumbstick, or drag the right half | mouse drag |
 | Jump | button on the look stick, or tap the stick | Space |
 | Climb | walk into a tree or boulder and keep holding forward | same |
@@ -32,4 +32,4 @@ Any static web server works from this folder, for example `python3 -m http.serve
 - `python3 tools/bake-panther.py all` rebuilds the panther from the graphic.
 - `vendor/` holds Three.js r180 and cannon-es, both under the MIT license.
 
-Full ray tracing does not run at playable speed in a tablet browser. The game uses ray-marched clouds, reflections and light shafts, ray-traced glass crystals, real-time shadows and a baked light map in its place.
+Full ray tracing does not run at playable speed in a tablet browser. The game uses ray-marched clouds and light shafts, true mirror pictures for the water, ray-traced glass crystals that reflect their live surroundings, real-time shadows and a baked light map in its place.

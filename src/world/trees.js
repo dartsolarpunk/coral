@@ -8,11 +8,11 @@ const canvas = (w, h = w) => { const c = document.createElement('canvas'); c.wid
 const rgb = (c, k = 1, a = 1) => `rgba(${c.map((v) => Math.round(clamp(v * k, 0, 255))).join(',')},${a})`;
 
 /** Texture array layers. Broad species 0..2 have a leaf (0..2) and a card for far clumps (3..5). */
-export const LAYERS = { LEAF: 0, CLOUD: 3, IVY: 6, PALM: 7, FERN: 8, BANANA: 9, EAR: 10, FLOWER: 11, BLADE: 12, COUNT: 13 };
+export const LAYERS = { LEAF: 0, CLOUD: 3, IVY: 6, PALM: 7, BLADE: 8, COUNT: 9 };
 const SPECIES = [ // painted palette. The leaf outline is geometry (no cut-outs), so the paint only has to cover it
   { base: [70, 104, 42], lite: [128, 152, 74], wide: 0.6, tooth: 0, n: 9 },   // forest
   { base: [64, 100, 42], lite: [122, 150, 72], wide: 0.6, tooth: 0, n: 8 },    // the Elder: small, dark, leathery
-  { base: [92, 126, 50], lite: [160, 176, 88], wide: 0.6, tooth: 0, n: 7 },   // bushes
+  { base: [92, 126, 50], lite: [160, 176, 88], wide: 0.6, tooth: 0, n: 7 },   // light, thin crowns
   { base: [42, 72, 34], lite: [86, 112, 60], wide: 0.7, tooth: 0, n: 5 },   // ivy
 ];
 /** One leaf, base at the bottom centre, tip at the top, filling the square. */
@@ -44,18 +44,6 @@ function paintPinnate(S, r, { pairs, base, lite, prof, w0, droop, stem, fill = 1
     g.strokeStyle = rgb(lite, 1.05, 0.6); g.lineWidth = w * 0.12; g.beginPath(); g.moveTo(0, t); g.quadraticCurveTo(tx * 0.5, (t + ty) / 2 - w * droop, tx, ty); g.stroke(); } }
   g.strokeStyle = rgb(stem); g.lineWidth = 0.018; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 0.6); g.stroke(); g.lineWidth = 0.009; g.beginPath(); g.moveTo(0, 0.55); g.lineTo(0, 0.98); g.stroke(); return c;
 }
-function paintBig(S, r, ear) { // banana paddle (torn edges) or elephant ear
-  const c = canvas(S), g = c.getContext('2d'); g.translate(S / 2, S); g.scale(S, -S); const base = ear ? [52, 100, 42] : [84, 126, 44], lite = ear ? [96, 140, 68] : [168, 188, 92];
-  const hw = ear ? (t) => 0.5 * Math.pow(Math.sin(Math.PI * Math.pow(clamp(t * 0.93 + 0.07), 0.62)), 0.75) : (t) => 0.47 * Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(t, 0.8))), 0.5);
-  g.beginPath(); g.moveTo(0, 0.01); for (const s of [-1, 1]) for (let i = 0; i <= 80; i++) { const k = s < 0 ? i / 80 : 1 - i / 80; const t = 0.01 + 0.985 * k; g.lineTo(s * hw(t), t); } g.closePath(); g.save(); g.clip();
-  const gr = g.createLinearGradient(-0.5, 0, 0.5, 0); gr.addColorStop(0, rgb(base, 0.9)); gr.addColorStop(0.47, rgb(base, 0.7)); gr.addColorStop(0.53, rgb(base, 1)); gr.addColorStop(1, rgb(base, 1.2)); g.fillStyle = gr; g.fillRect(-0.5, 0, 1, 1);
-  const n = ear ? 9 : 34; for (let i = 0; i < n; i++) { const t = ear ? 0.12 + i * 0.09 : i / n; for (const s of [-1, 1]) { g.strokeStyle = i % 2 && !ear ? rgb(base, 0.62, 0.4) : rgb(lite, 1, ear ? 0.6 : 0.45); g.lineWidth = ear ? 0.006 : 0.007; g.beginPath(); g.moveTo(0, t); g.quadraticCurveTo(s * 0.25, t + (ear ? 0.05 : 0.035), s * 0.5, t + (ear ? 0.2 : 0.11) - (ear && i < 2 ? 0.25 : 0)); g.stroke(); } } g.restore();
-  for (let i = 0; i < 40; i++) { g.fillStyle = r() < 0.5 ? rgb(lite, 1, 0.08) : 'rgba(20,45,20,.10)'; g.beginPath(); g.ellipse(r.range(-0.3, 0.3), r.range(0.1, 0.8), 0.07, 0.04, r() * 3, 0, 7); g.globalCompositeOperation = 'source-atop'; g.fill(); g.globalCompositeOperation = 'source-over'; } g.strokeStyle = rgb(lite, 1.05); g.lineWidth = ear ? 0.014 : 0.024; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 0.7); g.stroke(); g.lineWidth = 0.011; g.beginPath(); g.moveTo(0, 0.66); g.lineTo(0, 0.98); g.stroke();
-  if (!ear) { g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 9; i++) { const s = r.sign(), t = r.range(0.2, 0.85), d = r.range(0.12, 0.38); g.beginPath(); g.moveTo(s * 0.52, t + 0.11); g.lineTo(s * (0.5 - d), t + 0.1 - d * 0.2); g.lineTo(s * 0.52, t + 0.11 + r.range(0.012, 0.035)); g.fill(); } } return c;
-}
-function paintFlower(S, r) { const c = canvas(S), g = c.getContext('2d'); g.translate(S / 2, S / 2); g.scale(S / 2, S / 2); // white-ish petals, tinted per instance
-  for (let i = 0; i < 5; i++) { g.save(); g.rotate((i / 5) * 6.283); const gr = g.createLinearGradient(0, 0, 0, 1); gr.addColorStop(0, 'rgb(120,14,40)'); gr.addColorStop(0.28, 'rgb(236,214,220)'); gr.addColorStop(1, 'rgb(255,250,250)'); g.fillStyle = gr; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-0.62, 0.3, -0.55, 0.98, -0.06, 0.97); g.bezierCurveTo(0.42, 1.0, 0.6, 0.35, 0, 0); g.fill(); g.strokeStyle = 'rgba(150,90,110,.35)'; g.lineWidth = 0.012; for (let k = -3; k <= 3; k++) { g.beginPath(); g.moveTo(0, 0.1); g.quadraticCurveTo(k * 0.09, 0.5, k * 0.12, 0.9); g.stroke(); } g.restore(); }
-  g.fillStyle = 'rgb(250,205,70)'; for (let i = 0; i < 16; i++) { g.beginPath(); g.arc(r.range(-0.09, 0.09), r.range(-0.09, 0.09), 0.03, 0, 7); g.fill(); } return c; }
 function paintBlade(S, r) { const c = canvas(S), g = c.getContext('2d'); // left 3/4: ribbed green blade, right 1/4: brown twig. Fully opaque
   for (let x = 0; x < S; x++) { const u = x / S; const k = 0.86 + 0.14 * Math.sin(u * 60) + r.range(-0.05, 0.05); g.fillStyle = u < 0.72 ? rgb([86, 122, 46], k) : rgb([98, 80, 54], k); g.fillRect(x, 0, 1, S); } const v = g.createLinearGradient(0, 0, 0, S); v.addColorStop(0, 'rgba(190,180,90,.45)'); v.addColorStop(0.4, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(10,30,0,.3)'); g.fillStyle = v; g.fillRect(0, 0, S * 0.72, S); return c; }
 
@@ -65,8 +53,7 @@ export async function foliageTexture(S, yieldFn) {
   const clouds = []; for (const sp of SPECIES.slice(0, 3)) { const tones = [0.42, 0.66, 0.95, 1.22].map((t) => { const c = canvas(S >> 2), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(paintLeaf(S >> 1, sp, r, t), 0, 0, S >> 2, S >> 2); return c; }); layers.push(paintLeaf(S, sp, r)); clouds.push(paintCloud(S, tones, r)); await yieldFn(); }
   layers.push(...clouds, paintLeaf(S, SPECIES[3], r));
   layers[LAYERS.PALM] = paintPinnate(S, r, { pairs: 54, base: [88, 118, 44], lite: [158, 164, 76], w0: 0.0098, droop: 0.4, stem: [150, 146, 78], prof: (t) => Math.pow(Math.sin(Math.PI * clamp(0.1 + 0.88 * t)), 0.55) });
-  layers[LAYERS.FERN] = paintPinnate(S, r, { pairs: 30, base: [72, 122, 40], lite: [138, 172, 72], w0: 0.028, droop: 0.1, stem: [96, 92, 44], prof: (t) => Math.pow(1 - t, 0.75) * smoothstep(-0.12, 0.2, t) * 1.05 });
-  layers[LAYERS.BANANA] = paintBig(S, r, false); layers[LAYERS.EAR] = paintBig(S, r, true); layers[LAYERS.FLOWER] = paintFlower(S, r); layers[LAYERS.BLADE] = paintBlade(S, r); await yieldFn();
+  layers[LAYERS.BLADE] = paintBlade(S, r); await yieldFn();
   for (let l = 0; l < layers.length; l++) { const px = layers[l].getContext('2d').getImageData(0, 0, S, S).data; let R = 0, G = 0, B = 0, n = 0; for (let i = 0; i < px.length; i += 16) if (px[i + 3] > 200) { R += px[i]; G += px[i + 1]; B += px[i + 2]; n++; } R /= n; G /= n; B /= n;
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = ((S - 1 - y) * S + x) * 4, o = (l * S * S + y * S + x) * 4, a = px[i + 3]; if (a < 40) { data[o] = R; data[o + 1] = G; data[o + 2] = B; } else { data[o] = px[i]; data[o + 1] = px[i + 1]; data[o + 2] = px[i + 2]; } data[o + 3] = a; } if (l % 5 === 4) await yieldFn(); }
   const t = new THREE.DataArrayTexture(data, S, S, LAYERS.COUNT); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.needsUpdate = true; return t;
@@ -136,10 +123,6 @@ function palmLOD0(pairs) { const r = rng(6), b = new LeafBuf(), [P, N] = frondCu
   const o = v3(), n = v3(), q = v3(); for (let i = 0; i < pairs; i++) { const s = 0.17 + 0.82 * (i / (pairs - 1)); at(s, P, o); at(s, N, n); at(Math.min(1, s + 0.04), P, q).sub(at(s - 0.04, P, v3())).normalize(); const len = 0.92 * Math.pow(Math.sin(Math.PI * clamp(0.14 + 0.8 * ((s - 0.17) / 0.83))), 0.6) + 0.05; for (const sd of [-1, 1]) { const dir = v3(sd, 0, 0).addScaledVector(q, lerp(0.35, 1.3, s) + r.range(-0.12, 0.12)).addScaledVector(n, r.range(0.05, 0.4)).normalize(); const L = len * r.range(0.88, 1.06); b.leaf(o.clone().addScaledVector(v3(sd, 0, 0), 0.01), dir, n.clone().addScaledVector(v3(sd, 0, 0), -0.25).normalize(), L, 0.062, [[0, 0.3], [0.42, 0.5], [1, 0]], { curl: r.range(0.9, 1.5), layer: LAYERS.BLADE, u0: 0.08 + r() * 0.3, u1: 0.4 + r() * 0.3, ph: r(), flex: fx(s), out: n, ao: 0.98, aoBase: 0.7 }); } } return b.build(); }
 function palmStrip(n) { const b = new LeafBuf(), [P, N] = frondCurve(n); const p = P.map((x) => x.clone()); b.folded(p, N, (v) => 0.78 * Math.pow(Math.max(0.03, Math.sin(Math.PI * clamp(0.16 + 0.8 * v))), 0.6), { layer: LAYERS.PALM, fold: 0.62, d: 0.45, ao: (v) => 0.78 + 0.22 * v }); return b.build(); }
 
-function archStrip(b, r, { az, len, el, bend, seg, w, layer, prof, fold = 0.25, base = v3(), stem = 0, ph, flexK = 1, d = 0.1, uw }) { const pts = [], ns = []; let a = el; const h = v3(Math.cos(az), 0, Math.sin(az)), p = base.clone(); if (stem) { const e = p.clone().addScaledVector(h, Math.cos(a + 0.2) * stem).add(v3(0, Math.sin(a + 0.2) * stem, 0)); b.ribbon(p, e, 0.018, { u0: 0.3, u1: 0.5, ao: 0.6, f0: 0, f1: 0.25 * flexK, w1: 0.012 }); p.copy(e); } for (let i = 0; i <= seg; i++) { pts.push(p.clone()); ns.push(h.clone().multiplyScalar(-Math.sin(a)).add(v3(0, Math.cos(a), 0))); const st = len / seg; a -= bend / seg; p.addScaledVector(h, Math.cos(a) * st); p.y += Math.sin(a) * st; } b.folded(pts, ns, (v) => w * (prof ? prof(v) : 1), { layer, ph, fold, d, uw, flex: (v) => (stem ? 0.25 + 0.75 * v * v : v * v) * flexK, ao: (v) => 0.5 + 0.5 * Math.sqrt(v) }); }
-function fern(nf, seg) { const r = rng(12), b = new LeafBuf(); for (let i = 0; i < nf; i++) archStrip(b, r, { az: i * 2.4 + r.range(-0.2, 0.2), len: r.range(0.85, 1.15), el: r.range(0.75, 1.25), bend: r.range(1.3, 1.9), seg, w: 0.25, layer: LAYERS.FERN, ph: r(), prof: (v) => 1 - 0.55 * v, uw: 0.5, flexK: 0.35 }); const g = b; return g.build(); }
-function bigleaf(seg, layer, n) { const r = rng(layer), b = new LeafBuf(), ear = layer === LAYERS.EAR; for (let i = 0; i < n; i++) { const el = ear ? r.range(0.9, 1.35) : r.range(1.0, 1.45); archStrip(b, r, { az: i * 2.4 + r.range(-0.3, 0.3), len: ear ? r.range(0.42, 0.66) : r.range(1.2, 1.7), el, bend: ear ? r.range(1.9, 2.6) : r.range(1.1, 1.7), seg, w: ear ? 0.24 : 0.24, layer, stem: ear ? r.range(0.5, 1) : r.range(0.4, 0.9), fold: ear ? 0.2 : 0.3, ph: r(), flexK: 0.4, d: 0.05 }); } return b.build(); }
-function flowers(n) { const r = rng(21), b = new LeafBuf(); for (let i = 0; i < n; i++) { const az = i * 2.39996 + 0.6, yy = 0.95 - 0.8 * ((i + 0.5) / n), rr = Math.sqrt(1 - yy * yy), N = v3(Math.cos(az) * rr, yy, Math.sin(az) * rr), c = N.clone().multiply(v3(0.66, 0.46, 0.66).multiplyScalar(r.range(0.9, 1.06))).add(v3(0, 0.2, 0)), X = v3().crossVectors(UP, N).normalize(), Y = v3().crossVectors(N, X), R = r.range(0.055, 0.085), ph = r(); const m = b.vert(c, N, 0.5, 0.5, 0.9, ph, 0, LAYERS.FLOWER, 1), q = []; for (let k = 0; k < 6; k++) { const a = (k / 6) * 6.283, p = c.clone().addScaledVector(X, Math.cos(a) * R).addScaledVector(Y, Math.sin(a) * R).addScaledVector(N, 0.028); q.push(b.vert(p, N, 0.5 + Math.cos(a) * 0.55, 0.5 + Math.sin(a) * 0.55, 1, ph, 0.06, LAYERS.FLOWER, 1)); } for (let k = 0; k < 6; k++) b.i.push(m, q[k], q[(k + 1) % 6]); } return b.build(); }
 /** A hanging strand of ivy, 3.2 units long before scaling. */
 function vine(n, seg, full) { const r = rng(31), b = new LeafBuf(), L = 3.2, X = (t) => 0.10 * Math.sin(t * 5), Z = (t) => 0.09 * Math.cos(t * 4) - 0.09, f = (t) => t * (0.25 + 0.75 * t);
   for (let i = 0; i < seg; i++) { const t = i / seg, u = (i + 1) / seg; b.ribbon(v3(X(t), -t * L, Z(t)), v3(X(u), -u * L, Z(u)), 0.013, { w1: 0.011, f0: f(t), f1: f(u), ao: 0.7 }); }
@@ -148,13 +131,9 @@ function vine(n, seg, full) { const r = rng(31), b = new LeafBuf(), L = 3.2, X =
 /** kind -> levels of detail {g: geometry, card: needs alpha cut-out} and the distances (m, scaled by quality) where one hands over to the next.
  *  far = the last level is one card clump per GROUP of sprays; shadow = level used by the shadow pass, -1 none. */
 export function foliageKinds(q) {
-  const hi = q.tier === 'high', lo = q.tier === 'low', G = (g) => ({ g }), C = (g) => ({ g, card: true });
+  const hi = q.tier === 'high' || q.tier === 'ultra', lo = q.tier === 'low', G = (g) => ({ g }), C = (g) => ({ g, card: true });
   return { broad: { lod: [G(spray(hi ? 50 : lo ? 26 : 38, 1, HEX, true)), G(spray(hi ? 20 : lo ? 11 : 15, 1.62, KITE)), G(spray(lo ? 5 : 7, 2.4, KITE)), C(cloudLOD2(3))], d: [7.5, 15, 34], far: true, out: 1e4, shadowLod: [G(spray(3, 3.4, KITE)), C(cloudLOD2(2, true))] },
     palm: { lod: [G(palmLOD0(lo ? 24 : 34)), C(palmStrip(7)), C(palmStrip(4))], d: [17, 46], out: 1e4, shadow: 1 },
     ivy: { lod: [G(ivy(lo ? 6 : 9, 1, true)), G(ivy(6, 1.35)), G(ivy(3, 1.9))], d: [6.5, 16], out: 46, shadow: -1 },
-    vine: { lod: [G(vine(22, 7, true)), G(vine(13, 3))], d: [9], out: 48, shadow: -1 },
-    fern: { lod: [C(fern(11, 4)), C(fern(9, 2))], d: [12], out: 58, shadow: -1 },
-    banana: { lod: [C(bigleaf(5, LAYERS.BANANA, 8)), C(bigleaf(3, LAYERS.BANANA, 7))], d: [14], out: 80, shadow: 1 },
-    ear: { lod: [C(bigleaf(5, LAYERS.EAR, 8)), C(bigleaf(3, LAYERS.EAR, 7))], d: [11], out: 50, shadow: -1 },
-    flower: { lod: [C(flowers(14)), C(flowers(8))], d: [14], out: 70, shadow: -1 } };
+    vine: { lod: [G(vine(22, 7, true)), G(vine(13, 3))], d: [9], out: 48, shadow: -1 }, };
 }
