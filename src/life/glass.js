@@ -68,7 +68,7 @@ export function glassMaterial(ctx, planeTex, { shard = false } = {}) {
       float viewZ(vec2 uv){ vec4 q=uInvProj*vec4(uv*2.-1.,texture2D(tDepth,uv).x*2.-1.,1.); return -q.z/q.w; }
       vec3 proj(vec3 w){ vec4 v=uView*vec4(w,1.); vec4 c=uProj*v; return vec3(c.xy/c.w*.5+.5,-v.z); }
       // what a ray leaving at world point p in directions r,g,b sees
-      vec3 behind(vec3 p,vec3 dr,vec3 dg,vec3 db){ vec3 HZ=vec3(1.,mix(.55,1.,gA),1.); 
+      vec3 behind(vec3 p,vec3 dr,vec3 dg,vec3 db){ vec3 HZ=vec3(1.,mix(.55,1.,gA),1.);
       #ifdef COLOURS
         vec3 e=vec3(envAt(p,normalize(dr*HZ)).r,envAt(p,normalize(dg*HZ)).g,envAt(p,normalize(db*HZ)).b)*1.12;
       #else

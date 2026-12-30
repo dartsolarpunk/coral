@@ -9,13 +9,13 @@
 import * as THREE from 'three';
 
 const L_MIRROR = 3, L_AROUND = 4, L_CAT = 5; // camera layers: seen in the water mirror, seen in the static cube, Coral alone
-/** k: mirror size / picture size, every: frames between two mirrors, fov: >58 = coarser leaves in the mirror, small: angular size below which a thing is left out,
+/** k: mirror size / picture size, every: frames between two mirrors, small: angular size below which a thing is left out,
  *  dense: triangles a thing may cost at angular size 1 (a far plane of 20,000 is not worth it),
  *  cube/cat: pixels per cube side, fresh: frames between two refreshed sides of the static cube, catEvery: frames between two pictures of Coral */
 export const TIER = {
-  low:    { k: 0.34, every: 2, fov: 96, small: 0.02, dense: 12e3,  cube: 64,  cat: 64,  fresh: 24, catEvery: 3, burst: 2, grass: false, far: 260 },
-  medium: { k: 0.5,  every: 1, fov: 80, small: 0.011, dense: 3e4, cube: 128, cat: 128, fresh: 12, catEvery: 2, burst: 1, grass: true,  far: 420 },
-  high:   { k: 0.7,  every: 1, fov: 62, small: 0.006, dense: 1e5, cube: 192, cat: 192, fresh: 6,  catEvery: 1, burst: 1, grass: true,  far: 700 },
+  low:    { k: 0.34, every: 2, small: 0.02, dense: 12e3,  cube: 64,  cat: 64,  fresh: 24, catEvery: 3, burst: 2, grass: false, far: 260 },
+  medium: { k: 0.5,  every: 1, small: 0.011, dense: 3e4, cube: 128, cat: 128, fresh: 12, catEvery: 2, burst: 1, grass: true,  far: 420 },
+  high:   { k: 0.7,  every: 1, small: 0.006, dense: 1e5, cube: 192, cat: 192, fresh: 6,  catEvery: 1, burst: 1, grass: true,  far: 700 },
 };
 
 /** Water: colour the ray from surface point p along r meets. a = how much of it is known (0 past the edge of the mirror picture). Needs HAZE. */
@@ -43,7 +43,7 @@ export function createMirror(ctx) {
   const HF = { type: THREE.HalfFloatType, magFilter: THREE.LinearFilter };
   const U = { tMir: { value: null }, tMirZ: { value: null }, uMirVP: { value: new THREE.Matrix4() }, uMirInv: { value: new THREE.Matrix4() }, uMirS: { value: v3(500, 4, 0) } };
   const G = { tPr: { value: null }, tPrA: { value: null }, uPrC: { value: new THREE.Vector4(0, 0, 0, 0) }, uPrG: { value: new THREE.Vector4(0, 1, 0, -1e4) }, uPrCat: { value: new THREE.Vector4(0, 0, 0, 0) } };
-  const seaOn = { value: 0 }, pondOn = { value: 0 }, cam = new THREE.PerspectiveCamera(), cull = new THREE.PerspectiveCamera(), keep = { p: v3(), q: new THREE.Quaternion(), P: new THREE.Matrix4(), I: new THREE.Matrix4(), fov: 58 };
+  const seaOn = { value: 0 }, pondOn = { value: 0 }, cam = new THREE.PerspectiveCamera(), keepP = new THREE.Matrix4(), keepI = new THREE.Matrix4();
   cam.matrixAutoUpdate = false; cam.matrixWorldAutoUpdate = false; const stats = { what: '', calls: 0, tris: 0, faces: 0, ms: 0 };
 
   // ---------------------------------------------------------------- who is in the picture
@@ -57,9 +57,9 @@ export function createMirror(ctx) {
   }
 
   // ---------------------------------------------------------------- drawing from another camera
-  /** Let the modules list their leaves, grass and ground for `c`, as if the player looked through it. */
-  function relist(c, fov) { if (!api.cull) return; keep.p.copy(camera.position); keep.q.copy(camera.quaternion); keep.P.copy(camera.projectionMatrix); keep.I.copy(camera.projectionMatrixInverse); keep.fov = camera.fov; camera.position.setFromMatrixPosition(c.matrixWorld); camera.quaternion.setFromRotationMatrix(c.matrixWorld); camera.projectionMatrix.copy(c.projectionMatrix); camera.projectionMatrixInverse.copy(c.projectionMatrixInverse); camera.fov = fov; camera.updateMatrixWorld();
-    try { api.cull(camera); } finally { camera.position.copy(keep.p); camera.quaternion.copy(keep.q); camera.projectionMatrix.copy(keep.P); camera.projectionMatrixInverse.copy(keep.I); camera.fov = keep.fov; camera.updateMatrixWorld(); } }
+  /** Let the modules list their leaves, grass and ground for what `c` sees. Only the projection is swapped (for one that looks out of c from where the player's camera stands),
+   *  so everything keeps the level of detail it has in the player's view: nothing switches back and forth, and fades between levels keep running. */
+  function relist(c) { if (!api.cull) return; const P = camera.projectionMatrix, I = camera.projectionMatrixInverse; keepP.copy(P); keepI.copy(I); P.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).multiply(camera.matrixWorld); I.copy(P).invert(); try { api.cull(camera); } finally { P.copy(keepP); I.copy(keepI); } }
   const sun = () => ctx.weather?.sky?.u?.uSunDisc?.value;
   function draw(layer, target, face = 0) { const auto = scene.matrixWorldAutoUpdate, sh = r.shadowMap.autoUpdate, i = r.info.render, c0 = i.calls, t0 = i.triangles, s = sun(), a = s?.r, b = s?.g, c = s?.b; scene.matrixWorldAutoUpdate = false; r.shadowMap.autoUpdate = false; s?.setRGB(0, 0, 0); // the sun itself is added by each surface, sharper than a small picture could
     cam.layers.set(layer); r.setRenderTarget(target, face); r.clear(); r.render(scene, cam); s?.setRGB(a, b, c); scene.matrixWorldAutoUpdate = auto; r.shadowMap.autoUpdate = sh; stats.calls += i.calls - c0; stats.tris += i.triangles - t0; }
@@ -74,7 +74,7 @@ export function createMirror(ctx) {
   function water(level) {
     const t = target(), k = 1.1, n = camera.near, top = n * Math.tan((camera.fov * Math.PI) / 360) * k, e = camera.matrixWorld.elements; // a little wider than the view: waves look past its edge
     camera.getWorldPosition(eye); eye.y = 2 * level - eye.y; X.set(e[0], -e[1], e[2]); Y.set(-e[4], e[5], -e[6]); Z.set(e[8], -e[9], e[10]); cam.matrixWorld.makeBasis(X, Y, Z).setPosition(eye); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
-    cam.near = n; cam.far = q.far; cam.projectionMatrix.makePerspective(-top * camera.aspect, top * camera.aspect, top, -top, n, q.far); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); relist(cam, Math.max(camera.fov, q.fov));
+    cam.near = n; cam.far = q.far; cam.projectionMatrix.makePerspective(-top * camera.aspect, top * camera.aspect, top, -top, n, q.far); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); relist(cam);
     // near plane laid into the water (a hand below it, so that waves uncover no gap at the shore)
     const P = cam.projectionMatrix.elements, y0 = level - (level > 1 ? 0.06 : 0.35), v = cam.matrixWorldInverse.elements; pl.set(v[4], v[5], v[6], 0); pl.w = -(pl.x * (v[4] * y0 + v[12]) + pl.y * (v[5] * y0 + v[13]) + pl.z * (v[6] * y0 + v[14]));
     qv.set((Math.sign(pl.x) + P[8]) / P[0], (Math.sign(pl.y) + P[9]) / P[5], -1, (1 + P[10]) / P[14]); pl.multiplyScalar(2 / pl.dot(qv)); P[2] = pl.x; P[6] = pl.y; P[10] = pl.z + 1; P[14] = pl.w; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
@@ -86,7 +86,7 @@ export function createMirror(ctx) {
   const DIR = [[1, 0, 0, 0, 1, 0], [-1, 0, 0, 0, 1, 0], [0, 1, 0, 0, 0, -1], [0, -1, 0, 0, 0, 1], [0, 0, 1, 0, 1, 0], [0, 0, -1, 0, 1, 0]], cube = (n) => new THREE.WebGLCubeRenderTarget(n, { ...HF, minFilter: THREE.LinearFilter, generateMipmaps: false }); // same order and up vectors as three's CubeCamera
   let st = null, sc = null, cur = -1, job = null, seen = null, want = null, wd = 1e9, freshT = 0, side = 0, catT = 0, catMask = 0; const at = [v3(), v3()], gp = [new THREE.Vector4(), new THREE.Vector4()];
   function face(c, i, far) { const d = DIR[i]; eye.set(...d.slice(0, 3)).add(c); Y.set(d[3], d[4], d[5]); cam.matrixWorld.lookAt(c, eye, Y).setPosition(c); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); cam.near = 0.12; cam.far = far; cam.projectionMatrix.makePerspective(0.12, -0.12, -0.12, 0.12, 0.12, far); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); }
-  const still = (i, k) => { face(at[k], i, 420); relist(cam, 104); draw(L_AROUND, st[k], i); stats.faces++; };
+  const still = (i, k) => { face(at[k], i, 420); relist(cam); draw(L_AROUND, st[k], i); stats.faces++; };
   function glass(dt, busy) {
     const f = ctx.time.frame; if (!want || wd > 26) { if ((G.uPrC.value.w -= dt * 2) <= 0) { G.uPrC.value.w = 0; cur = -1; seen = null; job = null; } want = null; return; }
     if (!st || st[0].width !== q.cube) { st?.forEach((t) => t.dispose()); sc?.dispose(); st = [cube(q.cube), cube(q.cube)]; sc = cube(q.cat); cur = -1; seen = null; catMask = 63; G.uPrC.value.w = 0; }
