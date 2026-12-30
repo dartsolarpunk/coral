@@ -63,3 +63,10 @@ Four helpers work at once, each in its own git worktree and branch. Fixed decisi
 - Saved under `coral-story` only. Shards and settings keep their own keys and are never written from here.
 - `ctx.mapMarks.push({x, z, yaw, on, color})` draws a small plane on the map.
 - **Chapter two starts in isle.js.** The closing scene and the island it shows are loaded by `import('./ending.js')` when the last flight starts and are taken down afterwards. `height(x, z)`, `shorePoint(angle, metres)`, `BEACH` and `JETTY` are what a playable second island should keep. The ocean grid follows the camera (`follow` in lod.js), so there is sea wherever she flies.
+
+## Mirrors (src/world/mirror.js)
+- `ctx.mirror` draws the world again from where a reflection looks, right after the opaque pass (one line in pipeline.js). Water: Mirror Pond or the sea, one at a time. Glass: a live cube around the closest sphere, crystal or shard, plus a second cube with only Coral in it.
+- `ctx.mirror.cull(camera)` (set in main.js) makes plants and ground list themselves for that other camera. **If a new module culls by `ctx.camera` and should show up off screen in reflections, add its list call there.** `plants.update(0)` must stay harmless when called twice a frame.
+- New meshes on layer 0 join by themselves (scanned every 0.7 s). Left out: names matching `SKIP`, things too small or too heavy for their size (`TIER`: small, dense).
+- Another reflecting material: spread `ctx.mirror.uniforms` + `ctx.mirror.glsl` (needs HAZE) and call `mirrorRef(p, r, rough, dist)`, or `glassUniforms` + `glassGlsl` and call `around(p, d)`.
+- `?nomirror=1` plays without them, to compare looks and frame rate.

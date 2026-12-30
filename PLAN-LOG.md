@@ -120,3 +120,12 @@
 - To write another sound, give `throat()` a score (pitch, force, jaw, roughness, air) and add it to `CAT` and `SEED`. `node tools/voice-check.mjs out/ [name]` writes WAV files; dev/life-audio.js `run('takes')` and `run('voice')` render them through the game's mixer.
 - Run button: a switch, `hud.settings.run`, on by default, kept in the existing settings. Off sends `input.walk`, and the controller keeps her at FEEL.stroll (1.75 m/s) or below; Shift or a trigger still lets her run while held. Key Z. Pushing the stick past the ring sprints only while Run is on.
 - Gap: checked by measurement only. Nobody has listened to it on a phone yet.
+
+## Mirrors: water and glass (src/world/mirror.js)
+- Before: water marched the screen (nothing on low) and fell back to a blurred sky; glass knew the sky and a ground colour only. Now both show trees, rocks, ground, clouds and Coral, on every quality level.
+- Water: second view from under the surface, near plane laid into the water, at 0.34 / 0.5 / 0.7 of the picture size (low / medium / high), with mips. The shader finds where a wave-bent ray lands through the mirror's own depth (3 lookups in place of the 12 to 24 step march). The march is still there for the water that has no mirror this frame. Sea farther than 30 m: every second frame. Low: every second frame.
+- Glass: 64 / 128 / 192 pixel cube sides, one side at a time; Coral is redrawn every 3rd / 2nd / every frame. Rays are corrected for the ground plane and for where she stands. Clear reflections are set stronger than real glass (ball .36, crystal .16 head on), or nobody would see them.
+- Cost on medium, counted in node: 90k to 165k extra triangles and 15 to 50 draw calls beside water (the pond view is 745k in all), 0.5 ms of script. At most one extra big view a frame. If the frame rate stays too low at the smallest picture size, mirrors come less often, then the sea goes back to the march.
+- Play is unchanged: the same input ends on the same spot to 0.1 mm with and without mirrors.
+- Checked with software drawing of the whole game (day, dusk, night, storm, diving, flying, closing film, all three levels, switching between them). Not run on a phone or tablet: frame rate is unknown.
+- Approximated: one mirror plane at a time (pond or sea); swell is bent into a flat mirror; small animals and grass right at her feet are missing in the water; crystals do not see each other; surroundings beyond the ground plane sit on a 16 m shell; puddles are not included.
