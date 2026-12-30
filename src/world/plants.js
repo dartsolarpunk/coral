@@ -16,7 +16,7 @@ import { leafTextures } from './flora/leaftex.js';
 import { HOME, CANS, RAT, BIRD_SPOTS } from '../story/data.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const TREE_W = 512, TREE_H = 7, CLU_W = 1024, LIMB_W = 64, DIST_W = 128; // data texture widths
+const TREE_W = 512, TREE_H = 9, CLU_W = 1024, LIMB_W = 64, DIST_W = 128; // data texture widths
 const NB = 6;                            // spheres that stand for the panther's body
 
 // ---- the trunk bend, once in JS and once in GLSL. p' = p + B h^2, tilted so branches rotate with the trunk. B = tip offset in metres.
@@ -61,9 +61,9 @@ void foliage(){
       g*=1.-smoothstep(vLh*.7,vLh*.7+.3,vOcc);
     #endif
   #endif
-  gP=hb+dv*g;
+  gP=hb+dv*g; vec4 T5=treeRow(ti,5),lq=vec4(0.); if(T5.w>.5){ lq=treeRow(ti,7); gP=qrot(lq,gP)+treeRow(ti,8).xyz; }   // cut off: rides on its fallen limb (laser/parts.js)
   vec3 cr=(rest-T2.xyz)/T2.w; float d=length(cr*vec3(1.,1.2,1.)); vec3 cn=normalize(cr*vec3(1.,1.3,1.)+vec3(0.,.22,0.));
-  gN=normalize(n*.7+cn*.55); if(aLeaf.z>5.5&&aLeaf.z<6.5) { gN=n; d=2.; } float ao=mix(.52,1.,smoothstep(.1,.9,d+cr.y*.4))*aUv.z;
+  gN=normalize(n*.7+cn*.55); if(aLeaf.z>5.5&&aLeaf.z<6.5) { gN=n; d=2.; } if(T5.w>.5) gN=qrot(lq,gN); float ao=mix(.52,1.,smoothstep(.1,.9,d+cr.y*.4))*aUv.z;
   float ly=aLeaf.z<.5?c2.z:aLeaf.z<3.5&&aLeaf.z>2.5?3.+c2.z:aLeaf.z; vFuv=vec3(aUv.xy,ly); vFtint=vec4(c2.y,ao,fract(ph*2.17),T3.w);
 }
 `;
@@ -79,13 +79,26 @@ vec4 folTex(){ return texture(uFol,vFuv); }
 `;
 const BARK_VS = SWAY + /* glsl */`
 attribute vec4 aMapA,aMapB,aWood,aIds; varying vec4 vMa,vMb,vWood; flat varying vec2 vBid; varying vec3 vBw;
-void wood(inout vec3 p,mat4 bm){ int ii=int(getIndirectIndex(gl_DrawID)+.5), ti=ii/2; vec4 T0=treeRow(ti,0), T1=treeRow(ti,1), T3=treeRow(ti,3), T4=treeRow(ti,4), T5=treeRow(ti,5); float s=T5.y;
-  p=(bm*vec4(p,1.)).xyz; vBw=p; vec2 o=p.xz-T1.xz; p.y+=dot(o,T4.xy)*(1.-smoothstep(.35,2.,(p.y-T1.y)/T4.z));                                        // roots lie on the slope
+#ifndef USE_BATCHING
+attribute float aTi;                                                                                                                                   // a tree the laser has cut: its own mesh in world space (laser/parts.js)
+#endif
+void wood(inout vec3 p,mat4 bm){
+  #ifdef USE_BATCHING
+  int ii=int(getIndirectIndex(gl_DrawID)+.5);
+  #else
+  int ii=int(aTi+.5)*2;
+  #endif
+  int ti=ii/2; vec4 T0=treeRow(ti,0), T1=treeRow(ti,1), T3=treeRow(ti,3), T4=treeRow(ti,4), T5=treeRow(ti,5); float s=T5.y;
+  p=(bm*vec4(p,1.)).xyz; vBw=p; vec2 o=p.xz-T1.xz;
+  #ifdef USE_BATCHING
+  p.y+=dot(o,T4.xy)*(1.-smoothstep(.35,2.,(p.y-T1.y)/T4.z));
+  #endif
+                                         // roots lie on the slope
   if(aIds.y<254.5){ int b=int(T5.x+.5); p+=limbRow(b+int(aIds.y+.5)).xyz*aWood.z*1.5; if(aIds.z<254.5) p+=limbRow(b+int(aIds.z+.5)).xyz*aWood.w*1.5; }
   p=treeBend(p,T1,T0.xy); vMa=vec4(aMapA.xyz*.001*s,aMapA.w/255.); vMb=vec4(aMapB.xyz*.001*s,T3.w); vWood=vec4(aWood.xy,0.,0.); vBid=vec2(aIds.x,(ii&1)==0?T5.z:-T5.z-1e-4); }
 `;
 const BARK_FS = /* glsl */`
-uniform mediump sampler2DArray uBarkC,uBarkN; varying vec4 vMa,vMb,vWood; flat varying vec2 vBid; varying vec3 vBw; vec2 gDh; float gMoss,gRough;
+uniform mediump sampler2DArray uBarkC,uBarkN; varying vec4 vMa,vMb,vWood; flat varying vec2 vBid; varying vec3 vBw; vec2 gDh; float gMoss,gRough; vec3 gEmit; uniform float uTime;
 ${IGN}
 /** One look-up that never repeats: slow noise cuts the bark into patches, each patch reads another part of the tile, and where two meet the higher ridge wins. */
 void tap(vec2 u,vec2 dx,vec2 dy,float L,float w,inout vec4 c,inout vec4 n,inout vec2 dh){
@@ -96,6 +109,9 @@ void tap(vec2 u,vec2 dx,vec2 dy,float L,float w,inout vec4 c,inout vec4 n,inout 
 void along(vec3 m,vec3 mx,vec3 my,float L,float k,inout vec4 c,inout vec4 n,inout vec2 dh){ vec2 a=m.xy*m.xy; float w=smoothstep(.34,.66,a.x/(a.x+a.y+1e-6)); if(w>.01) tap(m.yz*k,mx.yz*k,my.yz*k,L,w,c,n,dh); if(w<.99) tap(m.xz*k+vec2(.37,.0),mx.xz*k,my.xz*k,L,1.-w,c,n,dh); }
 void barkColor(inout vec4 diffuse){
   if(abs(vBid.y)<.999){ float d=ign(gl_FragCoord.xy); if(vBid.y>=0.?d>vBid.y:d<-vBid.y) discard; }                                                                 // cross-fade between levels of detail
+  gEmit=vec3(0.); if(vBid.x>8.5){ // a face the laser left: toasted wood with its year rings, black at the edge, glowing for a moment. vMa.xy = place on it, vMa.w = 0 middle .. 1 rim, vMb.x = when
+    vec2 q=vMa.xy; float R=length(q)+.012*vnoise(q*9.)+.02*vnoise(q*2.3+vMb.w*9.), w=fwidth(R)*70., ring=mix(.5+.5*sin(R*230.+vnoise(q*4.)*3.),.5,smoothstep(.8,2.4,w)), g=vnoise(q*vec2(140.,133.)), a=atan(q.y,q.x), ray=smoothstep(.75,1.,sin(a*37.+vnoise(q*7.)*5.)), scorch=clamp(.42+.5*vnoise(q*13.)-.25*vnoise(q*31.)+.55*smoothstep(.72,1.,vMa.w),0.,1.);
+    vec3 k=mix(vec3(.33,.185,.085),vec3(.52,.33,.17),ring*.8+.2*g)*(1.-.2*ray); diffuse.rgb=mix(k,vec3(.022,.016,.012),scorch); gRough=mix(.7,.95,scorch); gMoss=0.; gDh=vec2(dFdx(ring),dFdy(ring))*.0012+vec2(dFdx(g),dFdy(g))*.0015; float t=max(uTime-vMb.x,0.), h=exp(-t*.55)*(.35+.9*vnoise(q*17.+t*.4))*smoothstep(.2,.9,scorch+.25*exp(-t)); gEmit=vec3(1.,.17,.015)*h*h*4.+vec3(1.,.5,.12)*pow(h,6.)*6.; return; }
   float L=vBid.x; vec4 c=vec4(0.),n=vec4(0.); vec2 dh=vec2(0.); vec3 ax=dFdx(vMa.xyz),ay=dFdy(vMa.xyz),bx=dFdx(vMb.xyz),by=dFdy(vMb.xyz); float k=L<.5?1.05:L<1.5?.82:L<2.5?1.25:.8, hgt=L<.5?.020:L<1.5?.036:L<2.5?.012:.03;
   if(L>2.5){ vec3 g=abs(normalize(cross(dFdx(vBw),dFdy(vBw)))); g=pow(g,vec3(6.)); g/=g.x+g.y+g.z; tap(vBw.zy*k,dFdx(vBw.zy)*k,dFdy(vBw.zy)*k,3.,g.x,c,n,dh); tap(vBw.xz*k,dFdx(vBw.xz)*k,dFdy(vBw.xz)*k,3.,g.y,c,n,dh); tap(vBw.xy*k,dFdx(vBw.xy)*k,dFdy(vBw.xy)*k,3.,g.z,c,n,dh); }
   else { float w=vMa.w; if(w<.985) along(vMa.xyz,ax,ay,L,k,c,n,dh); if(w>.015){ vec4 c2=vec4(0.),n2=vec4(0.); vec2 d2=vec2(0.); along(vMb.xyz,bx,by,L,k,c2,n2,d2); w=smoothstep(.2,.8,w+(n2.z-n.z)*.35*step(w,.985)); if(vMa.w>=.985) w=1.; c=mix(c,c2,w); n=mix(n,n2,w); dh=mix(dh,d2,w); } }
@@ -155,7 +171,7 @@ export async function createPlants(ctx) {
   // ================================================================ pack into textures
   const N = plants.length; if (N > TREE_W) throw new Error('too many plants'); let nClu = 0, nGrp = 0, nS = 1; for (const p of plants) { for (const g of p.proto.groups) { nClu += g.list.length + (g.list[0].kind === 'broad' ? 1 : 0); nGrp++; } if (p.proto.springs.length) { p.l0 = nS; nS += p.proto.springs.length; } }
   const cluH = Math.ceil((nClu * 4) / CLU_W), clu = new Float32Array(CLU_W * cluH * 4), tre = new Float32Array(TREE_W * TREE_H * 4), limH = Math.ceil(nS / LIMB_W), lim = new Float32Array(LIMB_W * limH * 4), disH = Math.ceil(nClu / DIST_W), dis = new Float32Array(DIST_W * disH * 4);
-  const gx = new Float32Array(nGrp), gy = new Float32Array(nGrp), gz = new Float32Array(nGrp), gr = new Float32Array(nGrp), gStart = new Int32Array(nGrp), gCount = new Uint8Array(nGrp), gFar = new Int32Array(nGrp).fill(-1), gs = new Float32Array(nGrp), gKind = new Array(nGrp); const kindNames = Object.keys(kinds), cap = Object.fromEntries(kindNames.map((k) => [k, [0, 0]]));
+  const gx = new Float32Array(nGrp), gy = new Float32Array(nGrp), gz = new Float32Array(nGrp), gr = new Float32Array(nGrp), gStart = new Int32Array(nGrp), gCount = new Uint8Array(nGrp), gFar = new Int32Array(nGrp).fill(-1), gs = new Float32Array(nGrp), gKind = new Array(nGrp), gOff = new Uint8Array(nGrp) /* 1 = no longer on the tree (laser) */; const kindNames = Object.keys(kinds), cap = Object.fromEntries(kindNames.map((k) => [k, [0, 0]]));
   const STREAM = { broad: 0.012, palm: 0.075, vine: 0.05, ivy: 0 };
   let ci = 0, gi = 0; const qy = new THREE.Quaternion(), qa = new THREE.Quaternion(), pv = V(), r3 = rng(9), upv = V(0, 1, 0), tip = V();
   const slot = (p, l) => (l === NO ? 0 : p.l0 + l), put = (c, p, ti, sp) => { place(p, c.p, pv); qa.copy(qy).multiply(c.q); const o = ci * 16; clu.set([pv.x, pv.y, pv.z, c.s * p.s, qa.x, qa.y, qa.z, qa.w, ti, clamp(p.tint * 0.7 + r3.range(-0.35, 0.35) - (c.old ? 2.2 : 0), -2.4, 1.2), sp, STREAM[c.kind], slot(p, c.l1), slot(p, c.l2), c.w1, c.w2], o); return ci++; };
@@ -186,9 +202,10 @@ export async function createPlants(ctx) {
   const mLeaf = leafMat(0), mCard = leafMat(1);
   const leafDepth = (cards) => patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), 'leafD' + cards, uni, (s) => { vsFol(s); if (cards) { s.vertexShader = '#define CARDS\n' + s.vertexShader; s.fragmentShader = '#define CARDS\n' + s.fragmentShader.replace('#include <common>', `#include <common>\n${FOLIAGE_FS}`).replace('#include <map_fragment>', 'folTex(); if(ign(gl_FragCoord.yx+31.)<.25) discard;'); } });
   const mLeafD = leafDepth(0), mCardD = leafDepth(1);
-  const vsBark = (s) => { s.vertexShader = s.vertexShader.replace('#include <batching_pars_vertex>', `#include <batching_pars_vertex>\n${BARK_VS}`).replace('#include <begin_vertex>', 'vec3 transformed=position; wood(transformed,batchingMatrix); batchingMatrix=mat4(1.);'); };
+  const vsBark = (s) => { s.vertexShader = s.vertexShader.replace('#include <batching_pars_vertex>', `#include <batching_pars_vertex>\n${BARK_VS}`).replace('#include <begin_vertex>', 'vec3 transformed=position;\n#ifdef USE_BATCHING\n wood(transformed,batchingMatrix); batchingMatrix=mat4(1.);\n#else\n wood(transformed,mat4(1.));\n#endif\n'); };
   const mBark = patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), 'bark', uni, (s) => { vsBark(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${BARK_FS}`)
     .replace('#include <map_fragment>', 'barkColor(diffuseColor);').replace('#include <normal_fragment_maps>', 'roughnessFactor=gRough; normal=bump(-vViewPosition,normal,gDh);\n#include <normal_fragment_maps>')
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=gEmit;')
     .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n { float ao=vWood.x; reflectedLight.indirectDiffuse*=ao*ao; reflectedLight.indirectSpecular*=ao*ao; reflectedLight.directDiffuse*=mix(1.,ao,.55); reflectedLight.directSpecular*=ao; }'); });
   // vnoise comes from NOISE inside weatherize, which is patched in after this and lands above BARK_FS
   ctx.weatherize(mBark, { snow: 1, wet: 1 }); const mBarkD = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), 'barkD', uni, (s) => vsBark(s));
@@ -199,7 +216,7 @@ export async function createPlants(ctx) {
   const batch = new THREE.BatchedMesh(nBark * 2, nv, ni, mBark); batch.name = 'bark'; for (const pr of used) { pr.gid = pr.bark.map((g) => batch.addGeometry(g)); pr.tris = pr.bark.map((g) => g.index.count / 3); } const M = new THREE.Matrix4(), Qp = new THREE.Quaternion();
   for (let i = 0; i < nBark; i++) { const p = plants[i]; qy.setFromAxisAngle(upv, p.yaw); if (p.pitch) qy.multiply(Qp.setFromAxisAngle(V(0, 0, 1), p.pitch)); M.compose(V(p.x, p.y, p.z), qy, V(p.s, p.s, p.s)); p.lod = 0; p.fade = 1; for (const k of [0, 1]) { const id = batch.addInstance(p.proto.gid[0]); batch.setMatrixAt(id, M); if (id !== i * 2 + k) throw new Error('batch order'); if (k) batch.setVisibleAt(id, false); } } // two instances per plant: the level of detail in use, and the one fading out
   batch.castShadow = batch.receiveShadow = true; batch.customDepthMaterial = mBarkD; batch.frustumCulled = false; batch.sortObjects = true; root.add(batch);
-  const shadowLists = batch.onBeforeShadow; batch.onBeforeShadow = function (...a) { for (let i = 0; i < nBark; i++) { const p = plants[i]; if (p.lod === 0) batch.setGeometryIdAt(i * 2, p.proto.gid[1]); } shadowLists.apply(this, a); let t = 0; for (let k = 0; k < this._multiDrawCount; k++) t += this._multiDrawCounts[k]; stats.barkShadow = Math.round(t / 3); }; // the shadow needs a quarter of the triangles
+  const shadowLists = batch.onBeforeShadow; batch.onBeforeShadow = function (...a) { for (let i = 0; i < nBark; i++) { const p = plants[i]; if (p.lod === 0 && !p.cut) batch.setGeometryIdAt(i * 2, p.proto.gid[1]); } shadowLists.apply(this, a); let t = 0; for (let k = 0; k < this._multiDrawCount; k++) t += this._multiDrawCounts[k]; stats.barkShadow = Math.round(t / 3); }; // the shadow needs a quarter of the triangles
   batch.onAfterShadow = () => { for (let i = 0; i < nBark; i++) { const p = plants[i]; if (p.lod === 0) batch.setGeometryIdAt(i * 2, p.proto.gid[0]); } };
   const lists = []; // every instanced foliage mesh
   const mkList = ({ g: geo, card }, capacity, shadow, name) => { const g = new THREE.InstancedBufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); g.boundingSphere = geo.boundingSphere; const at = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, capacity)), 1); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aInst', at); g.instanceCount = 0; const m = new THREE.Mesh(g, card ? mCard : mLeaf); m.frustumCulled = false; m.renderOrder = card ? 2 : 0; m.name = name; const l = { m, g, at, a: at.array, n: 0, tris: geo.userData.tris, shadow };
@@ -279,7 +296,7 @@ export async function createPlants(ctx) {
   function touch(dt) {
     const pl = ctx.player, g = pl.group; for (let k = 0; k < NB; k++) { const b = BODY[k], c = cat[k]; tmp.set(b[0], b[1], b[2]); if (g) tmp.applyQuaternion(g.quaternion).add(g.position); else tmp.applyAxisAngle(upv, pl.yaw).add(pl.pos); c.set(tmp.x, tmp.y, tmp.z, b[3] + 0.10); }
     bodyV.copy(pl.vel); const sp0 = bodyV.length(), cx = cat[2].x, cy = cat[2].y, cz = cat[2].z; brush *= Math.exp(-6 * dt); let any = active.size > 0;
-    for (let i = 0; i < N; i++) { const p = plants[i]; if (p.g1 === p.g0) continue; const px = p.bx - cx, py = p.by - cy, pz = p.bz - cz, R2 = p.br + 1.8; if (px * px + py * py + pz * pz > R2 * R2) continue; for (let g2 = p.g0; g2 < p.g1; g2++) { const ex = gx[g2] - cx, ey = gy[g2] - cy, ez = gz[g2] - cz, r = gr[g2] + 1.9; if (ex * ex + ey * ey + ez * ez > r * r || gKind[g2].name === 'ivy') continue; const list = p.proto.groups[g2 - p.g0].list; for (let j = 0; j < list.length; j++) { const id = gStart[g2] + j; if (active.has(id)) continue; const o = id * 16, qx = clu[o] - cx, qyy = clu[o + 1] - cy, qz = clu[o + 2] - cz; if (qx * qx + qyy * qyy + qz * qz < 4.4) { active.set(id, new Float32Array(10)); any = true; } } } }
+    for (let i = 0; i < N; i++) { const p = plants[i]; if (p.g1 === p.g0) continue; const px = p.bx - cx, py = p.by - cy, pz = p.bz - cz, R2 = p.br + 1.8; if (px * px + py * py + pz * pz > R2 * R2) continue; for (let g2 = p.g0; g2 < p.g1; g2++) { const ex = gx[g2] - cx, ey = gy[g2] - cy, ez = gz[g2] - cz, r = gr[g2] + 1.9; if (gOff[g2] || ex * ex + ey * ey + ez * ez > r * r || gKind[g2].name === 'ivy') continue; const list = p.proto.groups[g2 - p.g0].list; for (let j = 0; j < list.length; j++) { const id = gStart[g2] + j; if (active.has(id)) continue; const o = id * 16, qx = clu[o] - cx, qyy = clu[o + 1] - cy, qz = clu[o + 2] - cz; if (qx * qx + qyy * qyy + qz * qz < 4.4) { active.set(id, new Float32Array(10)); any = true; } } } }
     if (!any) return; const n = Math.max(1, Math.ceil(dt / 0.017)), h = dt / n;
     for (const [id, s] of active) { const o = id * 16, Sc = clu[o + 3]; qa.set(clu[o + 4], clu[o + 5], clu[o + 6], clu[o + 7]); const kind = clu[o + 11]; tmp.set(0, kind === STREAM.vine ? -1.9 : 0, kind === STREAM.broad ? 0.6 : kind === STREAM.palm ? 1.8 : 0.1).multiplyScalar(Sc).applyQuaternion(qa); const pt = plants[clu[o + 8]]; tmp2.set(clu[o], clu[o + 1], clu[o + 2]); bend(pt, tmp2, clu[o + 12], clu[o + 13], clu[o + 14], clu[o + 15]);
       let tx = 0, ty = 0, tz = 0, hit = 0; for (const f of [0.45, 1]) { const x = tmp2.x + tmp.x * f + s[0] * f, y = tmp2.y + tmp.y * f + s[1] * f, z = tmp2.z + tmp.z * f + s[2] * f; for (let k = 0; k < NB; k++) { const c = cat[k], ax = x - c.x, ay = y - c.y, az = z - c.z, d = Math.hypot(ax, ay, az) + 1e-3, pen = c.w + 0.34 * Sc - d; if (pen > 0) { const w = pen / d / f; if (pen > hit) hit = pen; tx += ax * w * 0.55; ty += ay * w * 0.45; tz += az * w * 0.55; } } }
@@ -343,7 +360,7 @@ export async function createPlants(ctx) {
     camera.updateMatrixWorld(); pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm); for (const l of lists) l.n = 0; const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
     const K = ({ low: 0.72, medium: 1, high: 1.35, ultra: 1.6 }[q.tier] ?? 1) * (0.5543 / Math.tan((camera.fov * Math.PI) / 360)), sr = q.shadowRange, sd = env.sunDir, px = ctx.player.pos.x, py = ctx.player.pos.y, pz = ctx.player.pos.z;
     for (let i = 0; i < N; i++) { const p = plants[i], dx = p.bx - cx, dy = p.by - cy, dz = p.bz - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz), vis = inside(p.bx, p.by, p.bz, p.br);
-      if (i < nBark && !keep) { // bark: switch levels with a short dithered cross-fade
+      if (i < nBark && !keep && !p.cut) { // bark: switch levels with a short dithered cross-fade
         const B = BLOD[p.big ? 'giant' : p.kind], n = p.proto.gid.length, e = Math.max(Math.hypot(p.x - cx, p.z - cz) - (p.kind === 'elder' ? 3 : 0), d - p.br * 0.75) / K; let want = 0; while (want < n - 1 && e > B[want] * (p.lod > want ? 0.92 : 1)) want++;
         if (want !== p.lod && p.fade >= 1) { if (vis && Math.abs(want - p.lod) < 2) { /* a cut of the camera needs no fade */ batch.setGeometryIdAt(i * 2 + 1, p.proto.gid[p.lod]); batch.setVisibleAt(i * 2 + 1, true); p.fade = 0; } p.lod = want; batch.setGeometryIdAt(i * 2, p.proto.gid[want]); }
         if (p.fade < 1) { p.fade = Math.min(1, p.fade + dt * 3); if (p.fade >= 1) batch.setVisibleAt(i * 2 + 1, false); tre[(TREE_W * 5 + i) * 4 + 2] = p.fade; } }
@@ -354,7 +371,7 @@ export async function createPlants(ctx) {
       if (p.g1 > p.g0) { const sx = p.bx - px, sy = p.by - py, sz = p.bz - pz, a = sx * sd.x + sy * sd.y + sz * sd.z, pr2 = sx * sx + sy * sy + sz * sz - a * a, li = sr * 1.25 + p.br; if (pr2 < li * li) for (let g = p.g0; g < p.g1; g++) { const G = gKind[g]; if (!G.SH) continue; const ex = gx[g] - px, ey = gy[g] - py, ez = gz[g] - pz, al = ex * sd.x + ey * sd.y + ez * sd.z, e2 = ex * ex + ey * ey + ez * ez - al * al; if (e2 > (sr * 1.42 + 2) ** 2) continue; if (G.SF && e2 > SH_NEAR2) emit(G.SF, gFar[g], 1); else for (let j = gStart[g]; j < gStart[g] + gCount[g]; j++) emit(G.SH, j, 1); } } }
     treeTex.needsUpdate = true; for (const l of lists) { if (!l.shadow) l.g.instanceCount = l.n; l.m.visible = l.n > 0; if (l.n) { l.at.clearUpdateRanges(); l.at.addUpdateRange(0, l.n); l.at.needsUpdate = true; } }
   }
-  const SH_NEAR2 = 13 * 13; let strip = 0; const api = (ctx.plants = { trees, woods, crowns, stats, group: root, grass, lantern, bend, uni, active, springs: { D, W, kl, kw }, parts: { springs, touch, select, updateFalling, solid: () => { for (const t of trees) t.solid?.update(); for (const t of woods) t.solid?.update(); } },
+  const SH_NEAR2 = 13 * 13; let strip = 0; const api = (ctx.plants = { trees, woods, crowns, stats, group: root, grass, lantern, bend, uni, active, springs: { D, W, kl, kw }, inner: { plants, nBark, N, batch, place, slot, clu, cluTex, tre, treeTex, TREE_W, CLU_W, gx, gy, gz, gr, gs, gStart, gCount, gFar, gKind, gOff, mBark, mBarkD, spawnAt, sp } /* for laser/: what a cut has to change */, parts: { springs, touch, select, updateFalling, solid: () => { for (const t of trees) t.solid?.update(); for (const t of woods) t.solid?.update(); } },
     update(dt) { const wind = Math.hypot(env.wind.x, env.wind.z), T = env.temperature, goal = 0.3 * smoothstep(9, 17, wind * (1 + 0.3 * env.gust)); strip += (goal - strip) * (1 - Math.exp(-dt * (goal > strip ? 0.06 : 0.012))); uni.uStrip.value = strip; uni.uCold.value = smoothstep(12, -2, T); uni.uHeat.value = smoothstep(33, 42, T); uni.uDroop.value = 0.32 * uni.uCold.value + 0.12 * uni.uHeat.value + 0.18 * U.uSnow.value;
       springs(dt); touch(dt); select(dt); updateFalling(dt); lantern.update(dt); grass.update(dt); flora.update(dt); },
     /** Only list what ctx.camera sees now, nothing moves. For a second view in the same frame (world/mirror.js). */
