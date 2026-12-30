@@ -273,7 +273,7 @@ export async function createTerrain(ctx) {
       .replace('#include <clearcoat_normal_fragment_begin>', `${GROUND_WATER}\n#include <clearcoat_normal_fragment_begin>`)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor=mix(material.specularColor,vec3(.085),gWm); // a touch above real water (.02): the puddles have to read from above')
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif(gl_FragColor.a<=1.) gl_FragColor.a=1.-gMir;')
-      .replace('#include <aomap_fragment>', `{ float cd=distance(vWp,cameraPosition),sk=gSky*gAO; reflectedLight.indirectDiffuse*=sk; reflectedLight.indirectDiffuse+=diffuseColor.rgb*uSunC*max(uSunR.y,0.)*.10*gAO*(1.-gNy*.85); reflectedLight.indirectSpecular*=mix(mix(sk,1.,gFilm*.6),gSky,gWm); float fs=gCan*.48*smoothstep(uShadowR*.75,uShadowR*1.05,cd); float hz=gHz,sA=mix(gAO,1.,gWm); reflectedLight.directDiffuse*=(1.-fs)*mix(1.,gAO,.45)*hz*gSh;
+      .replace('#include <aomap_fragment>', `{ float cd=distance(vWp,cameraPosition),sk=gSky*gAO; reflectedLight.indirectDiffuse*=sk; reflectedLight.indirectDiffuse+=diffuseColor.rgb*uSunC*max(uSunR.y,0.)*.10*gAO*(1.-gNy*.85); reflectedLight.indirectSpecular*=mix(mix(sk,1.,gFilm*.6),mix(gSky,1.,uTraced),gWm); float fs=gCan*.48*smoothstep(uShadowR*.75,uShadowR*1.05,cd); float hz=gHz,sA=mix(gAO,1.,gWm); reflectedLight.directDiffuse*=(1.-fs)*mix(1.,gAO,.45)*hz*gSh;
       #if NUM_DIR_LIGHTS > 0 && MICRO > 1
         if(gGl>.004) reflectedLight.directSpecular+=directLight.color*glint(gP,normalize(normalize(cameraPosition-vWp)+uSunR),gN,gFp)*gGl*gSh;
       #endif
