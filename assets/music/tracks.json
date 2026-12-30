@@ -1,0 +1,103 @@
+{
+ "album": "Coral: original soundtrack",
+ "by": "drymeadow",
+ "cover": "cover.jpg",
+ "tracks": [
+  {
+   "id": "coral",
+   "title": "Coral",
+   "artist": "drymeadow",
+   "file": "coral.mp3",
+   "seconds": 208,
+   "art": "coral.jpg"
+  },
+  {
+   "id": "ancient-stone-shrine",
+   "title": "Ancient Stone Shrine",
+   "artist": "drymeadow",
+   "file": "ancient-stone-shrine.mp3",
+   "seconds": 204,
+   "art": "ancient-stone-shrine.jpg"
+  },
+  {
+   "id": "bioluminescent-shore",
+   "title": "Bioluminescent Shore",
+   "artist": "drymeadow",
+   "file": "bioluminescent-shore.mp3",
+   "seconds": 173,
+   "art": "bioluminescent-shore.jpg"
+  },
+  {
+   "id": "coral-deep-tide",
+   "title": "Coral (Deep Tide)",
+   "artist": "drymeadow",
+   "file": "coral-deep-tide.mp3",
+   "seconds": 198,
+   "art": "coral-deep-tide.jpg"
+  },
+  {
+   "id": "coral-uncharted",
+   "title": "Coral (Uncharted)",
+   "artist": "drymeadow",
+   "file": "coral-uncharted.mp3",
+   "seconds": 251,
+   "art": "coral-uncharted.jpg"
+  },
+  {
+   "id": "glass-shard-echo",
+   "title": "Glass Shard Echo",
+   "artist": "drymeadow",
+   "file": "glass-shard-echo.mp3",
+   "seconds": 110,
+   "art": "glass-shard-echo.jpg"
+  },
+  {
+   "id": "misty-ridge",
+   "title": "Misty Ridge",
+   "artist": "drymeadow",
+   "file": "misty-ridge.mp3",
+   "seconds": 227,
+   "art": "misty-ridge.jpg"
+  },
+  {
+   "id": "squall-approaching",
+   "title": "Squall Approaching",
+   "artist": "drymeadow",
+   "file": "squall-approaching.mp3",
+   "seconds": 212,
+   "art": "squall-approaching.jpg"
+  },
+  {
+   "id": "sunken-reef",
+   "title": "Sunken Reef",
+   "artist": "drymeadow",
+   "file": "sunken-reef.mp3",
+   "seconds": 208,
+   "art": "sunken-reef.jpg"
+  },
+  {
+   "id": "sunlit-canopy",
+   "title": "Sunlit Canopy",
+   "artist": "drymeadow",
+   "file": "sunlit-canopy.mp3",
+   "seconds": 197,
+   "art": "sunlit-canopy.jpg"
+  },
+  {
+   "id": "tradewind-horizon",
+   "title": "Tradewind Horizon",
+   "artist": "drymeadow",
+   "file": "tradewind-horizon.mp3",
+   "seconds": 216,
+   "art": "tradewind-horizon.jpg"
+  },
+  {
+   "id": "twilight-lagoon",
+   "title": "Twilight Lagoon",
+   "artist": "drymeadow",
+   "file": "twilight-lagoon.mp3",
+   "seconds": 182,
+   "art": "twilight-lagoon.jpg"
+  }
+ ]
+}

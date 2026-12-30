@@ -2,8 +2,10 @@
 import * as THREE from 'three';
 import { buildSkeleton, BONES, BONE_INDEX } from './skeleton.js';
 import { patch } from '../core/shaderlib.js';
+import { createWhiskers } from './whiskers.js';
 import { createEyes, LID } from './eyes.js';
 import { createTongue, JOINTS } from './tongue.js';
+import { loadCoat, coatShader } from './coat.js';
 
 function parse(buf) {
   if (ArrayBuffer.isView(buf)) buf = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
@@ -33,10 +35,6 @@ function strip(geo, names) {
   const T = new Set(names.map((j) => BONE_INDEX[j])), bad = new Set(); for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > 0.2 && T.has(si.getComponent(i, k))) bad.add(find(i));
   const out = []; for (let i = 0; i < I.length; i += 3) if (!bad.has(find(I[i]))) out.push(I[i], I[i + 1], I[i + 2]); geo.setIndex(new THREE.BufferAttribute(new Uint16Array(out), 1));
 }
-async function coat(buf, renderer) {
-  const bmp = await createImageBitmap(new Blob([buf], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const t = new THREE.Texture(bmp); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; return t;
-}
 /** Tiling short-fur normal map. The atlas charts are laid out with the hair flow along +u, so streaks run along u. */
 function furNormal(rand, S = 256) {
   const h = new Float32Array(S * S);
@@ -51,23 +49,22 @@ function furNormal(rand, S = 256) {
 
 export async function createPantherModel(ctx) {
   ctx.asset ??= async (n) => (await fetch('/assets/' + n)).arrayBuffer();
-  const [bin, webp] = await Promise.all([ctx.asset('panther.bin'), ctx.asset('panther-color.webp')]);
-  const G = parse(bin), map = await coat(webp, ctx.renderer); const { bones, skeleton } = buildSkeleton(), U = ctx.uniforms;
-  const fur = furNormal(ctx.rng ? ctx.rng(77) : Math.random); fur.repeat.set(22, 22);
+  const [bin, look] = await Promise.all([ctx.asset('panther.bin'), loadCoat(ctx)]);
+  const G = parse(bin), map = look.map; const { bones, skeleton } = buildSkeleton(), U = ctx.uniforms;
+  const fur = furNormal(ctx.rng ? ctx.rng(77) : Math.random); 
 
   /** Tunables shared with the shaders. */
   const uni = { uRim: { value: new THREE.Color(0.10, 0.55, 1.0) }, uRimPow: { value: 0.55 }, uGlow: { value: 0.0 }, uFurTex: { value: fur }, uNight: U.uNight, uSunDirP: U.uSunDir };
   // --- coat
-  const material = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, map, normalMap: fur, normalScale: new THREE.Vector2(0.42, 0.42), roughness: 0.54, metalness: 0, sheen: 0.55, sheenRoughness: 0.42, sheenColor: new THREE.Color(0.10, 0.42, 0.85), clearcoat: 0.16, clearcoatRoughness: 0.42, envMapIntensity: 1 });
+  const material = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, map, normalMap: look.relief, normalScale: new THREE.Vector2(1, 1), roughness: 0.54, metalness: 0, sheen: 0.55, sheenRoughness: 0.42, sheenColor: new THREE.Color(0.10, 0.42, 0.85), clearcoat: 0.16, clearcoatRoughness: 0.42, envMapIntensity: 1 });
   patch(material, 'pantherCoat', uni, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBake; varying float vBake;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBake=aBake;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBake; uniform vec3 uRim; uniform float uRimPow,uGlow,uNight; uniform sampler2D uFurTex;')
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        float furH=texture2D(uFurTex,vNormalMapUv).a; roughnessFactor*=1.2-.45*furH; diffuseColor.rgb*=(.74+.34*furH)*mix(.80,1.,smoothstep(.25,.85,vBake));`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         { float ao=vBake; reflectedLight.indirectDiffuse*=ao; reflectedLight.directDiffuse*=mix(1.,ao,.35); float nv=saturate(dot(normal,normalize(vViewPosition))); float so=saturate(pow(nv+ao,exp2(-16.*roughnessFactor-1.))-1.+ao); reflectedLight.indirectSpecular*=so; reflectedLight.directSpecular*=mix(1.,ao,.6); clearcoatSpecularIndirect*=so*ao; clearcoatSpecularDirect*=ao; sheenSpecularIndirect*=ao;
           // blue edge light: keeps the silhouette readable at dusk, fades in full sun
           vec3 wn=inverseTransformDirection(normal,viewMatrix); float fr=pow(1.-nv,3.2)*(.55+.45*wn.y); totalEmissiveRadiance+=uRim*fr*ao*uRimPow*(.22+.85*uNight)+diffuseColor.rgb*(uGlow+.11*uNight); }`);
+    coatShader(s);
   });
   ctx.weatherize?.(material, { snow: 0.25 });
   const tier = () => { const low = ctx.quality?.tier === 'low', on = material.clearcoat > 0; if (low === on) { material.clearcoat = low ? 0 : 0.16; material.sheen = low ? 0 : 0.55; material.needsUpdate = true; } }; tier(); ctx.events?.on?.('quality', tier);
@@ -75,20 +72,17 @@ export async function createPantherModel(ctx) {
   const hard = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.18, side: THREE.DoubleSide });
   // --- eyes and tongue: made in code from the skeleton's joints, so they follow any head that is baked (eyes.js, tongue.js; face.js moves them)
   const eyes = createEyes(ctx, G.eye), tongue = createTongue(ctx); strip(G.parts, [...JOINTS, 'lidUpL', 'lidUpR', 'lidLoL', 'lidLoR']);
-  const wmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, emissive: 0x9fd8ff, emissiveIntensity: 0.12, transparent: true, opacity: 0.8, depthWrite: false });
 
   const group = new THREE.Group(); group.name = 'panther'; group.add(bones.root); const meshes = {};
   const mk = (name, geo, mat, shadow) => { const m = new THREE.SkinnedMesh(geo, mat); m.name = 'panther-' + name; m.bind(skeleton, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = shadow; group.add(m); meshes[name] = m; return m; };
-  mk('body', G.lod0, material, false).receiveShadow = true; mk('parts', G.parts, hard, false); mk('eyes', eyes.geometry, eyes.material, false); mk('tongue', tongue.geometry, tongue.material, false); mk('whiskers', G.whiskers, wmat, false);
+  mk('body', G.lod0, material, false).receiveShadow = true; mk('parts', G.parts, hard, false); mk('eyes', eyes.geometry, eyes.material, false); mk('tongue', tongue.geometry, tongue.material, false); const whiskers = createWhiskers(ctx, { group, bones, geometry: G.whiskers }); meshes.whiskers = whiskers.mesh;
   // cheap shadow: a caster that always uses LOD1. Its draw range is opened only inside the shadow pass, so it costs nothing in the main pass.
   const sg = new THREE.BufferGeometry(); for (const k of ['position', 'skinIndex', 'skinWeight']) sg.setAttribute(k, G.lod1.attributes[k]); sg.setIndex(G.lod1.index); sg.boundingSphere = G.lod1.boundingSphere; sg.setDrawRange(0, 0);
   const sh = mk('shadow', sg, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), true); sh.receiveShadow = false; sh.onBeforeShadow = () => sg.setDrawRange(0, Infinity); sh.onAfterShadow = () => sg.setDrawRange(0, 0);
   let lod = -1; const LODS = [G.lod0, G.lod1, G.lod2];
-  const setLOD = (i) => { i = Math.max(0, Math.min(2, i | 0)); if (i === lod) return; lod = i; meshes.body.geometry = LODS[i]; meshes.whiskers.visible = i === 0; meshes.parts.visible = i < 2; }; setLOD(0);
-  const hp = new THREE.Vector3();
-  return { group, bones, skeleton, meshes, material, eyes, tongue, uniforms: uni, geometries: G, setLOD, get lod() { return lod; },
+  const setLOD = (i) => { i = Math.max(0, Math.min(2, i | 0)); if (i === lod) return; lod = i; meshes.body.geometry = LODS[i]; meshes.parts.visible = i < 2; }; setLOD(0);
+  return { group, bones, skeleton, meshes, material, eyes, tongue, whiskers, uniforms: uni, geometries: G, setLOD, get lod() { return lod; },
     /** Lid angles that fully close the eye: bones.lidUpL/R.rotation.x = LID_CLOSE.up * k, lidLoL/R.rotation.x = LID_CLOSE.lo * k. */
     LID_CLOSE: { up: LID.closeUp, lo: LID.closeLo },
-    update() {
-      const d = ctx.camera ? hp.setFromMatrixPosition(bones.head.matrixWorld).distanceTo(ctx.camera.position) * Math.tan((ctx.camera.fov * Math.PI) / 360) : 1; wmat.opacity = 0.85 * THREE.MathUtils.clamp((0.6 - d) / 0.25, 0, 1); meshes.whiskers.visible = lod === 0 && wmat.opacity > 0.02; } };
+    update(dt) { if (ctx.camera) whiskers.update(dt); } };
 }
