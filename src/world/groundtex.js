@@ -82,7 +82,7 @@ void main(){ vec2 uv=vUv; vec4 q=texture2D(tH,uv); float h=q.x; vec3 m=q.yzw; ve
 /** Renders the arrays once; returns {albedo, normal, tile, res}. */
 export async function groundTextures(ctx) {
   if (ctx.groundTex) return ctx.groundTex;
-  const r = ctx.renderer, N = { low: 512, medium: 768, high: 1024 }[ctx.quality.tier] || 768, n = TILE.length;
+  const r = ctx.renderer, N = { low: 512, medium: 1024, high: 1024 }[ctx.quality.tier] || 1024, /* Medium reads them at half size (pipeline._sharp), so that High is one tap away */ n = TILE.length;
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
   const hrt = new THREE.WebGLRenderTarget(N, N, { type: THREE.HalfFloatType, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false });
   const mk = (fs, u) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms: u, depthTest: false, depthWrite: false, toneMapped: false });
