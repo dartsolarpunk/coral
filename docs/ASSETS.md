@@ -4,11 +4,12 @@ Everything is made in code or baked from the panther graphic. No outside models,
 
 | Asset | Count | Detail levels | Textures | Collides | Where |
 |---|---|---|---|---|---|
-| Blue panther | 1 | 52k / 17k / 5k triangles, 109 bones | 2048 UV-mapped coat from `panther-graphic.png`, fur normal map | yes: head, chest, hips, paws | `src/panther`, `assets/panther.*` |
+| Blue panther | 1 | 52k / 17k / 5k triangles + 10k eyes and tongue, 111 bones | 2048 UV-mapped coat from `panther-graphic.png`, fur normal map | yes: head, chest, hips, paws | `src/panther`, `assets/panther.*` |
 | Elder Tree | 1 | leaf clusters with cross-fade | bark, leaf, moss | climbable, 10 standing limbs | `src/world/trees.js` |
 | Broadleaf and palm trees | 13 + 7 climbable | leaf clusters with cross-fade | bark, broad leaf, frond | climbable, with perches | `src/world/trees.js` |
-| Forest plants | about 380 | leaf clusters with cross-fade | shared | trunks over 12 cm | `src/world/plants.js` |
-| Grass | about 50,000 blades | fades with distance | shape in shader | bends around the panther | `src/world/grass.js` |
+| Forest trees and small palms | about 145 | leaf clusters with cross-fade | shared | trunks over 12 cm | `src/world/plants.js` |
+| Ferns, broad leaves, bushes, flowers, tussocks, reeds, ground cover, hanging vines | 16 kinds, every plant grown from its own seed | leaf by leaf, 16 to 2 triangles a leaf | 22 leaf and flower textures painted in code at load | leaves part around Coral and two animals | `src/world/flora/` |
+| Grass | tufts of about 19 blades each | fades with distance | tuft texture painted in code | bends around the panther | `src/world/grass.js` |
 | Boulders | 18 | 3 | granite, moss, lichen | climbable | `src/world/rocks.js` |
 | Stones, shells, driftwood, sea stacks | about 780 | 2 to 3 | granite, sand | larger ones | `src/world/rocks.js` |
 | Island ground | 1 | morphing quadtree | 8 ground materials, baked light map | yes | `src/world/terrain.js` |
@@ -21,8 +22,10 @@ Everything is made in code or baked from the panther graphic. No outside models,
 | Next island: ground, arch, forest, waterfalls, huts, lamps | 1 | loaded for the last flight only | in shader, shared leaves | glimpse only | `src/story/isle.js` |
 | Wild boars, dragon lizards, eagles, falcons | 5 + 3 + 3 + 3 | 3 each (24k, 16k, 14k, 14k triangles up close) | bristle, scale and feather tiles drawn in code | yes: hit, pushed, some carried | `src/wild`, `assets/wild-*.bin` |
 | Eagle nest, fish | 1 + 1 | 1 | | | `src/wild/wild.js` |
-| Sounds | about 70 | | | | `src/life/audio.js`, `src/wild/voices.js` |
+| Sounds | about 70 | | | | `src/life/audio.js`, `src/life/bigcat.js`, `src/wild/voices.js` |
 
 The plane, bird, rat, next island, engine sound and the tune of the closing scene are original and made in code for this game. The plane is not modelled on any real maker's aircraft.
 
 The wild animals are original sculpts written as code in `tools/bake-wild.py` (muscles as distance fields, then meshed, weighted, coloured and given hair and feathers). Their movement, minds and voices are code too. Nothing was taken from a model or sound library.
+
+Coral's roar, grunts, hurt cry and resting rumble are original too: `src/life/bigcat.js` computes them from a model of a big cat's throat. No recording of an animal was used.

@@ -1,7 +1,7 @@
 // The player: a two metre panther as a kinematic body with weight. Modes: ground, air, climb (trunks, boulders, steep limbs), swim,
 // hang (forepaws hooked on a limb, rim or ledge: swings, shimmies, pulls itself up; game/grip.js holds that part).
 // It never reads the DOM. HUD, keyboard, gamepad and the walkthrough bot all fill the same input object:
-//   {mx, my (stick, right/up, -1..1, length may pass 1), sprint, jump (held), jumpTaps (counts presses, optional), roar, dive (held)}
+//   {mx, my (stick, right/up, -1..1, length may pass 1), sprint, walk (never faster than a walk), jump (held), jumpTaps (counts presses, optional), roar, dive (held)}
 import * as THREE from 'three';
 import { GROUP } from '../core/physics.js';
 import { createGrip } from './grip.js';
@@ -11,7 +11,7 @@ import { createRockClimb } from './rockclimb.js';
 
 /** Everything you may want to tune for feel. */
 export const FEEL = {
-  walk: 1.4, trot: 3, run: 7.5, sprint: 10, mass: 60, swim: 2.3, swimFast: 3.4,
+  walk: 1.4, stroll: 1.75, trot: 3, run: 7.5, sprint: 10, mass: 60, swim: 2.3, swimFast: 3.4,
   dive: 2.8, diveFast: 4.8, rise: 2.3, sink: 2.2, floorWalk: 1.7, // under water, m/s
   leap: 12, leapUp: 7.9, leap2: 13.5, leap2Up: 8.2, tapGap: 0.36, holdFor: 2, // double tap = long jump; hold 2 s = double long jump
   gUp: 19, gDown: 27, gCut: 46, jump: 7.8, coyote: 0.12, buffer: 0.15, airAccel: 6,
@@ -153,6 +153,7 @@ export async function createController(ctx, animator = null) {
     // speed from the stick, with flat spots at walk and trot so the gaits settle
     const branch = isBranch(s) ? balance(s, h) : (sideT = tipT = 0); if (branch < 0) return; state.track = branch ? clamp(branch * 0.55, 0.03, 1) : 1; const tilt = Math.atan2(fy - hy, FRONT + HIND), wl = ph.waterAt(pos.x, pos.z), depth = Math.max(0, wl - y); state.waterDepth = depth;
     let vt = mag < 0.1 ? 0 : lerp(0.7, F.walk, smoothstep(0.1, 0.24, mag)); vt = lerp(vt, F.trot, smoothstep(0.38, 0.55, mag)); vt = lerp(vt, F.run, smoothstep(0.7, 0.92, mag)); if (input.sprint && mag > 0.3) vt = F.sprint; if (branch) vt = Math.min(vt, lerp(1.5, 7.5, smoothstep(0.09, 0.3, branch)));
+    if (input.walk) vt = Math.min(vt, F.stroll); // Run is switched off
     vt *= 1 - 0.38 * clamp(Math.sin(tilt) / 0.7) - 0.4 * clamp((depth - 0.12) / 0.5);
     if (lockT > 0) vt = 0;
     if (P.hurt > 0) vt *= 1 - 0.38 * P.hurt; // hurt by a wild animal: slower until it heals (wild/wild.js)
@@ -170,7 +171,7 @@ export async function createController(ctx, animator = null) {
     if (steep) {
       const nh = Math.hypot(nC.x, nC.z) || 1, ux = nC.x / nh, uz = nC.z / nh, up = -(wantDir.x * ux + wantDir.z * uz) * mag; slide = 1;
       if (s?.climbable && up > 0.3 && noLatch !== s.ref && (s.tag !== 'limb' || grip.steep(s))) return startClimb(s, 0);
-      if (up < -0.35 && !input.sprint && mag < 0.9 && sp0 < 3.6 && (!s || s.climbable) && backDown(h)) return;
+      if (up < -0.35 && !input.sprint && (mag < 0.9 || input.walk) && sp0 < 3.6 && (!s || s.climbable) && backDown(h)) return;
       const vd = vel.x * ux + vel.z * uz, target = lerp(2.2, 7, clamp((F.slope - nC.y) / 0.35)); const nv = damp(vd, target, 5, h); vel.x += ux * (nv - vd); vel.z += uz * (nv - vd);
     }
     state.sliding = damp(state.sliding, slide, 10, h);

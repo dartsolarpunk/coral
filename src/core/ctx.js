@@ -6,11 +6,14 @@ import { Touch } from './touch.js';
 import { Pipeline, LAYER } from './pipeline.js';
 import { weatherize } from './shaderlib.js';
 import { emitter, rng } from './util.js';
+import { createPerf } from './perf.js';
 
+/** rt: ray-traced light 0 off, 1 (1 bounce ray + 1 sun ray per half-res pixel), 2 (2 + 1). vol: marched fog and light 0 off, 1, 2. Both can be forced by the settings (see setFx). */
 export const TIERS = {
-  low:    { tier: 'low',    maxPixelRatio: 1.0,  msaa: 0, shadow: 1024, shadowRange: 26, ssao: false, bloom: true, rays: false, leaf: 0.45, grass: 0.35, ocean: 96,  terrain: 0.6, far: 0.7, ssr: 0,  particles: 0.4, minScale: 0.55, adaptive: true, targetFps: 30 },
-  medium: { tier: 'medium', maxPixelRatio: 1.35, msaa: 0, shadow: 2048, shadowRange: 34, ssao: false, bloom: true, rays: true,  leaf: 0.75, grass: 0.7,  ocean: 144, terrain: 1.0, far: 1.0, ssr: 12, particles: 0.7, minScale: 0.55, adaptive: true, targetFps: 40 },
-  high:   { tier: 'high',   maxPixelRatio: 1.75, msaa: 4, shadow: 2048, shadowRange: 42, ssao: true,  bloom: true, rays: true,  leaf: 1.0,  grass: 1.0,  ocean: 200, terrain: 1.4, far: 1.3, ssr: 24, particles: 1.0, minScale: 0.6,  adaptive: true, targetFps: 50 },
+  low:    { tier: 'low',    maxPixelRatio: 1.0,  msaa: 0, shadow: 1024, shadowRange: 26, ssao: false, bloom: true, rays: false, rt: 0, vol: 0, leaf: 0.45, grass: 0.35, ocean: 96,  terrain: 0.6, far: 0.7, ssr: 0,  particles: 0.4, minScale: 0.55, adaptive: true, targetFps: 30 },
+  medium: { tier: 'medium', maxPixelRatio: 1.35, msaa: 0, shadow: 2048, shadowRange: 34, ssao: false, bloom: true, rays: true,  rt: 0, vol: 1, leaf: 0.75, grass: 0.7,  ocean: 144, terrain: 1.0, far: 1.0, ssr: 12, particles: 0.7, minScale: 0.55, adaptive: true, targetFps: 40 },
+  high:   { tier: 'high',   maxPixelRatio: 1.75, msaa: 4, shadow: 2048, shadowRange: 42, ssao: true,  bloom: true, rays: true,  rt: 1, vol: 1, leaf: 1.0,  grass: 1.0,  ocean: 200, terrain: 1.4, far: 1.3, ssr: 24, particles: 1.0, minScale: 0.6,  adaptive: true, targetFps: 50 },
+  ultra:  { tier: 'ultra',  maxPixelRatio: 2.0,  msaa: 4, shadow: 4096, shadowRange: 48, ssao: true,  bloom: true, rays: true,  rt: 2, vol: 2, leaf: 1.0,  grass: 1.0,  ocean: 200, terrain: 1.4, far: 1.3, ssr: 24, particles: 1.0, minScale: 0.6,  adaptive: true, targetFps: 55 },
 };
 
 export function createCtx(canvas, tier = 'medium') {
@@ -28,10 +31,16 @@ export function createCtx(canvas, tier = 'medium') {
     player: { pos: v3(layout.SPAWN.x, 0, layout.SPAWN.z), vel: v3(0, 0, 0), yaw: layout.SPAWN.yaw, mode: 'ground', speed: 0, group: null },
   };
   /** Shared uniform objects. Pass the object itself (uTime: ctx.uniforms.uTime), never copy .value. */
-  ctx.uniforms = { uTime: { value: 0 }, uWind: { value: new THREE.Vector2(2, 1) }, uGust: { value: 0.2 }, uWet: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uTemp: { value: 26 }, uCloudShadow: { value: 0.3 }, uCloudOfs: { value: new THREE.Vector2() }, uNight: { value: 0 }, uSunDir: { value: ctx.env.sunDir }, uSunColor: { value: ctx.env.sunColor }, uPlayer: { value: ctx.player.pos }, uFogColor: { value: new THREE.Color(0.62, 0.75, 0.88) }, uFogDensity: { value: 0.0035 } };
+  ctx.uniforms = { uTime: { value: 0 }, uWind: { value: new THREE.Vector2(2, 1) }, uGust: { value: 0.2 }, uWet: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uTemp: { value: 26 }, uCloudShadow: { value: 0.3 }, uCloudOfs: { value: new THREE.Vector2() }, uNight: { value: 0 }, uSunDir: { value: ctx.env.sunDir }, uSunColor: { value: ctx.env.sunColor }, uPlayer: { value: ctx.player.pos }, uFogColor: { value: new THREE.Color(0.62, 0.75, 0.88) }, uFogDensity: { value: 0.0035 },
+    /* written by weather.js for the ray tracer and the fog march: sky light as radiance, sunlight (or moon, or lightning) / pi, mist (density at the ground, height, extra in hollows, everywhere), its drift, shaft strength in clear air */
+    uAmbient: { value: new THREE.Color(0.4, 0.5, 0.62) }, uSunRad: { value: new THREE.Color(1.1, 1, 0.85) }, uVol: { value: new THREE.Vector4(0, 2, 0, 0) }, uVolOfs: { value: new THREE.Vector3() }, uShaft: { value: 1.5 },
+    /* uTraced: 1 while core/rt.js lights the scene. uAmbDown: what the materials already get from below, as a share of uAmbient (the traced light replaces it) */ uTraced: { value: 0 }, uAmbDown: { value: new THREE.Color(0.4, 0.4, 0.4) } };
   ctx.weatherize = (mat, o) => weatherize(mat, ctx.uniforms, o);
-  ctx.physics = new Physics(ctx); ctx.touch = new Touch(ctx); /* fine contact surfaces: call ctx.touch.addMesh / addBatch for anything solid you draw */ ctx.pipeline = new Pipeline(ctx);
-  ctx.setQuality = (name) => { Object.assign(ctx.quality, TIERS[name]); ctx.pipeline.scale = 1; ctx.pipeline.resize(); ctx.events.emit('quality', ctx.quality); };
+  ctx.physics = new Physics(ctx); ctx.touch = new Touch(ctx); /* fine contact surfaces: call ctx.touch.addMesh / addBatch for anything solid you draw */ ctx.pipeline = new Pipeline(ctx); ctx.perf = createPerf(ctx);
+  /** Settings on top of the tier: {rt: null|0|1|2, vol: null|0|1|2}, null = whatever the tier says. */
+  const fx = (ctx.fx = { rt: null, vol: null }), own = () => { const T = TIERS[ctx.quality.tier]; ctx.quality.rt = fx.rt ?? T.rt; ctx.quality.vol = fx.vol ?? T.vol; };
+  ctx.setFx = (o) => { Object.assign(fx, o); own(); ctx.pipeline.resize(); };
+  ctx.setQuality = (name) => { Object.assign(ctx.quality, TIERS[name]); own(); ctx.pipeline.scale = 1; ctx.pipeline.resize(); ctx.events.emit('quality', ctx.quality); };
   return ctx;
 }
 /** Advance shared time/uniforms. Call once per frame before module updates. */

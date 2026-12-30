@@ -114,3 +114,61 @@
 - Cost: 0.2 ms a frame of script, about 9 draw calls and 56k triangles with the whole sounder in view. Tunables: BEAST, RAPTOR (speeds, hp, needs), TROOPS, COAT (body.js).
 - Test: `node tools/wild-check.mjs soak|fight|back`. Benches dev/wild-shelf.js (bodies), dev/wild-rig.js (poses).
 - Gaps: not run on a real phone; voices checked by nobody's ears yet; boars do not swim; birds fly through tree crowns; walkers do not climb boulders.
+## Eyes and tongue (src/panther/eyes.js, tongue.js, gaze.js, tongue-moves.js, face.js)
+- Eye: cornea over a sunken bowl of iris, view ray refracted in the shader, round pupil that opens at night and when she hunts, limbal ring, shade and tear line of the lids, third eyelid in the inner corner. Lids are part of the same mesh and draw call.
+- Gaze: saccades (22 ms + 130 ms per radian), fixation on a world point with each eye aimed by itself, small drift, blinks on big jumps, slow blink at the camera. Numbers in `GAZE`.
+- Tongue: anchored in the throat, free of the jaw, four joints on springs that soften toward the tip, plus cupping in the shader. Moves: swallow, pant, roar, groom, nose lick, yawn. `HABIT` sets how often.
+- Upper lid: arched rim, `LID.arch`; it travels further than the corners need, so it closes on the lower lid along its whole length.
+- Cost: 0.02 to 0.04 ms a frame in node, 8k + 2k triangles, one more draw call while the mouth is open.
+- Checked in node with software WebGL2 (whole game, day, night, low and medium, traced light, plane ride, closing scene, walkthrough by groups); touch-check needs a real browser and was not run; not on a phone.
+- Also tried on the resculpted head (branch coral-sculpt): fits with no changes. The merge is on branch coral-face-newhead.
+## Coral's voice and the Run switch (src/life/bigcat.js, hud.js, controller.js)
+- bigcat.js makes `roar0-2`, `effort0-2`, `hurt` and `purr` with a model of a big cat's throat: uneven folds, a 31 cm tube that the jaw opens, breath noise. No recordings. Each has a fixed seed, so what was measured is what plays. The old roar had 63% of its power under 200 Hz, where a phone speaker gives little; the new takes have 60 to 65% of theirs between 200 and 1600 Hz and is about 3 LU louder above 350 Hz in the finished mix (peak 0.79, nothing clipped).
+- `ROAR` (when the jaw opens and shuts) is the shared clock: panther/animator.js uses the same numbers. Change both. A new roar starts only once the last one is over (`ROAR.end`). Takes alternate at random, never the same twice.
+- To write another sound, give `throat()` a score (pitch, force, jaw, roughness, air) and add it to `CAT` and `SEED`. `node tools/voice-check.mjs out/ [name]` writes WAV files; dev/life-audio.js `run('takes')` and `run('voice')` render them through the game's mixer.
+- Run button: a switch, `hud.settings.run`, on by default, kept in the existing settings. Off sends `input.walk`, and the controller keeps her at FEEL.stroll (1.75 m/s) or below; Shift or a trigger still lets her run while held. Key Z. Pushing the stick past the ring sprints only while Run is on.
+- Gap: checked by measurement only. Nobody has listened to it on a phone yet.
+## Plants that are not trees (src/world/flora/)
+- One leaf shape draws them all: a strip bent along an arc, its numbers in a float texture (layout at the top of flora.js). species.js grows a plant leaf by leaf from its own seed (`GROW`), leaftex.js paints 22 leaf and flower layers on the GPU at load (`LEAF`). No instance is a copy of another.
+- 4 instanced draws for the island (8, 4, 2 and 1 cuts along a leaf) and 1 for shadows. `TIER` holds the triangle goal, reach and shadow limits per quality level; the governor `K` in `flora.report()` drops below 1 when a view would go over its goal.
+- plants.js hands over: `spots` (feet of trees, [x, z, r]) to keep clear of, `forest(x, z)`, the grass, and `hanging` [[x, y, z, metres]] for vines. The old undergrowth scatter and its four shapes are gone. If trees move, only `spots` and `hanging` have to follow.
+- Other modules' leaves (swing vines, Tumble Yard) use the same paint: `ctx.flora.skin(material)` and an `aLayer` attribute from `ctx.flora.LAYER`.
+- Grass is tufts now: one strip with about 19 painted blades, a third of the old triangles. It stays short around plants (`grass.clearing`) and thin under the forest.
+- Leaves turn about their foot in wind, part around Coral's body and the two nearest wild animals, and each plant has a spring; roars, landings and hits shake them.
+- Checked in software rendering on a computer: walkthrough 82 of 82, wild-check fight 8 of 8 and back 1 of 1, all tiers, night, rain, snow, storm. Triangles: medium 546k to 894k at eight places (597k to 905k before), high up to 4% more than before.
+- Gaps: not run on a real phone or tablet, frame rate unknown there. touch-check not run.
+
+## Mirrors: water and glass (src/world/mirror.js)
+- Before: water marched the screen (nothing on low) and fell back to a blurred sky; glass knew the sky and a ground colour only. Now both show trees, rocks, ground, clouds and Coral, on every quality level.
+- Water: second view from under the surface, near plane laid into the water, at 0.34 / 0.5 / 0.7 of the picture size (low / medium / high), with mips. The shader finds where a wave-bent ray lands through the mirror's own depth (3 lookups in place of the 12 to 24 step march). The march is still there for the water that has no mirror this frame. Sea farther than 30 m: every second frame. Low: every second frame.
+- Glass: 64 / 128 / 192 pixel cube sides, one side at a time; Coral is redrawn every 3rd / 2nd / every frame. Rays are corrected for the ground plane and for where she stands. Clear reflections are set stronger than real glass (ball .27, crystal .16 head on, Coral herself .72), or nobody would see them.
+- Cost on medium, counted in node: 90k to 210k extra triangles and 15 to 50 draw calls beside water, 0.35 ms of script to list plants and ground for it. At most one extra big view a frame. If the frame rate stays too low at the smallest picture size, mirrors come less often, then the sea goes back to the march.
+- Play is unchanged: the same input ends on the same spot to 0.1 mm with and without mirrors.
+- Also tried with branch `trees` as it stood on Dec 30: the new trees show in the water and in the ball.
+- Checked with software drawing of the whole game (day, dusk, night, storm, diving, flying, closing film, all three levels, switching between them). Not run on a phone or tablet: frame rate is unknown.
+- With the traced light: order in the water is mirror, then screen march, then rays, then sky. Mirror pictures keep the baked shade (`uTraced` is 0 while they are drawn), because the composite does not reach them. Water uses 15 of 16 texture slots: do not add another to it.
+- New plants are listed for mirrors through `plants.list()`, which calls `ctx.flora.list(0.5)` (half the detail). Anything new that only keeps what the camera sees belongs in `plants.list()` or `ctx.mirror.cull` too.
+- Walkthrough in Node with the light and the new plants: 81 of 82 in three separate parts; the shard test needs the tree part run before it in the same page, and gives the same result on main. 266 shaders pass the strict GLSL ES 3.00 check. touch-check not run.
+- Approximated: one mirror plane at a time (pond or sea); swell is bent into a flat mirror; small animals and the tallest grass right at her feet are missing; crystals do not see each other; surroundings beyond the ground plane sit on a 16 m shell; puddles are not included.
+
+## Light (src/core/rt.js, vol.js, perf.js, pipeline.js, world/weather.js)
+- **Traced light** (quality.rt 1-2, half size): sky light and one bounce, sun shadow rays, glossy reflections. Rays hit two distance-field volumes made from the physics colliders, crowns as soft ellipsoids, the ground height map, Coral as 14 capsules and the depth buffer. History + edge-aware blur. Solid things need a static collider to block or bounce light; the tag picks the colour (`_pack` in rt.js, `PALETTE`). The composite (`traced` in pipeline.js) divides out what a material already got from sky and ground (`uAmbient`, `uAmbDown`), so while it is on (`ctx.uniforms.uTraced` = 1) weatherize() switches off baked sky visibility and made-up bounce in terrain and rocks.
+- **For your material**: nothing to do. Share of sunlight and gloss travel in the alpha of the scene target. Never write your own alpha on an opaque standard material. Double-sided = leaf.
+- **Water light on rocks**: `glints` in pipeline.js, caustic net from `ctx.water.net`, up to 8 m above the sea or the pond.
+- **Marched fog** (quality.vol 1-2, quarter size): shafts through the sun shadow map, mist in hollows, dawn and storm fog. Amounts: `air()` in weather.js.
+- **Tone**: `agx` film curve, `around` = local exposure (`grade.local`), slow eye adaptation `mEye`. Exposure per hour in `grade()` of weather.js.
+- **Quality on Auto**: `ctx.perf.calibrate` draws the real scene behind the loading screen and picks a rung of `LADDER`; `watch` steps down or up while playing. `?rt=0..2&vol=0..2&tier=` force it, `?bench=1` runs a timed flight with a table. `ctx.setFx({rt, vol})`.
+- A driver that refuses one of these shaders loses that effect only (`canRT`, `canVol`).
+- pipeline.js calls `ctx.mirror?.render(dt)` right after the opaque pass, for world/mirror.js.
+- Checked in Node on Mesa's OpenGL ES 3 (rig in the project's shared folder, coral-rig): all 256 shaders pass a strict GLSL ES 3.00 check, no feedback loops, at most 16 samplers, walkthrough 80 of 80, Auto climbs and falls. Not measured on a phone or tablet.
+- Gaps: rays see colliders, not leaves or thin timber; ferns and grass do not bounce light one by one; one bounce, more are estimated; one shadow map, beyond it shadows come from rays (or baked shade when rays are off); no hardware ray tracing.
+
+## Solid limbs and catching herself (src/world/limbs.js, src/game/grip.js, controller.js, camera.js, animator.js)
+- `registerLimbs(ctx, treeRef, limbs, bendPoint)`: every branch thicker than 5 cm is a chain of capsules (tag `limb`, `ref` = the limb: curve, radiusAt, dirAt, stand, parent) that follows the wind. Only trees near her are updated. `ctx.limbTrees` lists them.
+- Who can be climbed is decided by size: `climbable(r, h)` (r = radius 1 m above ground), `climbTop(radiusAt)` = how high, `slim(ref)` = thinner than her chest: climbed or grabbed only when the stick points at it, after a slip or in a real fall. A climbable trunk is a static with tag `tree`, climbable, and a `ref` with x, z, h, topH, curve, radiusAt, perches (may be empty), limbs, push, kind (`small` = forest). Too thin: tag `trunk`. plants.js does this for all 138 forest trees (112 climbable).
+- `ref.surface(h01, ang)` = drawn bark radius, `s.skin(s, p)` = own distance function of a trunk piece; both optional.
+- `s.crown = [x, y, z, rx, ry, rz, density]` on the lowest piece of a forest trunk gives the traced light its leaf crown (rt.js reads only that now).
+- grip.js: leaps bend up to 20 degrees toward a branch, nest or trunk they nearly fit; falling past wood within 1.4 m (1.75 with the stick toward it) she hooks on, swings, shimmies to where it carries her, pulls up. Stick down or away lets go, Jump leaps off. Faster than 15.5 m/s the claws only slow her. New mode `hang` (`P.mode`), `controller.hanging`, `state.hang`, `state.reach`, `state.wobble`. Numbers: FEEL, last line. Events `catch {kind,pos,strength,tree}`, `slip`, `pullup`.
+- vines.js: the limb a vine hangs from has tag `perch` now, and a ride is stopped by branches, except one that grows right through the vine. New trees: keep limbs out of the vines (`plan` in vines.js); today one of `broad25` and one forest tree beside `broad8` are in the way.
+- walkthrough: parts `woods`, `limbs`, `body`, `catch`, `storm`, `crowns` (random leaps, `--seed`, `--secs`). It no longer runs GPU passes, which makes it several times faster. dev/lab.js + dev/lab-run.mjs: film strips and how deep the skin is in wood.
+- Gaps: squeezing past the big limb of the elder a forearm goes up to 13 cm into it for a moment; in random play about once in 15 minutes the body clips a crossing twig while she hangs; not on a phone yet.
