@@ -4,7 +4,7 @@
 import { clamp, lerp, damp } from '../core/util.js';
 import { CSS, ICON, PANTHER_OUTLINE, PANTHER_PANELS } from './hud.css.js';
 
-const KEY = 'panther-island-settings', DEFAULTS = { gfx: 'auto', res: 'auto', rt: 'auto', fog: 'auto', day: 16, showFps: false, swap: false, sens: 1, invert: false, dist: 3.6, sound: true, volume: 0.8, units: null, plays: 0 };
+const KEY = 'panther-island-settings', DEFAULTS = { gfx: 'auto', res: 'auto', rt: 'auto', fog: 'auto', day: 16, showFps: false, swap: false, sens: 1, invert: false, dist: 3.6, fur: 'auto', sound: true, volume: 0.8, units: null, plays: 0 };
 DEFAULTS.run = true; // the Run button is a switch: on = the stick runs, off = she only walks. Remembered like the other settings.
 const WEATHER = ['Clear', 'Breezy', 'Cloudy', 'Rain', 'Storm', 'Mist', 'Snow'], TOTAL = 12;
 const el = (tag, cls, html, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; parent?.appendChild(e); return e; };
@@ -127,7 +127,7 @@ export async function createHud(ctx, { controller = null, camera = null, weather
   const paintHour = slider('Time of day', 0, 23.75, 0.25, () => ctx.env.hour ?? 9.5, (v) => { ev.emit('setHour', { hour: v }); paintDay(); }, clock);
   const paintDay = seg('Day length', [[8, '8 min'], [16, '16 min'], [32, '32 min'], [0, 'Paused']], () => ((game.weather?.clock ?? true) ? set.day || 16 : 0), (v) => { if (v) set.day = v; ev.emit('dayLength', { minutes: v }); });
   H3('Picture'); seg('Graphics', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Mid'], ['high', 'High'], ['ultra', 'Ultra']], () => set.gfx, (v) => { set.gfx = v; applyGfx(); });
-  seg('Ray tracing', [['auto', 'Auto'], ['off', 'Off'], ['low', 'Low'], ['high', 'High']], () => set.rt, (v) => { set.rt = v; applyFx(); }); seg('Volumetric fog', [['auto', 'Auto'], ['off', 'Off'], ['on', 'On']], () => set.fog, (v) => { set.fog = v; applyFx(); }); seg('Resolution', [['auto', 'Auto'], [0.6, '60%'], [0.8, '80%'], [1, '100%']], () => set.res, (v) => { set.res = v; applyRes(); }); toggle('Show frame rate', 'showFps', () => showFps());
+  seg('Ray tracing', [['auto', 'Auto'], ['off', 'Off'], ['low', 'Low'], ['high', 'High']], () => set.rt, (v) => { set.rt = v; applyFx(); }); seg('Volumetric fog', [['auto', 'Auto'], ['off', 'Off'], ['on', 'On']], () => set.fog, (v) => { set.fog = v; applyFx(); }); seg('Resolution', [['auto', 'Auto'], [0.6, '60%'], [0.8, '80%'], [1, '100%']], () => set.res, (v) => { set.res = v; applyRes(); }); seg('Fur', [['auto', 'Auto'], ['off', 'Off'], ['on', 'On']], () => set.fur, (v) => { set.fur = v; ctx.fur?.setMode(v); }); toggle('Show frame rate', 'showFps', () => showFps());
   H3('Sound and more'); const snd = () => { ev.emit('sound', { on: set.sound, volume: set.volume }); const a = game.audio || ctx.audio; quietly(() => { a?.setVolume?.(set.volume); a?.setMuted?.(!set.sound); }); }; toggle('Sound', 'sound', snd); slider('Volume', 0, 1, 0.05, () => set.volume, (v) => { set.volume = v; snd(); }, pct); seg('Units', [['metric', '°C, m/s'], ['us', '°F, mph']], () => set.units, (v) => { set.units = v; paintHour(); });
   const full = el('button', 'wide', 'Full screen', sheet); full.addEventListener('click', () => { if (document.fullscreenElement) quietly(() => document.exitFullscreen()); else goFull(true); }); document.addEventListener('fullscreenchange', () => { full.textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; setTimeout(place, 60); });
   el('button', 'wide', 'Back to the beach', sheet).addEventListener('click', () => { closeSheet(); game.controller?.teleport(L.SPAWN.x, L.SPAWN.z, null, L.SPAWN.yaw); game.camera?.snap?.(); });
@@ -171,7 +171,7 @@ export async function createHud(ctx, { controller = null, camera = null, weather
     /** Loading bar, 0..1, with a few plain words. */
     progress(p, label) { wantP = Math.max(wantP, clamp(p)); if (label) loadT.textContent = label; clip.setAttribute('width', 30 + 1200 * wantP); clip.style.transition = 'width .5s'; },
     /** World is built: reveal the live scene behind the title and enable Play. */
-    ready(late) { if (late) api.attach(late); if (late?.tier) pinned = late.tier; if (isReady) return; isReady = true; api.progress(1); applyGfx(); setTimeout(() => { title.classList.add('live'); playB.disabled = false; }, 450); },
+    ready(late) { if (late) api.attach(late); if (late?.tier) pinned = late.tier; if (isReady) return; isReady = true; api.progress(1); applyGfx(); if (set.fur !== 'auto') ctx.fur?.setMode(set.fur); setTimeout(() => { title.classList.add('live'); playB.disabled = false; }, 450); },
     /** Hand over modules that did not exist when the HUD (and its loading screen) was made. */
     attach(m) { Object.assign(game, m); if (m.shards) syncShards(); if (m.audio) snd(); if (m.weather) { fillChips(); if (set.day && set.day !== 16) ev.emit('dayLength', { minutes: set.day }); paintDay(); } if (m.camera) m.camera.dist = set.dist; if (m.controller) controller = m.controller; },
     get buttons() { return { jump: cluster[0], run: cluster[1], roar: cluster[2], dive: cluster[3], paw: minis[0], bite: minis[1], grab: minis[2], look: { x: lk.hx, y: lk.hy, r: R }, move: { x: mv.hx, y: mv.hy, r: R } }; }, start, win, say, openSettings: openSheet, closeSettings: closeSheet, layout: place, fingers,
