@@ -17,6 +17,7 @@ export const TIER = {
   medium: { k: 0.5,  every: 1, small: 0.011, dense: 3e4, cube: 128, cat: 128, fresh: 12, catEvery: 2, burst: 1, grass: true,  far: 420 },
   high:   { k: 0.7,  every: 1, small: 0.006, dense: 1e5, cube: 192, cat: 192, fresh: 6,  catEvery: 1, burst: 1, grass: true,  far: 700 },
 };
+TIER.ultra = TIER.high;
 
 /** Water: colour the ray from surface point p along r meets. a = how much of it is known (0 past the edge of the mirror picture). Needs HAZE. */
 const MIRROR_GLSL = /* glsl */`

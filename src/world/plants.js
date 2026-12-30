@@ -7,6 +7,8 @@ import { patch, NOISE } from '../core/shaderlib.js';
 import { foliageTexture, barkTextures, foliageKinds, broadTree, elderTree, palmTree, smallTree, fallenLog, LAYERS } from './trees.js';
 import { giantTree } from './giants.js';
 import { createGrass } from './grass.js';
+import { createFlora } from './flora/flora.js';
+import { leafTextures } from './flora/leaftex.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const TREE_W = 512, CLU_W = 1024; // data texture widths
@@ -74,7 +76,7 @@ export async function createPlants(ctx) {
   /** Scatter n of something with weight(x,z) in 0..1, own radius r, ground kinds. */
   const scatter = (n, r, weight, place, { path, ground = 'grass', box = 96 } = {}) => { let got = 0; for (let i = 0; i < n * 60 && got < n; i++) { const x = R.range(-box, box), z = R.range(-box, box); if (R() > weight(x, z) || !free(x, z, r, path)) continue; const sf = L.surface(x, z); if (!ground.includes(sf)) continue; spots.push([x, z, r]); place(x, L.height(x, z), z, got++); } return got; };
   const area = (p, rad) => (x, z) => Math.exp(-((near(x, z, p) / rad) ** 2));
-  const counts = { trees: 0, palms: 0, bush: 0, fern: 0, banana: 0, ear: 0, logs: 0 };
+  const counts = { trees: 0, palms: 0, logs: 0 };
   const trunkCollider = (pr, x, y, z, yaw, s) => { const pts = [0, 0.55].map((u) => { const a = pr.axis(u * pr.H, V()); a.applyAxisAngle(V(0, 1, 0), yaw).multiplyScalar(s); return a.add(V(x, y, z)); }); pts[0].y -= 0.3; const near0 = near(x, z, P.yard) < 26 || L.pathDistance(x, z) < 6; physics.addStatic({ type: 'capsule', a: pts[0], b: pts[1], r: pr.R * s * 1.1, r2: pr.R * s * 0.75 }, { tag: 'trunk', walkable: false, rigid: near0 }); };
   const forms = [0, 1, 2, 3, 4, 5].map((i) => smallTree(i % 4, 300 + i * 11)); forms.forEach(barkOf); await pause();
   counts.trees = scatter(124, 1.25, (x, z) => (sightline(x, z) < 4.5 ? 0 : forest(x, z) ** 1.3), (x, y, z) => { const f = R.pick(forms), s = R.range(0.8, 1.2), yaw = R() * 6.28; addPlant(f, x, y, z, yaw, s, { kind: 'small', tint: R.range(-1, 1) }); trunkCollider(f, x, y, z, yaw, s); });
@@ -83,16 +85,9 @@ export async function createPlants(ctx) {
   counts.logs = 0; const logs = [fallenLog(5), fallenLog(9)]; logs.forEach(barkOf);
   scatter(7, 2.6, (x, z) => forest(x, z), (x, y, z, i) => { const l = logs[i % 2], yaw = R() * 3.14, c = Math.cos(yaw), s = Math.sin(yaw), h = l.L * 0.45, ya = L.height(x - c * h, z + s * h), yb = L.height(x + c * h, z - s * h); if (Math.abs(ya - yb) > 1.6) return; counts.logs++; addPlant(l, x, (ya + yb) / 2, z, yaw, 1, { kind: 'log', H: 50, pitch: Math.atan2(yb - ya, 2 * h) }); physics.addStatic({ type: 'capsule', a: V(x - c * h, ya + l.R * 0.7, z + s * h), b: V(x + c * h, yb + l.R * 0.7, z - s * h), r: l.R, r2: l.R * 0.8 }, { tag: 'log', walkable: true }); });
   const nBark = plants.length;
-  // undergrowth prototypes: only clusters
-  const tiny = (list, far, H, r) => ({ H, crown: [0, -0.15 * H, 0, r], bound: [0, H * 0.5, 0, r * 1.15], S: { groups: [{ list, p: V(0, H * 0.45, 0), r: r * 1.1, far }] } });
-  const bushes = [0, 1, 2, 3].map((k) => { const r = rng(500 + k), sp = [2, 2, 1, 0][k], list = []; const n = 6; for (let i = 0; i < n; i++) { const a = i * 2.4, d = i ? r.range(0.32, 0.62) : 0; const up = V(Math.cos(a) * d * 1.7, 1, Math.sin(a) * d * 1.7).normalize(); list.push({ kind: 'broad', p: V(Math.cos(a) * d, 0.18 + (i ? r.range(0, 0.3) : 0.52), Math.sin(a) * d), q: new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), up), s: r.range(0.72, 0.95), sway: [0, 0, 0.25, r() * 6], species: sp }); } if (k < 2) list.push({ kind: 'flower', p: V(0, 0.42, 0), q: new THREE.Quaternion(), s: 1.12, sway: [0, 0, 0.25, 1], species: 0 }); return tiny(list, { kind: 'broad', p: V(0, 0.55, 0), q: new THREE.Quaternion(), s: 0.88, sway: [0, 0, 0.2, 0], species: sp }, 1.3, 1.25); });
-  const solo = (kind, H, r, s = 1) => tiny([{ kind, p: V(0, -0.04, 0), q: new THREE.Quaternion(), s, sway: [0, 0, 0.12, 0], species: 0 }], null, H, r); const protoFern = solo('fern', 0.9, 1.1), protoBan = solo('banana', 2, 1.9), protoEar = solo('ear', 1.2, 1.3);
-  const FLOWER_TINTS = [0, 1, 2, 3];
-  counts.bush = scatter(70, 0.9, (x, z) => { const pd = L.pathDistance(x, z); return Math.max(0.5 * forest(x, z), pd < 6 ? 0.55 : 0.1); }, (x, y, z, i) => addPlant(bushes[i % 4], x, y, z, R() * 6.28, R.range(0.75, 1.3), { kind: 'bush', tint: R.range(-0.8, 0.8), flower: R.pick(FLOWER_TINTS) }), { path: 2 });
-  counts.fern = scatter(105, 0.55, (x, z) => Math.max(area(P.jungle, 20)(x, z), 0.8 * area(P.grove, 22)(x, z), 0.25 * forest(x, z), 0.3 * area(P.pond, 19)(x, z)), (x, y, z) => addPlant(protoFern, x, y, z, R() * 6.28, R.range(0.7, 1.35), { kind: 'fern', tint: R.range(-1, 1) }));
-  counts.banana = scatter(22, 1.0, (x, z) => Math.max(area(P.jungle, 17)(x, z), 0.7 * area(P.pond, 18)(x, z), 0.35 * area(P.grove, 20)(x, z)), (x, y, z) => addPlant(protoBan, x, y, z, R() * 6.28, R.range(0.8, 1.35), { kind: 'banana', tint: R.range(-0.5, 0.8) }), { path: 2.4 });
-  counts.ear = scatter(34, 0.6, (x, z) => Math.max(area(P.pond, 17)(x, z), 0.8 * area(P.jungle, 18)(x, z), 0.4 * area(P.elder, 11)(x, z)), (x, y, z) => addPlant(protoEar, x, y, z, R() * 6.28, R.range(0.7, 1.25), { kind: 'ear', tint: R.range(-0.8, 0.6) })); await pause();
+  // ferns, bushes, flowers, broad leaves, reeds and ground cover: src/world/flora (every plant grown leaf by leaf)
 
+  const hanging = []; for (const p of climb) p.proto.S.groups = p.proto.S.groups.filter((g) => { const c = g.list[0]; if (c.kind !== 'vine') return true; hanging.push([p.x + c.p.x * p.s, p.y + c.p.y * p.s, p.z + c.p.z * p.s, 3.1 * c.s * p.s]); return false; }); // a skeleton only says where a vine hangs, flora grows it
   mark('scatter');
   // ================================================================ pack into textures
   const N = plants.length; let nClu = 0, nGrp = 0; for (const p of plants) { for (const g of p.proto.S.groups) { nClu += g.list.length + (g.far ? 1 : 0); nGrp++; } }
@@ -189,7 +184,9 @@ export async function createPlants(ctx) {
     fg.instanceCount = n; if (n) { fA.clearUpdateRanges(); fA.addUpdateRange(0, n * 4); fB.clearUpdateRanges(); fB.addUpdateRange(0, n * 4); fA.needsUpdate = fB.needsUpdate = true; } fallMesh.visible = n > 0; }
 
   mark('setup');
-  const grass = await createGrass(ctx, { root, trees: L.CLIMB_TREES }); await pause();
+  const tex = await leafTextures(ctx, pause), grass = await createGrass(ctx, { root, trees: L.CLIMB_TREES, tex, forest }); await pause();
+  const feet = []; for (const p of plants) { if (p.kind === 'log') for (const k of [-0.4, 0, 0.4]) feet.push([p.x + Math.cos(p.yaw) * k * p.proto.L, p.z - Math.sin(p.yaw) * k * p.proto.L, 0.35]); else feet.push([p.x, p.z, p.kind === 'elder' ? 2.9 : p.spec ? p.spec.r * 1.9 : 0.22 * p.s]); } // what stands where, for the undergrowth
+  const flora = await createFlora(ctx, { spots: feet, forest, tex, grass, hanging }); mark('flora');
 
   // ================================================================ per frame
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(); const planes = fr.planes; const inside = (x, y, z, r) => { for (let i = 0; i < 5; i++) { const p = planes[i]; if (p.normal.x * x + p.normal.y * y + p.normal.z * z + p.constant < -r) return false; } return true; };
@@ -220,10 +217,10 @@ export async function createPlants(ctx) {
   }
   let strip = 0; const api = { trees, stats, group: root, grass,
     update(dt) { const wind = Math.hypot(env.wind.x, env.wind.z), T = env.temperature; const goal = 0.3 * smoothstep(9, 17, wind * (1 + 0.3 * env.gust)); strip += (goal - strip) * (1 - Math.exp(-dt * (goal > strip ? 0.06 : 0.012))); uni.uStrip.value = strip; uni.uCold.value = smoothstep(12, -2, T); uni.uHeat.value = smoothstep(33, 42, T); uni.uDroop.value = 0.32 * uni.uCold.value + 0.12 * uni.uHeat.value + 0.18 * U.uSnow.value;
-      springs(dt); select(); updateFalling(dt); grass.update(dt); },
+      springs(dt); select(); updateFalling(dt); grass.update(dt); flora.update(dt); },
     /** Only list what ctx.camera sees now, nothing moves. For a second view in the same frame (world/mirror.js). */
-    list() { select(); grass.update(0); },
+    list() { select(); grass.update(0); flora.list(0.5); },
     /** Triangles and instances drawn last frame, per list (for the bench). */
-    report() { const o = {}; let t = 0, sh = 0; for (const l of lists) { if (!l.n) continue; o[l.m.name] = [l.n, l.n * l.tris]; if (l.shadow) sh += l.n * l.tris; else t += l.n * l.tris; } let b = 0, bv = 0; for (let i = 0; i < nBark; i++) { const p = plants[i], ti = protoBark[p.proto.bid][p.lod].index.count / 3; if (inside(p.bx, p.by, p.bz, p.br)) { b += ti; bv++; } } o.bark = [bv, b]; o.grass = grass.report(); o.total = { main: Math.round(t + b + o.grass.tris), shadowLeaves: sh, strip: +strip.toFixed(3) }; return o; } };
+    report() { const o = {}; let t = 0, sh = 0; for (const l of lists) { if (!l.n) continue; o[l.m.name] = [l.n, l.n * l.tris]; if (l.shadow) sh += l.n * l.tris; else t += l.n * l.tris; } let b = 0, bv = 0; for (let i = 0; i < nBark; i++) { const p = plants[i], ti = protoBark[p.proto.bid][p.lod].index.count / 3; if (inside(p.bx, p.by, p.bz, p.br)) { b += ti; bv++; } } o.bark = [bv, b]; o.grass = grass.report(); o.flora = flora.report(); o.total = { main: Math.round(t + b + o.grass.tris), shadowLeaves: sh, strip: +strip.toFixed(3) }; return o; } };
   events.on('quality', (nq) => { q = nq; }); mark('grass'); stats.load = lap.join(' '); return api;
 }

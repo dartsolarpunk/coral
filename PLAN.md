@@ -22,6 +22,7 @@ A one-map browser game. The player is Justin's blue panther (assets/panther-grap
 | B Panther motion | src/panther/animator.js | `createAnimator(ctx, {bones, group})` -> `{update(dt, state), roar(), ...}` |
 | C Island + ocean | src/world/terrain.js, rocks.js, ocean.js | `createTerrain`, `createRocks`, `createOcean` |
 | D Plants | src/world/plants.js (+ trees.js, grass.js) | `createPlants(ctx)` -> `{update, trees}` |
+| Flora | src/world/flora/ (flora.js, species.js, leaftex.js) | `createFlora(ctx, {spots, forest, tex, grass, hanging})` -> `{update, stats, report(), skin(material), LAYER}`, also `ctx.flora` and `ctx.flowers`. Called by plants.js |
 | E Sky + weather | src/world/sky.js, weather.js, particles.js | `createWeather(ctx)` -> `{update, set(name), names}` |
 | F Player + HUD | src/game/controller.js, camera.js, hud.js, props.js | `createController(ctx, animator)`, `createCamera`, `createHud`, `createProps` |
 | G Wildlife, glass, sound | src/life/wildlife.js, src/life/shards.js, src/life/audio.js | `createWildlife`, `createShards`, `createAudio` |

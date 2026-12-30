@@ -7,8 +7,9 @@ Everything is made in code or baked from the panther graphic. No outside models,
 | Blue panther | 1 | 52k / 17k / 5k triangles, 109 bones | 2048 UV-mapped coat from `panther-graphic.png`, fur normal map | yes: head, chest, hips, paws | `src/panther`, `assets/panther.*` |
 | Elder Tree | 1 | leaf clusters with cross-fade | bark, leaf, moss | climbable, 10 standing limbs | `src/world/trees.js` |
 | Broadleaf and palm trees | 13 + 7 climbable | leaf clusters with cross-fade | bark, broad leaf, frond | climbable, with perches | `src/world/trees.js` |
-| Forest plants | about 380 | leaf clusters with cross-fade | shared | trunks over 12 cm | `src/world/plants.js` |
-| Grass | about 50,000 blades | fades with distance | shape in shader | bends around the panther | `src/world/grass.js` |
+| Forest trees and small palms | about 145 | leaf clusters with cross-fade | shared | trunks over 12 cm | `src/world/plants.js` |
+| Ferns, broad leaves, bushes, flowers, tussocks, reeds, ground cover, hanging vines | 16 kinds, every plant grown from its own seed | leaf by leaf, 16 to 2 triangles a leaf | 22 leaf and flower textures painted in code at load | leaves part around Coral and two animals | `src/world/flora/` |
+| Grass | tufts of about 19 blades each | fades with distance | tuft texture painted in code | bends around the panther | `src/world/grass.js` |
 | Boulders | 18 | 3 | granite, moss, lichen | climbable | `src/world/rocks.js` |
 | Stones, shells, driftwood, sea stacks | about 780 | 2 to 3 | granite, sand | larger ones | `src/world/rocks.js` |
 | Island ground | 1 | morphing quadtree | 8 ground materials, baked light map | yes | `src/world/terrain.js` |
