@@ -7,6 +7,8 @@ import { patch } from '../core/shaderlib.js';
 import { clamp } from '../core/util.js';
 
 const SEG = 24;
+/** See-through hair over solid things: blends its colour but leaves the scene target's alpha alone, where the traced light keeps its notes (see shaderlib.js). */
+export function keepAlpha(m) { m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor; return m; }
 export function createWhiskers(ctx, { group, bones, geometry }) {
   // centre lines from the baked tubes: rings of three vertices
   const P = geometry.attributes.position, si = geometry.attributes.skinIndex, list = []; { let i = 0; const c = (r) => [P.getX(r), P.getY(r), P.getZ(r)]; const ring = (r) => { const a = c(r), b = c(r + 1), d = c(r + 2); return a.map((v, k) => (v + b[k] + d[k]) / 3); };
@@ -16,7 +18,7 @@ export function createWhiskers(ctx, { group, bones, geometry }) {
   const V = N * 2, pos = new Float32Array(V * 3), dir = new Float32Array(V * 3), side = new Float32Array(V * 2), idx = []; for (let i = 0; i < n; i++) for (let k = 0; k <= SEG; k++) { const v = (i * (SEG + 1) + k) * 2; side.set([-1, k / SEG, 1, k / SEG], v * 2); if (k < SEG) idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(dir, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aSide', new THREE.BufferAttribute(side, 2)); g.setIndex(idx); // normal holds the direction along the whisker
   const uPx = { value: 0.001 }, mat = new THREE.MeshStandardMaterial({ color: 0xe8f4ff, roughness: 0.35, transparent: true, depthWrite: false, side: THREE.DoubleSide, emissive: 0x9fd8ff, emissiveIntensity: 0.05 });
-  patch(mat, 'whisker', { uPx }, (s) => {
+  keepAlpha(mat); patch(mat, 'whisker', { uPx }, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aSide; uniform float uPx; varying vec2 vW;').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(cross(normal,vec3(normal.z,0.,-normal.x)+1e-4)); if(objectNormal.y<0.) objectNormal=-objectNormal;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n{ vec3 t=mat3(modelViewMatrix)*normal; float w=mix(.00034,.00006,aSide.y), pw=max(w,-mvPosition.z*uPx*.62); mvPosition.xy+=normalize(vec2(-t.y,t.x)+1e-5)*aSide.x*pw; gl_Position=projectionMatrix*mvPosition; vW=vec2(w/pw,aSide.x); }');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('#include <map_fragment>', 'diffuseColor.a*=vW.x*(1.-.7*vW.y*vW.y); if(diffuseColor.a<.01) discard;');

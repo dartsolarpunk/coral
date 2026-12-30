@@ -7,6 +7,7 @@
 //  - GUARD HAIRS: single longer hairs drawn as thin ribbons of 24 segments, for close-ups and the outline.
 import * as THREE from 'three';
 import { patch } from '../core/shaderlib.js';
+import { keepAlpha } from './whiskers.js';
 import { BONES, BONE_INDEX, TIPS } from './skeleton.js';
 import { clamp, smoothstep } from '../core/util.js';
 import { createSim, partOf, PART, SEG, REST_H, REST_T } from './fur-sim.js';
@@ -122,9 +123,9 @@ const FRAG_HAIR = /* glsl */`
       float hair=st.r*1.14-tuft*vWet*.30*s, w=smoothstep(s-soft,s+soft,hair)*(1.-exp(-dt*mix(5200.,700.,s)))*(1.-a); a+=w; aS+=w*s; aT+=w*t; aI+=w*st.g; aO+=w*o; aA+=w*pow(s,.7); }
     if(disc>0.&&end<.0449){ float w=1.-a; aI+=w*.4; aT+=w*end; a=1.; } float r=1./max(a,1e-4);
   #ifdef FUR_FRINGE
-    if(a>=.2||a<.02) discard;
+    if(a>=.2||a<.02||c>=.06) discard;
   #else
-    if(a<.2) discard; a=1.;
+    if(a<.2&&c<.06) discard; a=1.; // only the outline is see-through, not a crease
   #endif
      hairS=aS*r; hairId=aI*r;
     vec2 root=vMapUv+(lat*aT*r-aO*r*.8)*m; vec4 tex=textureGrad(map,root,dFdx(vMapUv),dFdy(vMapUv)); diffuseColor*=tex;
@@ -143,6 +144,7 @@ const FRAG_LIGHT = /* glsl */`#include <lights_fragment_end>
     vec3 l=directionalLights[0].direction, v=normalize(vViewPosition), hh=normalize(l+v), lc=directionalLights[0].color; float ndl=dot(hairN,l);
     float full=max(dot(BRDF_Lambert(diffuseColor.rgb)*lc*max(dot(normal,l),0.),vec3(1.)),1e-5), lit=clamp(dot(reflectedLight.directDiffuse,vec3(1.))/full,0.,1.)*smoothstep(-.02,.30,ndl);
     float a=dot(normalize(hairT+hairN*.06),hh), b=dot(normalize(hairT-hairN*.16),hh), s1=pow(max(1.-a*a,0.),mix(46.,120.,vWet)), s2=pow(max(1.-b*b,0.),9.); float gl=.35+1.3*hairId*hairId;
+    reflectedLight.directSpecular*=mix(.4,1.,vWet)+.6*(1.-hairK)*(1.-vWet); // the surface's own shine would look like plastic on dry hair
     reflectedLight.directSpecular+=lc*lit*hairAo*((hairTint*.75+vec3(.10,.30,.38))*s1*gl*mix(.12,.45,vWet)*(1.-.6*pow(1.-saturate(dot(hairN,v)),3.))+(hairTint*.85+.015)*s2*.07*(.5+hairId));
     float back=pow(max(dot(-l,v),0.),5.)*pow(1.-abs(dot(hairN,v)),3.); reflectedLight.directDiffuse+=lc*hairTint*back*.5; } // sun through the tips
 #endif`;
@@ -165,7 +167,7 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, mat
 
   // ---- material: the engine's standard surface (sun, shadows, sky and weather all come from it) with hair on top
   function material(kind, c) { const ribbon = kind === 'guard', soft = kind !== 'coat';
-    const m = new THREE.MeshStandardMaterial({ map, roughness: 0.5, metalness: 0, envMapIntensity: 1, transparent: soft, depthWrite: !soft, side: ribbon ? THREE.DoubleSide : THREE.FrontSide }); m.defines = { ...m.defines, FUR_NEAR: c.near }; if (ribbon) m.defines.FUR_RIBBON = 1; else if (relief) m.defines.FUR_RELIEF = 1; if (kind === 'fringe') m.defines.FUR_FRINGE = 1;
+    const m = new THREE.MeshStandardMaterial({ map, roughness: 0.5, metalness: 0, envMapIntensity: 1, transparent: soft, depthWrite: !soft, side: ribbon ? THREE.DoubleSide : THREE.FrontSide }); if (soft) keepAlpha(m); m.defines = { ...m.defines, FUR_NEAR: c.near }; if (ribbon) m.defines.FUR_RIBBON = 1; else if (relief) m.defines.FUR_RELIEF = 1; if (kind === 'fringe') m.defines.FUR_FRINGE = 1;
     const caps = { uCapA: { value: Array.from({ length: c.near }, () => new THREE.Vector4()) }, uCapB: { value: Array.from({ length: c.near }, () => new THREE.Vector4()) }, uCapM: { value: new Array(c.near).fill(0) } }; m.userData.caps = caps;
     patch(m, `pantherFur${c.near}${kind}${relief ? 'r' : ''}`, { ...uni, ...caps }, (s) => {
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERT_HEAD}\nattribute float aBake; varying float vBake; varying vec3 vStrand;\n${ribbon ? 'attribute vec2 aSeg; uniform float uPixel,uHairW; varying vec3 vRib;' : 'attribute vec4 aTan; attribute vec3 aCurv; varying vec4 vTan,vKnotA; varying vec3 vKnotB,vCurv;'}`).replace('#include <skinning_vertex>', `#include <skinning_vertex>\nvBake=aBake;\n${ribbon ? VERT_RIBBON : VERT_SHELL}`);
@@ -209,13 +211,14 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, mat
     while (drip > 1 && tries-- > 0) { const g = Math.floor(rand() * s.n), i = g * 3, a = i / 3 * (SEG + 1) * 3 + SEG * 3; if (s.wet[g] < 0.15 || (shakeT <= 0 && s.wn[i + 1] > 0.1)) continue; drip -= 1; const fling = shakeT > 0 ? 1 : 0, o = (0.6 + 1.6 * rand()) * fling; pt.spawn(pt.KIND.DROP, s.w[i] + s.q[a], s.w[i + 1] + s.q[a + 1], s.w[i + 2] + s.q[a + 2], s.v[i] * (0.4 + 0.5 * fling) + s.wn[i] * o, s.v[i + 1] * 0.5 + s.wn[i + 1] * o + 0.7 * fling, s.v[i + 2] * (0.4 + 0.5 * fling) + s.wn[i + 2] * o, 0.55 + 0.35 * rand(), 0.004 + 0.004 * rand(), 0.003, 1.1, 1.3, 1.45, 0.75); if (fling && rand() < 0.12) pt.spawn(pt.KIND.PUFF, s.w[i], s.w[i + 1], s.w[i + 2], s.wn[i] * 0.9, s.wn[i + 1] * 0.9 + 0.2, s.wn[i + 2] * 0.9, 0.5, 0.05, 0.26, 1, 1.1, 1.2, 0.16); }
   }
   ctx.events.on('footstep', (e) => { grassT = /grass|litter|fern/.test(e.surface || '') ? 0.7 : 0; });
-  ctx.events.on('quality', (q) => { if (mode !== 'off') api.setLevel(q.tier); });
+  const levelOf = (tier) => (tier === 'ultra' ? 'high' : tier);
+  ctx.events.on('quality', (q) => { if (mode !== 'off') api.setLevel(levelOf(q.tier)); });
   const api = {
     stats, sim, uniforms: uni, segments: SEG, levels: LEVELS, get level() { return swap ?? lvl; }, get mesh() { return live?.shell; }, get material() { return live?.mats[0]; }, get wet() { return sim.stats.wet; }, get grown() { return amount; },
     /** 'off' | 'low' | 'medium' | 'high'. The coat shortens to nothing, swaps and grows back within half a second. now = true: at once. */
     setLevel(name, now) { if (name !== 'off' && !LEVELS[name]) return; if (now) { swap = null; show(name); amount = name === 'off' ? 0 : 1; uni.uFurLen.value = amount; return; } if (name !== (swap ?? lvl)) swap = name === lvl ? null : name; },
     /** The settings row: 'auto' follows the graphics tier and the quality watcher, 'on' follows the tier but is never given up, 'off' hides it. */
-    setMode(m) { mode = m; api.setLevel(m === 'off' ? 'off' : ctx.quality.tier); }, get mode() { return mode; },
+    setMode(m) { mode = m; api.setLevel(m === 'off' ? 'off' : levelOf(ctx.quality.tier)); }, get mode() { return mode; },
     /** The cat shakes itself: water flies off for a second. */
     shake() { shakeT = 1.2; },
     setEnabled(v) { on = !!v; }, get enabled() { return on; },
@@ -233,5 +236,5 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, mat
       { const g = live.geos[live.geos.length > 1 && px > (live.shell.geometry === live.geos[1] ? 2.6 : 3) ? 1 : 0]; live.shell.geometry = live.fringe.geometry = g; } live.fringe.visible = px > 1.6; if (live.guard) { live.guard.visible = px > 3.2; live.guard.geometry.instanceCount = Math.round(cfg.guard * smoothstep(3.2, 9, px)); }
       stats.ms += (performance.now() - t0 - stats.ms) * 0.05; Object.assign(stats, sim.stats); stats.guides = live.st.n; stats.steps = uni.uSteps.value; stats.hairs = live.guard?.visible ? live.guard.geometry.instanceCount : 0; stats.triangles = live.shell.geometry.index.count / 3 * (live.fringe.visible ? 2 : 1) + stats.hairs * SEG * 2;
     } };
-  api.setLevel(ctx.quality.tier, true); return api;
+  api.setLevel(levelOf(ctx.quality.tier), true); return api;
 }
