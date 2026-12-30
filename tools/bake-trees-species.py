@@ -32,6 +32,19 @@ def standing(T, l, a, b, wide=1.15, high=2.0, low=.35):
     """No leaves or twigs where the cat walks along limb l between arc a and b."""
     L = T.limbs[l]; Q = L.pos(np.linspace(a, b, 14)); T.clear.append(lambda p: bool(((np.hypot(Q[:, 0] - p[0], Q[:, 2] - p[2]) < wide) & (p[1] > Q[:, 1] - low) & (p[1] < Q[:, 1] + high)).any()))
 
+def vine_limb(T, x, y, z, y0, r0=.17, seed=0):
+    """A real limb that leaves the trunk at height y0 and passes through x,y,z: a swinging vine hangs from there (src/game/vines.js). Own dice, so the rest of the tree stays as it was."""
+    dice, T.rng = T.rng, np.random.default_rng(700 + seed); q = T.limbs[0]; b = q.p[int(np.argmin(np.abs(q.p[:, 1] - y0)))]; dx, dy, dz = x - b[0], y - b[1], z - b[2]; D = np.hypot(dx, dz); w = T.rng.normal(size=2) * .035 * D
+    l = T.limb(0, y0, np.arctan2(dz, dx), [(D * .22, dy * .10, 0), (D * .5, dy * .45 - .012 * D, w[0]), (D * .8, dy * .86, w[1]), (D, dy, 0), (D + .75, dy + .42, w[0] * .6), (D + 1.35, dy + .95, w[1])], r0, .034, k=2.0, flare=.45, flute=.14, ridge=.022, spacing=.10, step=.16, gnarl=.045, freq=.3)
+    q = T.limbs[l]; n = []
+    for u, sd in ((.5, 1), (.7, -1)):
+        u *= q.L; b, dd = q.pos(u), q.dir(u); a = np.arctan2(dd[2], dd[0]) + sd * T.rng.uniform(.75, 1.05); g = A3(np.cos(a), 0, np.sin(a)); ln = T.rng.uniform(1.3, 1.9); n.append(T.curve([b, b + g * ln * .5 + A3(0, ln * .28, 0), b + g * ln + A3(0, ln * .62, 0)], q.rad(u) * .6, .024, l, u, 2, step=.16, gnarl=.05, k=1.8, flute=.09, ridge=.014, spacing=.1))
+    T.vined = getattr(T, 'vined', []) + [(l, n)]; T.rng = dice; T.clear.append(lambda p: p[1] < y + .12 and np.hypot(p[0] - x, p[2] - z) < 2.6 and p[1] > y - 7.5); return l
+def vine_leaves(T, rad=1.2, step=.2):
+    """Twigs of the vine limbs, grown after everything else."""
+    for l, n in getattr(T, 'vined', []):
+        dice, T.rng = T.rng, np.random.default_rng(800 + l); A = np.vstack([cloud(T.rng, T.limbs[l], 90, .5, rad, .6)] + [cloud(T.rng, T.limbs[k], 40, .4, rad * .8, .6) for k in n]) + A3(0, .3, 0); A = A[[not T.bare(q) for q in A]]; T.colonise(A, [(l, .5)] + [(k, .35) for k in n], step=step, dk=.45, up=.12, clear=T.bare); T.rng = dice
+
 def elder():
     T = Tree('elder', 21., 11, voxel=.024, lods=(32000, 9000, 2600, 700), layer=1, tip=.0095, moss=1.); rng = T.rng; T.ground = ground_patch(0, 26); half = ground_at
     ctrl = crom([(0, -.9, 0), (0, 0, 0), (-.08, 1.4, .02), (.10, 3.1, .12), (.26, 4.9, .04), (.12, 6.8, -.16), (-.16, 8.6, -.10), (-.05, 10.4, .14), (.38, 12.4, .26), (.56, 14.6, .12), (.42, 16.6, -.05), (.55, 18.6, .1), (.6, 19.8, .15)], .2)
@@ -89,11 +102,12 @@ def broad(name, seed, H, r, fork, lean, limbs, leader, crown, twist=.12, **o):
     for i, l in enumerate(M):
         q = T.limbs[l]
         for f in range(2 if q.L > 2.6 else 1): u = q.L * (.46 + .22 * f); b, dd = q.pos(u), q.dir(u); a = np.arctan2(dd[2], dd[0]) + (.8 if (i + f) % 2 else -.8) * rng.uniform(.8, 1.2); g = A3(np.cos(a), 0, np.sin(a)); ln = q.L * rng.uniform(.34, .46); F.append(T.curve([b, b + g * ln * .5 + A3(0, ln * rng.uniform(.12, .3), 0), b + g * ln + A3(0, ln * rng.uniform(.25, .55), 0)], q.rad(u) * .66, .024, l, u, 2, step=.16, gnarl=.05, k=1.8, flute=.09, ridge=.012, spacing=.1))
+    for i, (vx, vy, vz, y0) in enumerate(o.get('vines', ())): vine_limb(T, vx, vy, vz, y0, .19 * clamp(r / .42, .9, 1.4), seed * 3 + i)
     np_ = o.get('perches', 3); 
     for l in M[:np_]: standing(T, l, r * 1.2, r + 2.3, 1.05, 1.75, .3)
     T.clear += [lambda p, c=fort_clear(fort_trees()[o['fort']]): c(p, .6)] if 'fort' in o else []; T.clear.append(lambda p: p[1] < H * .30); ax = lambda h, i: np.interp(h, p[:, 1], p[:, i]); T.clear.append(lambda q: np.hypot(q[0] - ax(q[1], 0), q[2] - ax(q[1], 2)) < H * o.get('open', .11) and q[1] < H * .72)
     s = H / 11; na, cr = crown; na = int(na * 1.75); A = [cloud(rng, T.limbs[l], na, .48, cr * s, .68) for l in M] + [cloud(rng, T.limbs[l], na // 3, .5, cr * .72 * s, .7) for l in F] + [cloud(rng, T.limbs[0], na, .86, cr * 1.15 * s, .7)]; A = np.vstack(A); A = A[[not T.bare(q) for q in A]]
-    T.colonise(A[::3] if dead else A, [(l, .42) for l in M] + [(l, .35) for l in F] + [(0, .8)], step=.2, dk=.45 * clamp(s, .75, 1.2), up=.12, clear=T.bare); dead or T.foliate(every=.27, rmax=.036, size=.88 * o.get('spray', 1.))
+    T.colonise(A[::3] if dead else A, [(l, .42) for l in M] + [(l, .35) for l in F] + [(0, .8)], step=.2, dk=.45 * clamp(s, .75, 1.2), up=.12, clear=T.bare); vine_leaves(T); dead or T.foliate(every=.27, rmax=.036, size=.88 * o.get('spray', 1.))
     for i in range(2): yy = rng.uniform(.16, .8) * fork; a = rng.uniform(0, 6.28); c = A3(*[np.interp(yy, p[:, 1], p[:, k]) for k in range(3)]) + A3(np.cos(a), 0, np.sin(a)) * r * .85; T.blobs.append([*c, r * .34, r * .42, r * .34, r * .35, 0])
     T.perch = [(M[k], T.limbs[0].rad(np.interp(limbs[k][0], p[:, 1], T.limbs[0].u)) * .0 + .95) for k in range(np_)]; T.topH = o.get('top', limbs[0][0] / H + .03); T.axis = [0]; T.o['focus'] = lambda P: 1 + 1.2 * sstep(H * .5, H * .1, P[:, 1]); return T
 def broadA(): return broad('broadA', 21, 11, .43, 4.6, .42, [(5.7, .3, .16, 5.0, .235, .75), (5.2, 2.5, .22, 5.0, .235, .8), (4.7, 4.5, .20, 5.2, .24, .7), (6.6, 1.4, .55, 3.9, .17, .5), (7.2, 3.6, .6, 3.6, .16, .4), (7.9, 5.6, .7, 3.0, .13, .3)], 0, (74, 1.75), .16)
@@ -113,6 +127,7 @@ def fort_clear(t):
     import base64; a = np.frombuffer(base64.b64decode(t['clear']), np.uint8).reshape(129, 97, 97); M = [.1, .25, .4, .6, .85]
     def c(p, m=.1): i, j, k = int(round((p[0] + 12) * 4)), int(round(p[1] * 4)), int(round((p[2] + 12) * 4)); v = a[j, i, k] if 0 <= i < 97 and 0 <= j < 129 and 0 <= k < 97 else 0; return bool(v and M[v - 1] <= m + .01)
     return c
+VINES = {'giantC': [(2.17, 19.53, 5.20, 18.0)], 'giantD': [(-2.02, 22.56, -4.90, 20.2)]} # local places of the vines in vines.js
 def giant(name, tid, seed):
     """One of the four that carry the Castaway Loft: a straight buttressed column up through the boards, a wide crown round and above them."""
     t = fort_trees()[tid]; H, r, deck = t['h'], t['r'], t['deck'] - t['y0']; clear = fort_clear(t); T = Tree(name, H, seed, voxel=.028, lods=(9000, 2600, 760, 240), layer=1, moss=1., tip=.0095); rng = T.rng; T.ground = ground_patch(round(t['x'], 3), round(t['z'], 3)); wa = rng.uniform(0, 6.28)
@@ -139,22 +154,23 @@ def giant(name, tid, seed):
             n = T.curve([b, b + g * ln * .5 + A3(0, ln * rng.uniform(.12, .3), 0), b + g * ln + A3(0, ln * rng.uniform(.25, .5), 0)], q.rad(u) * .66, .026, l, u, 2, step=.2, gnarl=.06, k=1.8, flute=.09, ridge=.014, spacing=.1)
             if bad(n): T.limbs.pop()
             else: F.append(n)
+    for i, (vx, vy, vz, y0) in enumerate(VINES.get(name, ())): vl = vine_limb(T, vx, vy, vz, y0, .21, seed + i); print('  vine limb', name, 'in the loft\'s way' if bad(vl) else 'free')
     T.clear += [lambda p: clear(p, .6), lambda p: p[1] < deck - 3.2, lambda p: np.hypot(p[0], p[2]) < 1.3 and p[1] < H * .9]
     A = [cloud(rng, T.limbs[l], 120, .42, 1.9, .62) for l in M] + [cloud(rng, T.limbs[l], 60, .4, 1.5, .62) for l in F] + [cloud(rng, T.limbs[0], 110, .88, 2.2, .7)]; A = np.vstack(A); A = A[[not T.bare(q) for q in A]]
-    T.colonise(A, [(l, .42) for l in M] + [(l, .35) for l in F] + [(0, .88)], step=.24, dk=.52, up=.12, clear=T.bare); T.foliate(every=.31, rmax=.036, size=1.22)
+    T.colonise(A, [(l, .42) for l in M] + [(l, .35) for l in F] + [(0, .88)], step=.24, dk=.52, up=.12, clear=T.bare); vine_leaves(T, 1.4, .24); T.foliate(every=.31, rmax=.036, size=1.22)
     T.ivy = [(hatch + 2.2, 0., 5.), (hatch - 1.9, .1, 3.8), (hatch + 3.4, 0., 6.)]; T.topH = (deck - .35) / H; T.axis = [0]; T.o['focus'] = lambda P: 1 + 1.5 * sstep(4., 1., P[:, 1]) + .5 * (P[:, 1] < deck); return T
 def giantA(): return giant('giantA', 'giant21', 101)
 def giantB(): return giant('giantB', 'giant22', 102)
 def giantC(): return giant('giantC', 'giant23', 103)
 def giantD(): return giant('giantD', 'giant24', 104)
-def broadE(): return broad('broadE', 71, 23, .86, 9.4, .5, [(11.6, 2.6, .12, 7.4, .42, .75), (10.2, .5, .18, 7.8, .44, .7), (12.4, 4.4, .16, 7.0, .39, .8), (14.0, 5.8, .5, 6.2, .30, .5), (14.8, 1.6, .5, 6.0, .28, .5), (16.4, 3.4, .6, 5.0, .22, .4), (17.6, 5.2, .65, 4.2, .18, .3)], 0, (60, 1.05), .1, voxel=.026, lods=(9000, 2600, 760, 240), top=.53, fort='broad25', spray=1.42)
+def broadE(): return broad('broadE', 71, 23, .86, 9.4, .5, [(11.6, 2.6, .12, 7.4, .42, .75), (10.2, .5, .18, 7.8, .44, .7), (12.4, 4.4, .16, 7.0, .39, .8), (14.0, 5.8, .5, 6.2, .30, .5), (14.8, 1.6, .5, 6.0, .28, .5), (16.4, 3.4, .6, 5.0, .22, .4), (17.6, 5.2, .65, 4.2, .18, .3)], 0, (60, 1.05), .1, voxel=.026, lods=(9000, 2600, 760, 240), top=.53, fort='broad25', spray=1.42, vines=[(-2.30, 19.71, 4.50, 18.3)])
 
 # old, wide and low, built like the Elder's children
 def oak(): return broad('oak', 131, 9.6, .60, 2.6, .5, [(3.3, .5, .10, 6.4, .34, .75), (2.7, 2.7, .16, 6.2, .36, .7), (3.6, 4.6, .14, 6.3, .33, .8), (4.3, 1.6, .5, 5.2, .26, .4), (4.9, 3.6, .55, 4.8, .23, .4), (5.8, 5.7, .65, 3.9, .18, .3)], 0, (104, 1.95),   .3, open=.14, wob=.028, lods=(9000, 2800, 940, 560))
 # a pale mast that carries its crown in flat tiers above the rest
-def mast(): return broad('mast', 142, 17, .40, 10.4, .35, [(11.3, .3, .12, 4.4, .15, .5), (10.7, 2.4, .10, 4.6, .155, .5), (12.2, 4.4, .12, 4.3, .14, .5), (13.1, 1.3, .12, 3.7, .12, .5), (14.0, 3.4, .16, 3.1, .10, .5), (14.9, 5.3, .3, 2.3, .08, .4)], 0, (112, 1.12), .06, voxel=.018, open=.07, lods=(7000, 2300, 760, 380), top=.69, spray=1.12)
+def mast(): return broad('mast', 142, 17, .40, 10.4, .35, [(11.3, .3, .12, 4.4, .15, .5), (10.7, 2.4, .10, 4.6, .155, .5), (12.2, 4.4, .12, 4.3, .14, .5), (13.1, 1.3, .12, 3.7, .12, .5), (14.0, 3.4, .16, 3.1, .10, .5), (14.9, 5.3, .3, 2.3, .08, .4)], 0, (112, 1.12), .06, voxel=.018, open=.07, lods=(7000, 2300, 760, 380), top=.69, spray=1.12, vines=[(5.21, 10.52, -2.26, 9.85)])
 # the same mast with three long boughs halfway up, for Whisper Grove: she can leap from tree to tree there. One side (azimuth 4.4) stays bare for a swinging vine.
-def mastB(): return broad('mastB', 148, 17, .42, 7.2, .35, [(7.4, .0, .12, 6.8, .24, .45), (8.2, 1.7, .14, 6.0, .22, .5), (9.2, 3.1, .12, 5.4, .20, .5), (11.6, .6, .12, 4.4, .14, .5), (12.4, 2.6, .12, 4.0, .13, .5), (13.4, 5.2, .16, 3.3, .11, .5), (14.6, 1.4, .3, 2.5, .08, .4)], 0, (100, 1.1), -.08, voxel=.018, open=.07, lods=(7600, 2500, 820, 400), top=.66, spray=1.12)
+def mastB(): return broad('mastB', 148, 17, .42, 7.2, .35, [(7.4, .0, .12, 6.8, .24, .45), (8.2, 1.7, .14, 6.0, .22, .5), (9.2, 3.1, .12, 5.4, .20, .5), (11.6, .6, .12, 4.4, .14, .5), (12.4, 2.6, .12, 4.0, .13, .5), (13.4, 5.2, .16, 3.3, .11, .5), (14.6, 1.4, .3, 2.5, .08, .4)], 0, (100, 1.1), -.08, voxel=.018, open=.07, lods=(7600, 2500, 820, 400), top=.66, spray=1.12, vines=[(1.415, 11.84, -5.40, 10.9), (-2.655, 13.06, -5.54, 11.9)])
 # pushed over by the sea wind, reaching back up
 def lean(): return broad('lean', 153, 7.6, .32, 3.3, .40, [(4.2, .5, .20, 4.0, .17, .8), (3.7, 5.7, .16, 4.2, .18, .7), (4.6, 2.1, .4, 3.0, .15, .7), (5.0, 4.2, .5, 2.6, .12, .6), (5.6, .0, .55, 2.6, .11, .4)], 0, (125, 2.0), .35, tilt=.46, tiltaz=0., lods=(6000, 2000, 680, 360))
 # two trunks from one foot
