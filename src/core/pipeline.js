@@ -133,6 +133,7 @@ export class Pipeline {
     const { renderer: r, scene, camera, quality: q, env, uniforms: U } = this.ctx, u = this.uniforms; r.info.reset(); this.adapt(dt); if (this._broken) { this._broken = false; this._fx(this.rtA.width, this.rtA.height); }
     camera.updateMatrixWorld(); u.uNear.value = camera.near; u.uFar.value = camera.far; u.uProj.value.copy(camera.projectionMatrix); u.uInvProj.value.copy(camera.projectionMatrixInverse); u.uView.value.copy(camera.matrixWorldInverse); u.uInvView.value.copy(camera.matrixWorld);
     this.ctx.perf?.mark('scene'); camera.layers.set(LAYER.OPAQUE); r.setRenderTarget(this.rtA); r.clear(); r.shadowMap.autoUpdate = true; r.render(scene, camera); r.shadowMap.autoUpdate = false;
+    this.ctx.mirror?.render(dt); // world/mirror.js: mirror pictures for the water and the glass
     const P = this.ctx.perf, C = this.mCopy.uniforms, ao = q.ssao && !this.rtOn; P?.mark('light'); if (this.rtOn) { this.rt.render(dt); C.tGI.value = this.rt.out.tGI.value; C.tRG.value = this.rt.out.tRG.value; C.tRefl.value = this.rt.out.tRefl.value; } else if (ao) this._pass(this.mAO, this.rtAO);
     P?.mark('fog'); if (this.volOn && !this.ctx.underwater) this.vol.render(this.rtOn ? this.rt : null); P?.mark('water'); C.uAO.value = ao ? 1 : 0; this._pass(this.mCopy, this.rtB, true);
     camera.layers.set(LAYER.WATER); r.render(scene, camera); camera.layers.set(LAYER.FX); r.render(scene, camera); camera.layers.set(LAYER.OPAQUE);

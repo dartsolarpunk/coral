@@ -115,11 +115,14 @@
 - Test: `node tools/wild-check.mjs soak|fight|back`. Benches dev/wild-shelf.js (bodies), dev/wild-rig.js (poses).
 - Gaps: not run on a real phone; voices checked by nobody's ears yet; boars do not swim; birds fly through tree crowns; walkers do not climb boulders.
 
-## Light (branch `light`, unfinished, not live) handed to the lighting task on Dec 30
-- Written by a helper that stopped before it could report. This note is from reading its code and its last pictures, not from new tests.
-- Base is main at f709717. Main has gained the underwater world and the wild animals since, so merge main first (expect conflicts in ocean.js, main.js, hud.js, pipeline.js).
-- In: `core/rt.js` (two distance-field volumes from the physics colliders + terrain, Coral as 14 capsules, one bounce of light, sun shadow rays, glossy reflections, history + edge-aware blur, all at half size), `core/vol.js` (marched shafts, fog, ground mist at quarter size), `core/perf.js` (frame rate readout, `?bench=1`, picks quality by measuring the GPU: LADDER), `ctx.setFx({rt:0..2, vol:0..2})`, URL `?rt=1&vol=1`.
-- For other shaders: `ctx.pipeline`'s tracer has `rt.glsl` + `rt.uniforms` (`march`, `catHit`, `shadeHit`); sharpness and share of sunlight travel in the scene target's alpha (`UNPACK`).
-- Works in software rendering: it draws, no black frames in the compared views. Bench: `dev/light-shot.mjs` with `dev/pairs*.txt`.
-- Doesn't yet: the last pictures were still too dark in tree shade (the bounce weights in pipeline.js `traced()` were being tuned: .4/.8 -> .5/.64). Thin fort timber and pillars go almost black. No phone or real GPU has run it. The new trees and solid limbs were not in the volumes yet.
-- Next was: fix the dark shade, merge main, walkthrough + touch check, compare noon / dusk / night / storm, then a real-device bench.
+## Light (src/core/rt.js, vol.js, perf.js, pipeline.js, world/weather.js)
+- **Traced light** (quality.rt 1-2, half size): sky light and one bounce, sun shadow rays, glossy reflections. Rays hit two distance-field volumes made from the physics colliders, crowns as soft ellipsoids, the ground height map, Coral as 14 capsules and the depth buffer. History + edge-aware blur. Solid things need a static collider to block or bounce light; the tag picks the colour (`_pack` in rt.js, `PALETTE`). The composite (`traced` in pipeline.js) divides out what a material already got from sky and ground (`uAmbient`, `uAmbDown`), so while it is on (`ctx.uniforms.uTraced` = 1) weatherize() switches off baked sky visibility and made-up bounce in terrain and rocks.
+- **For your material**: nothing to do. Share of sunlight and gloss travel in the alpha of the scene target. Never write your own alpha on an opaque standard material. Double-sided = leaf.
+- **Water light on rocks**: `glints` in pipeline.js, caustic net from `ctx.water.net`, up to 8 m above the sea or the pond.
+- **Marched fog** (quality.vol 1-2, quarter size): shafts through the sun shadow map, mist in hollows, dawn and storm fog. Amounts: `air()` in weather.js.
+- **Tone**: `agx` film curve, `around` = local exposure (`grade.local`), slow eye adaptation `mEye`. Exposure per hour in `grade()` of weather.js.
+- **Quality on Auto**: `ctx.perf.calibrate` draws the real scene behind the loading screen and picks a rung of `LADDER`; `watch` steps down or up while playing. `?rt=0..2&vol=0..2&tier=` force it, `?bench=1` runs a timed flight with a table. `ctx.setFx({rt, vol})`.
+- A driver that refuses one of these shaders loses that effect only (`canRT`, `canVol`).
+- pipeline.js calls `ctx.mirror?.render(dt)` right after the opaque pass, for world/mirror.js.
+- Checked in Node on Mesa's OpenGL ES 3 (rig in the project's shared folder, coral-rig): all 256 shaders pass a strict GLSL ES 3.00 check, no feedback loops, at most 16 samplers, walkthrough 80 of 80, Auto climbs and falls. Not measured on a phone or tablet.
+- Gaps: rays see colliders, not leaves or thin timber; ferns and grass do not bounce light one by one; one bounce, more are estimated; one shadow map, beyond it shadows come from rays (or baked shade when rays are off); no hardware ray tracing.
