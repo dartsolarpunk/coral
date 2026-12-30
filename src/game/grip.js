@@ -208,7 +208,7 @@ export function createGrip(K) {
   /** Catch the edge of something she leapt at and go straight over it (leapup.js). f = level, into the wall. deep = how far in she stands afterwards. */
   function grab(kind, s, at, f, deep) { H.f.copy(f); hook(kind, s, null, at, Math.min(6, vel.length())); H.quick = true; H.deep = deep; }
 
-  return { air, step, aim, measure, clearShown, stoodOn(s) { home = s?.ref ? s.ref.tree || s.ref : null; }, grab, mount, rim, reachUp, steep, topOver, H,
+  return { air, step, aim, measure, clearShown, aside, stoodOn(s) { home = s?.ref ? s.ref.tree || s.ref : null; }, grab, mount, rim, reachUp, steep, topOver, H,
     /** The branch it just slid off: no foothold there for a moment. */
     get slipping() { return slipT > 0.55 ? slipL : null; }, get target() { return target; }, get active() { return H.on; },
     landed() { target = null; again = 0; seekS = null; slipT = 0; state.reach.want = 0; fallTop = -1e9; }, end() { H.on = false; H.pull = 0; H.fromClimb = false; state.hang.shimmy = 0; },

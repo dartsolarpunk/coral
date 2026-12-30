@@ -43,7 +43,7 @@ export async function createController(ctx, animator = null) {
 
   // ---- pose blending: on a change of mode the shown pose glides from the old one to the new one along a small arc
   const blend = { t: 1, dur: 0, arc: 0, p: V(), q: new THREE.Quaternion() }; const shown = P.pos, shownQ = new THREE.Quaternion(); shown.copy(pos);
-  const startBlend = (dur, arc = 0) => { blend.t = 0; blend.dur = dur; blend.arc = arc; blend.p.copy(shown); blend.q.copy(shownQ); };
+  const startBlend = (dur, arc = 0) => { blend.t = 0; blend.dur = dur; blend.arc = arc; blend.p.copy(shown).sub(grip.aside); blend.q.copy(shownQ); };
 
   // ---- kinematic spheres so the panther shoves loose bodies in the cannon world
   const kin = [...BODY.map(([o, r]) => [o, r]), ...[[0.11, FRONT + 0.02], [-0.11, FRONT + 0.02], [0.106, -HIND], [-0.106, -HIND]].map(([x, z]) => [V().set(x, 0.12, z), 0.1])].map(([o, r]) => { const k = new C.Body({ mass: 0, type: C.Body.KINEMATIC, collisionFilterGroup: GROUP.PANTHER, collisionFilterMask: GROUP.WORLD }); k.addShape(new C.Sphere(r)); k.allowSleep = false; k.tag = 'panther'; k.position.set(pos.x + o.x, pos.y + o.y, pos.z + o.z); ph.world.addBody(k); return { o, k }; });
