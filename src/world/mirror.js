@@ -47,7 +47,7 @@ export function createMirror(ctx) {
   cam.matrixAutoUpdate = false; cam.matrixWorldAutoUpdate = false; const stats = { what: '', calls: 0, tris: 0, faces: 0, ms: 0 };
 
   // ---------------------------------------------------------------- who is in the picture
-  const known = new Map(), box = new THREE.Sphere(), SKIP = /shadow|whisk|falling|^reef|^sea (fish|shark|snake|ray|turtle)|^fur/; let scanT = 0;
+  const known = new WeakMap(), box = new THREE.Sphere(), SKIP = /shadow|whisk|falling|^reef|^sea (fish|shark|snake|ray|turtle)|^fur/; let scanT = 0;
   /** Sorts new meshes into layers, and drops what would be a few pixels in the mirror. */
   function scan() {
     const c = camera.position, set = (o, l, on) => (on ? o.layers.enable(l) : o.layers.disable(l));
@@ -65,12 +65,12 @@ export function createMirror(ctx) {
     cam.layers.set(layer); r.setRenderTarget(target, face); r.clear(); r.render(scene, cam); s?.setRGB(a, b, c); scene.matrixWorldAutoUpdate = auto; r.shadowMap.autoUpdate = sh; stats.calls += i.calls - c0; stats.tris += i.triangles - t0; }
 
   // ---------------------------------------------------------------- the water mirror
-  let rt = null, wait = 0; const eye = v3(), X = v3(), Y = v3(), Z = v3(), pl = new THREE.Vector4(), qv = new THREE.Vector4(), pt = v3(), fr = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere(v3(POND.x, POND.level, POND.z), 16.5);
+  let rt = null, wait = 0, hold = 0, far = 0, tired = 0, strain = 0; const eye = v3(), X = v3(), Y = v3(), Z = v3(), pl = new THREE.Vector4(), qv = new THREE.Vector4(), pt = v3(), fr = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere(v3(POND.x, POND.level, POND.z), 16.5);
   function target() { const A = ctx.pipeline.rtA, w = Math.max(64, Math.round(A.width * q.k)), h = Math.max(36, Math.round(A.height * q.k)); if (rt && rt.width === w && rt.height === h) return rt; rt?.depthTexture.dispose(); rt?.dispose(); rt = new THREE.WebGLRenderTarget(w, h, { ...HF, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true }); rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); U.tMir.value = rt.texture; U.tMirZ.value = rt.depthTexture; return rt; }
-  /** Is there open sea on screen, near enough to show more than the sky? */
-  function seaInView() { const c = camera.position; if (c.y > 26 || c.y < 0.03) return false; const e = camera.matrixWorld.elements, yaw = Math.atan2(-e[8], -e[10]), wide = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
-    for (const d of [3, 8, 18, 40, 90, 150]) for (let i = -1; i <= 1; i++) { const a = yaw + i * wide * 0.75; pt.set(c.x + Math.sin(a) * d, 0, c.z + Math.cos(a) * d); if (!fr.containsPoint(pt) || L.height(pt.x, pt.z) > -0.02) continue; let free = true; for (let k = 1; k < 6 && free; k++) free = c.y * (1 - k / 6) + 0.05 > L.height(c.x + (pt.x - c.x) * k / 6, c.z + (pt.z - c.z) * k / 6); if (free) return true; } return false; }
-  function pick() { if (ctx.underwater) return ''; const c = camera.position; fr.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); if (c.y > POND.level + 0.03 && Math.hypot(c.x - POND.x, c.z - POND.z) < 62 && fr.intersectsSphere(ball)) return 'pond'; return seaInView() ? 'sea' : ''; }
+  /** Distance to the closest open sea on screen, 0 if none is near enough to show more than the sky. */
+  function seaInView() { const c = camera.position; if (c.y > 26 || c.y < 0.03) return 0; const e = camera.matrixWorld.elements, yaw = Math.atan2(-e[8], -e[10]), wide = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
+    for (const d of [3, 8, 18, 40, 90, 150]) for (let i = -1; i <= 1; i++) { const a = yaw + i * wide * 0.75; pt.set(c.x + Math.sin(a) * d, 0, c.z + Math.cos(a) * d); if (!fr.containsPoint(pt) || L.height(pt.x, pt.z) > -0.02) continue; let free = true; for (let k = 1; k < 6 && free; k++) free = c.y * (1 - k / 6) + 0.05 > L.height(c.x + (pt.x - c.x) * k / 6, c.z + (pt.z - c.z) * k / 6); if (free) return d; } return 0; }
+  function pick() { if (ctx.underwater) return ''; const c = camera.position; fr.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); if (c.y > POND.level + 0.03 && Math.hypot(c.x - POND.x, c.z - POND.z) < 62 && fr.intersectsSphere(ball)) return 'pond'; return (far = seaInView()) ? 'sea' : ''; }
   function water(level) {
     const t = target(), k = 1.1, n = camera.near, top = n * Math.tan((camera.fov * Math.PI) / 360) * k, e = camera.matrixWorld.elements; // a little wider than the view: waves look past its edge
     camera.getWorldPosition(eye); eye.y = 2 * level - eye.y; X.set(e[0], -e[1], e[2]); Y.set(-e[4], e[5], -e[6]); Z.set(e[8], -e[9], e[10]); cam.matrixWorld.makeBasis(X, Y, Z).setPosition(eye); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
@@ -86,7 +86,7 @@ export function createMirror(ctx) {
   const DIR = [[1, 0, 0, 0, 1, 0], [-1, 0, 0, 0, 1, 0], [0, 1, 0, 0, 0, -1], [0, -1, 0, 0, 0, 1], [0, 0, 1, 0, 1, 0], [0, 0, -1, 0, 1, 0]], cube = (n) => new THREE.WebGLCubeRenderTarget(n, { ...HF, minFilter: THREE.LinearFilter, generateMipmaps: false }); // same order and up vectors as three's CubeCamera
   let st = null, sc = null, cur = -1, job = null, seen = null, want = null, wd = 1e9, freshT = 0, side = 0, catT = 0, catMask = 0; const at = [v3(), v3()], gp = [new THREE.Vector4(), new THREE.Vector4()];
   function face(c, i, far) { const d = DIR[i]; eye.set(...d.slice(0, 3)).add(c); Y.set(d[3], d[4], d[5]); cam.matrixWorld.lookAt(c, eye, Y).setPosition(c); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); cam.near = 0.12; cam.far = far; cam.projectionMatrix.makePerspective(0.12, -0.12, -0.12, 0.12, 0.12, far); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); }
-  const still = (i, k) => { face(at[k], i, 420); relist(cam, 72); draw(L_AROUND, st[k], i); stats.faces++; };
+  const still = (i, k) => { face(at[k], i, 420); relist(cam, 104); draw(L_AROUND, st[k], i); stats.faces++; };
   function glass(dt, busy) {
     const f = ctx.time.frame; if (!want || wd > 26) { if ((G.uPrC.value.w -= dt * 2) <= 0) { G.uPrC.value.w = 0; cur = -1; seen = null; job = null; } want = null; return; }
     if (!st || st[0].width !== q.cube) { st?.forEach((t) => t.dispose()); sc?.dispose(); st = [cube(q.cube), cube(q.cube)]; sc = cube(q.cat); cur = -1; seen = null; catMask = 63; G.uPrC.value.w = 0; }
@@ -105,8 +105,10 @@ export function createMirror(ctx) {
     render(dt) {
       stats.calls = stats.tris = stats.faces = 0; stats.what = ''; if (!api.on) { seaOn.value = pondOn.value = G.uPrC.value.w = 0; return; }
       const old = r.getRenderTarget(), alpha = r.getClearAlpha(); r.getClearColor(oldC); r.setClearColor(black, 0); if ((scanT -= dt) < 0) { scanT = 0.7; scan(); }
-      const what = pick(), fade = (u, on) => { u.value = on ? Math.min(1, u.value + dt * 4) : 0; }; if (what && (++wait >= q.every || api.last !== what || !rt)) { wait = 0; if (api.last !== what) seaOn.value = pondOn.value = 0; water(what === 'pond' ? POND.level : 0); } api.last = stats.what = what; fade(seaOn, what === 'sea'); fade(pondOn, what === 'pond');
-      glass(dt, what && wait === 0 && q.every > 1); r.setClearColor(oldC, alpha); r.setRenderTarget(old);
+      // a device that cannot hold its frame rate at the smallest picture size gets mirrors less often, then only the pond's and the glass
+      const Q = ctx.quality, P = ctx.pipeline, slow = Q.adaptive && P.fps < Q.targetFps - 7 && P.scale < Q.minScale + 0.06; tired += slow ? dt : P.fps > Q.targetFps + 6 ? -dt * 0.25 : 0; tired = Math.min(9, Math.max(0, tired)); if (strain < 2 && tired > 3 * (strain + 1)) strain++; else if (strain && tired <= 0) strain--;
+      let what = pick(); if (what === 'sea') hold = 0.7; else if (!what && !ctx.underwater && (hold -= dt) > 0 && api.last === 'sea') what = 'sea'; if (strain > 1 && what === 'sea') what = ''; const fade = (u, on) => { u.value = on ? Math.min(1, u.value + dt * 4) : 0; }; const due = cur >= 0 && !job && want && freshT + 1 >= q.fresh; /* one extra view a frame: when a side of the cube is due, the water keeps its last picture */ if (what && ((++wait >= q.every + strain + (what === 'sea' && far > 30 ? 1 : 0) && !due && !(job && rt)) || api.last !== what || !rt)) { wait = 0; if (api.last !== what) seaOn.value = pondOn.value = 0; water(what === 'pond' ? POND.level : 0); } api.last = stats.what = what; fade(seaOn, what === 'sea'); fade(pondOn, what === 'pond');
+      glass(dt, what && wait === 0); r.setClearColor(oldC, alpha); r.setRenderTarget(old);
     } };
   ctx.events.on('quality', () => { q = { ...(TIER[ctx.quality.tier] || TIER.medium) }; scanT = 0; }); return (ctx.mirror = api);
 }

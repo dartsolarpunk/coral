@@ -55,12 +55,12 @@ async function boot() {
   const weather = (ctx.weather = await part('weather', 'Painting the sky', () => createWeather(ctx)));
   const terrain = await part('terrain', 'Raising the island', () => createTerrain(ctx));
   const rocks = await part('rocks', 'Placing boulders', () => createRocks(ctx));
-  const mirror = createMirror(ctx);                                            // before everything that reflects
+  const mirror = q.has('nomirror') ? null : createMirror(ctx);                   // before everything that reflects; ?nomirror=1 to compare
   const ocean = await part('ocean', 'Filling the ocean', () => createOcean(ctx));
   const deep = await part('deep', 'Diving under', () => createUnderwater(ctx, ocean));
   const reef = await part('reef', 'Growing the reef', () => createReef(ctx));
   const plants = await part('plants', 'Growing the forest', () => createPlants(ctx));
-  mirror.cull = (c) => { plants.update(0); const l = terrain.lod, r0 = l.r0; l.r0 = r0 * 0.4; l.update(c, Math.max(0, Math.abs(c.position.y - ctx.terrainMaps.heightAt(c.position.x, c.position.z)))); l.r0 = r0; };
+  if (mirror) mirror.cull = (c) => { plants.update(0); const l = terrain.lod, r0 = l.r0; l.r0 = r0 * 0.4; l.update(c, Math.max(0, Math.abs(c.position.y - ctx.terrainMaps.heightAt(c.position.x, c.position.z)))); l.r0 = r0; };
   const fort = await part('fort', 'Nailing up the loft', () => createFort(ctx, { trees: plants.trees }));
   const saplings = await part('saplings', 'Planting saplings', () => createSaplings(ctx));
   const shards = await part('shards', 'Cutting the glass', () => createShards(ctx));
