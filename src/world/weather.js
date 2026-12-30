@@ -63,7 +63,7 @@ export async function createWeather(ctx) {
       sunTransmit(0.01, y, S.mie, T); { const tl = smoothstep(0.24, 0.05, y); T.g *= 1 - 0.18 * tl; T.b *= 1 - 0.25 * tl; } sunTransmit(2.2, y + 0.022, Math.min(S.mie, 1.6), Tc); const tl = smoothstep(0.24, 0.05, y); Tc.g *= 1 - 0.38 * tl; Tc.b *= 1 - 0.24 * tl; }
     const night = smoothstep(0.03, -0.17, y), kS = smoothstep(-0.03, 0.05, y), glow = smoothstep(-0.11, -0.02, y), useSun = y > -0.11, kM = smoothstep(-0.11, -0.2, y) * smoothstep(0, 0.14, moonD.y); S.day = 1 - night;
     env.night = night; env.hour = h; env.sunDir.copy(useSun ? sunD : moonD); const vis = clamp(S.sun); S.sunVis = env.sunVisible = useSun ? vis * glow : vis * 0.9 * kM;
-    if (useSun) { const m = Math.max(T.r, T.g, T.b, 1e-5); env.sunColor.copy(T).multiplyScalar(1 / m); env.sunColor.g = Math.max(env.sunColor.g, 0.5); env.sunColor.b = Math.max(env.sunColor.b, 0.27); env.sunIntensity = 3.85 * Math.pow(clamp(lum(T) / 0.86), 0.42) * kS * S.sun; }
+    if (useSun) { const m = Math.max(T.r, T.g, T.b, 1e-5); env.sunColor.copy(T).multiplyScalar(1 / m); env.sunColor.g = Math.max(env.sunColor.g, 0.5); env.sunColor.b = Math.max(env.sunColor.b, 0.27); env.sunIntensity = 4.15 * Math.pow(clamp(lum(T) / 0.86), 0.42) * kS * S.sun; }
     else { env.sunColor.copy(moonC); env.sunIntensity = 0.92 * kM * lerp(0.25, 1, vis); }
     // colours of the air
     const tk = smoothstep(0.05, 0.45, y) * (1 - 0.7 * clamp(S.fog / 0.018)); const tl = smoothstep(0.24, 0.07, y); u.uVault.value.set(1 - 0.3 * tk + 0.1 * tl, 1 - 0.04 * tk - 0.12 * tl, 1 + 0.1 * tk + 0.04 * tl); u.uTint.value.set(1 - 0.2 * tk + 0.14 * tl, 1 - 0.05 * tk - 0.27 * tl, 1 + 0.06 * tk - 0.34 * tl);
@@ -82,7 +82,7 @@ export async function createWeather(ctx) {
     const a = ((h - 20) / 24) * 6.2832; starM.makeRotationAxis(starAx, a); u.uStarM.value.setFromMatrix4(starM);
     // fill light: small hemisphere on top of the image based light
     u.uGround.value.setRGB(0.10, 0.135, 0.13).multiplyScalar((env.sunIntensity * Math.max(env.sunDir.y, 0.05)) / 3.14 + lum(fog) * 0.8).add(tmpC.setRGB(0.004, 0.008, 0.016).multiplyScalar(night));
-    hemi.color.copy(zen).multiplyScalar(0.55).add(tmpC.copy(fog).multiplyScalar(0.55)).add(tmpC.setRGB(0.15, 0.25, 0.46).multiplyScalar(night)); hemi.groundColor.setRGB(0.34, 0.3, 0.2).multiplyScalar(lum(fog) + 0.05 * night); hemi.intensity = lerp(0.55, 1, night) + over * 0.35 + S.storm * 0.75 + over * night * 0.5 + dusk * 0.9; scene.environmentIntensity = lerp(0.8, 1.9, night) + dusk * 0.5;
+    hemi.color.copy(zen).multiplyScalar(0.55).add(tmpC.copy(fog).multiplyScalar(0.55)).add(tmpC.setRGB(0.15, 0.25, 0.46).multiplyScalar(night)); hemi.groundColor.setRGB(0.34, 0.3, 0.2).multiplyScalar(lum(fog) + 0.05 * night); hemi.intensity = lerp(0.47, 1, night) + over * 0.35 + S.storm * 0.75 + over * night * 0.5 + dusk * 0.9; scene.environmentIntensity = lerp(0.72 + 0.08 * over, 1.9, night) + dusk * 0.5;
   }
   /** Light and mist for core/rt.js and core/vol.js. Called after shadow(), so a lightning flash is in it. */
   const volOfs = U.uVolOfs.value;
@@ -101,7 +101,7 @@ export async function createWeather(ctx) {
   function grade() {
     const g = ctx.pipeline.grade, y = sunD.y, low = smoothstep(0.42, 0.06, y) * smoothstep(-0.2, 0.0, y), n = env.night, ov = S.over; let e = lerp(1.06, 1.12, low); e = lerp(e, 1.12, smoothstep(0.17, -0.2, y)); e *= lerp(1, 1.4, ov * (1 - n)) * lerp(1, 1.12, ov * n); ctx.pipeline.exposure = damp(ctx.pipeline.exposure, e, force ? 1e3 : 2, ctx.time.dt || 0.016);
     const cold = clamp((6 - env.temperature) / 12), hot = clamp((env.temperature - 31) / 6) * (1 - n); g.tint.set(1 + 0.045 * low * (1 - ov) + 0.03 * hot - 0.12 * n - 0.03 * cold, 1 - 0.005 * low, 1 - 0.05 * low * (1 - ov) - 0.05 * hot + 0.16 * n + 0.04 * cold);
-    g.sat = (S.sat + 0.14 * low * (1 - ov)) * lerp(1.06, 0.94, n); g.punch = lerp(0.2, 0.07, n); g.contrast = lerp(1.06, 1.03, n) + 0.02 * low - 0.02 * env.fog; g.vignette = lerp(0.2, 0.3, Math.max(n, S.storm)); g.heat = S.heat; g.flash = S.flash * 0.10; g.local = lerp(0.4, 0.2, n); g.crisp = lerp(0.3, 0.15, n);
+    g.sat = (S.sat + 0.14 * low * (1 - ov)) * lerp(1.06, 0.94, n); g.punch = lerp(0.24, 0.07, n); g.contrast = lerp(1.06, 1.03, n) + 0.02 * low - 0.02 * env.fog; g.vignette = lerp(0.2, 0.3, Math.max(n, S.storm)); g.heat = S.heat; g.flash = S.flash * 0.10; g.local = lerp(0.52, 0.24, n); g.crisp = lerp(0.5, 0.25, n);
   }
 
   // ---- shadow camera: follows the player, centre pushed along the view, snapped to texels, sun steps in tiny increments

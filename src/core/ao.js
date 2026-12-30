@@ -15,7 +15,8 @@ export function createAO(pipe, make) {
   const P = pipe.uniforms, S = { value: new THREE.Vector2(1, 1) }, tA = { value: null }, D = { value: 3 };
   const VIEW = `uniform sampler2D tDepth; uniform mat4 uProj; float lin(float d){ return uProj[3][2]/(d*2.-1.+uProj[2][2]); }`;
   const mA = make(`precision highp float; precision highp sampler2D; varying vec2 vUv; ${VIEW} uniform vec2 uRes;
-    vec3 at(vec2 u,float z){ return vec3((u*2.-1.)/vec2(uProj[0][0],uProj[1][1]),-1.)*z; } vec3 pos(vec2 u){ return at(u,lin(textureLod(tDepth,u,0.).x)); }
+    vec3 at(vec2 u,float z){ return vec3((u*2.-1.)/vec2(uProj[0][0],uProj[1][1]),-1.)*z; } vec3 pos(vec2 u){ u=(floor(u*uRes)+.5)/uRes; return at(u,lin(textureLod(tDepth,u,0.).x)); } // exactly the point the depth was drawn for: half a pixel off reads as a step on flat ground
+   
     void main(){ vec2 px=1./uRes,u=(floor(vUv*uRes)+.5)*px; float z=lin(textureLod(tDepth,u,0.).x); if(z>90.){ gl_FragColor=vec4(1.,min(z,6e4),0.,1.); return; } vec3 p=at(u,z);
       vec3 l=pos(u-vec2(px.x,0.)),r=pos(u+vec2(px.x,0.)),d=pos(u-vec2(0.,px.y)),t=pos(u+vec2(0.,px.y)); vec3 dx=abs(l.z-p.z)<abs(r.z-p.z)?p-l:r-p, dy=abs(d.z-p.z)<abs(t.z-p.z)?p-d:t-p; vec3 n=normalize(cross(dx,dy)),v=normalize(-p);
       ivec2 c=ivec2(gl_FragCoord.xy); float a=float((((c.x+c.y)&3)<<2)+(c.x&3))*.19635, j=float((c.y-c.x)&3)*.25+.12; vec2 w=vec2(cos(a),sin(a));

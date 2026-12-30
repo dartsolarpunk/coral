@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { HAZE, NOISE } from '../core/shaderlib.js';
 import { clamp, lerp, smoothstep, rng } from '../core/util.js';
 import { height, waterLevel, shoreR } from './layout.js';
+import { createRainMap, RAIN_AT } from './rainmap.js';
 
 const MAX = { rain: 7000, splash: 520, snow: 5200, motes: 260, mist: 18, pool: 640, bolt: 200 };
 export const KIND = { PUFF: 0, DROP: 1, BIT: 2, RING: 3, SPARK: 4, LEAF: 5 };
@@ -15,6 +16,7 @@ export async function createParticles(ctx, sky) {
   const HN = 256, hd = new Uint16Array(HN * HN), toH = THREE.DataUtils.toHalfFloat; for (let j = 0; j < HN; j++) { for (let i = 0; i < HN; i++) { const x = i - 127.5, z = j - 127.5; hd[j * HN + i] = toH(Math.max(height(x, z), Math.min(waterLevel(x, z), 50))); } if (j % 64 === 63) await new Promise((f) => setTimeout(f)); }
   const ht = new THREE.DataTexture(hd, HN, HN, THREE.RedFormat, THREE.HalfFloatType); ht.minFilter = ht.magFilter = THREE.LinearFilter; ht.needsUpdate = true;
   const G = /* glsl */`uniform sampler2D tH; float ground(vec2 p){ return textureLod(tH,p/256.+.5,0.).r; }\n`;
+  const roofs = createRainMap(ctx);
   const com = { tH: { value: ht }, tNoise: { value: sky.noise }, uTime: U.uTime, uCam: { value: new THREE.Vector3() }, uOff: { value: new THREE.Vector3() }, uLit: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() }, uWind: U.uWind, uPx: { value: 0.002 }, uFogColor: U.uFogColor, uFogDensity: U.uFogDensity, uSunDir: U.uSunDir, uSunColor: U.uSunColor, tDepth: PU.tDepth, uRes: PU.uRes, uInvProj: PU.uInvProj };
   const quad = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
   const seeded = (n) => { const g = quad(), a = new Float32Array(n * 4); for (let i = 0; i < a.length; i++) a[i] = R(); g.setAttribute('rnd', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = 0; return g; };
@@ -24,23 +26,25 @@ export async function createParticles(ctx, sky) {
   const SOFT = /* glsl */`uniform sampler2D tDepth; uniform vec2 uRes; uniform mat4 uInvProj; float sceneZ(){ float z=texture2D(tDepth,gl_FragCoord.xy/uRes).x*2.-1.; return (uInvProj[3][2])/(uInvProj[2][3]*z+uInvProj[3][3]); }\n`; // positive view distance after negation below
 
   // ---- rain: two shells, near streaks and long far ones
-  const rain = make(seeded(MAX.rain), `${WRAP} uniform vec3 uVel; varying vec3 vP; varying float vA; varying vec2 vQ;
+  const rain = make(seeded(MAX.rain), `${WRAP} ${RAIN_AT} uniform vec3 uVel; varying vec3 vP; varying float vA; varying vec2 vQ;
     void main(){ float far=step(.55,rnd.w); vec3 B=mix(vec3(14.,11.,14.),vec3(52.,28.,52.),far); vec3 p=wrap(rnd.xyz*B+uOff*(.85+.3*fract(rnd.w*37.)),B); p.y+=far*4.;
       float gy=ground(p.xz); vec3 dir=normalize(uVel); float L=mix(.26,.85,far)*(.7+.6*fract(rnd.w*91.)); vec3 v=p-cameraPosition; float dist=length(v); vec3 sd=normalize(cross(dir,v)); float w=max(mix(.0035,.011,far),dist*uPx*.55);
-      vec3 q=p+dir*L*position.y+sd*w*position.x; vA=(.0035/w*.6+.4)*smoothstep(.5,2.2,dist)*mix(.5,.3,far); vP=q; vQ=position.xy; if(p.y-L<gy) vA=0.;
+      vec3 q=p+dir*L*position.y+sd*w*position.x; vA=(.0035/w*.6+.4)*smoothstep(.5,2.2,dist)*mix(.5,.3,far); vP=q; vQ=position.xy; if(p.y-L<gy||rainOff(p+dir*L)>.5) vA=0.; // on the ground, or under something
+     
       gl_Position=vA<=0.?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(q,1.); }`,
-    `${HAZE} uniform vec3 uLit,uAmb; varying vec3 vP; varying float vA; varying vec2 vQ; void main(){ float a=vA*(1.-vQ.x*vQ.x)*smoothstep(-1.,.4,vQ.y)*smoothstep(1.,.7,vQ.y); vec3 r=normalize(vP-cameraPosition); vec3 c=uAmb*1.5+uSunColor*(.12+pow(max(dot(r,uSunDir),0.),6.)*.9); gl_FragColor=vec4(haze(c,vP,cameraPosition)*a,a); }`, { uVel: { value: new THREE.Vector3(0, -9, 0) } }, 5);
+    `${HAZE} uniform vec3 uLit,uAmb; varying vec3 vP; varying float vA; varying vec2 vQ; void main(){ float a=vA*(1.-vQ.x*vQ.x)*smoothstep(-1.,.4,vQ.y)*smoothstep(1.,.7,vQ.y); vec3 r=normalize(vP-cameraPosition); vec3 c=uAmb*1.5+uSunColor*(.12+pow(max(dot(r,uSunDir),0.),6.)*.9); gl_FragColor=vec4(haze(c,vP,cameraPosition)*a,a); }`, { uVel: { value: new THREE.Vector3(0, -9, 0) }, ...roofs.uniforms }, 5);
   // ---- splashes: a ring on the surface and a little crown, re-seeded every life cycle
-  const splash = make(seeded(MAX.splash), `${WRAP} varying vec2 vQ; varying float vT,vK; varying vec3 vP;
+  const splash = make(seeded(MAX.splash), `${WRAP} ${RAIN_AT} varying vec2 vQ; varying float vT,vK; varying vec3 vP;
     float hh(float n){ return fract(sin(n)*43758.5453); }
-    void main(){ float T=.34+.2*rnd.w; float c=uTime/T+rnd.z*9.; float n=mod(floor(c),997.); vT=fract(c); vK=step(.45,fract(rnd.w*17.)); vec2 h=vec2(hh(n*1.37+rnd.x*61.),hh(n*2.11+rnd.y*83.)); vec3 B=vec3(17.,1.,17.); vec2 xz=wrap(vec3(h.x*17.,0.,h.y*17.),B).xz; float gy=ground(xz); float e=.6; vec3 nn=normalize(vec3(ground(xz-vec2(e,0.))-ground(xz+vec2(e,0.)),2.*e,ground(xz-vec2(0.,e))-ground(xz+vec2(0.,e)))); vec3 p=vec3(xz.x,gy+.015,xz.y); vQ=position.xy;
+    void main(){ float T=.34+.2*rnd.w; float c=uTime/T+rnd.z*9.; float n=mod(floor(c),997.); vT=fract(c); vK=step(.45,fract(rnd.w*17.)); vec2 h=vec2(hh(n*1.37+rnd.x*61.),hh(n*2.11+rnd.y*83.)); vec3 B=vec3(17.,1.,17.); vec2 xz=wrap(vec3(h.x*17.,0.,h.y*17.),B).xz; float gy=ground(xz); float e=.6; vec3 nn=normalize(vec3(ground(xz-vec2(e,0.))-ground(xz+vec2(e,0.)),2.*e,ground(xz-vec2(0.,e))-ground(xz+vec2(0.,e)))); vec3 p=vec3(xz.x,gy,xz.y); float leaf; p=rainTop(p,nn,leaf); p.y+=.015; vQ=position.xy; if(leaf>.5||nn.y<.4){ gl_Position=vec4(2.,2.,2.,1.); return; } // the drop that would have landed here lands on the roof above
+     
       if(vK>.5){ float r=.02+.10*vT*(.6+rnd.x); vec3 tx=normalize(cross(nn,vec3(0.,0.,1.))),tz=cross(tx,nn); p+=(tx*position.x+tz*position.y)*r; } else { vec3 v=normalize(cameraPosition-p); vec3 s=normalize(cross(vec3(0.,1.,0.),v)); float r=.035+.05*vT; p+=s*position.x*r+vec3(0.,1.,0.)*(position.y+.95)*r*1.15; }
       vP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); gl_Position.z-=.0006*gl_Position.w; }`,
-    `${HAZE} uniform vec3 uAmb; varying vec2 vQ; varying float vT,vK; varying vec3 vP; void main(){ float l=length(vQ),a; if(vK>.5) a=smoothstep(.62,.86,l)*smoothstep(1.,.88,l)*(1.-vT); else { float x=vQ.x, y=vQ.y*.5+.5; float arc=y/(max(4.*vT*(1.-vT),.05)); float d=0.; for(int i=0;i<5;i++){ float f=(float(i)-2.)*.42; vec2 c=vec2(f*(.35+vT*1.5),4.*(.2+.6*vT)*(1.-vT)*(1.-abs(f)*.35)*.75); d=max(d,smoothstep(.15,.03,length(vec2(x,y)-c))); } a=d*(1.-vT*.7); } a*=.5; if(a<.01) discard; gl_FragColor=vec4(haze(uAmb*1.9+uSunColor*.2,vP,cameraPosition)*a,a); }`, {}, 4);
+    `${HAZE} uniform vec3 uAmb; varying vec2 vQ; varying float vT,vK; varying vec3 vP; void main(){ float l=length(vQ),a; if(vK>.5) a=smoothstep(.62,.86,l)*smoothstep(1.,.88,l)*(1.-vT); else { float x=vQ.x, y=vQ.y*.5+.5; float arc=y/(max(4.*vT*(1.-vT),.05)); float d=0.; for(int i=0;i<5;i++){ float f=(float(i)-2.)*.42; vec2 c=vec2(f*(.35+vT*1.5),4.*(.2+.6*vT)*(1.-vT)*(1.-abs(f)*.35)*.75); d=max(d,smoothstep(.15,.03,length(vec2(x,y)-c))); } a=d*(1.-vT*.7); } a*=.5; if(a<.01) discard; gl_FragColor=vec4(haze(uAmb*1.9+uSunColor*.2,vP,cameraPosition)*a,a); }`, { ...roofs.uniforms }, 4);
   // ---- snow
-  const snow = make(seeded(MAX.snow), `${WRAP} varying vec2 vQ; varying float vA; varying vec3 vP;
-    void main(){ float far=step(.6,rnd.w); vec3 B=mix(vec3(12.,8.,12.),vec3(34.,18.,34.),far); float s=.8+.45*fract(rnd.w*53.); vec3 o=rnd.xyz*B+uOff*s; float t=uTime*(.7+rnd.x*.8)+rnd.y*40.; o+=vec3(sin(t)+.5*sin(t*2.3+1.),.25*sin(t*1.7),cos(t*.9+2.)+.5*sin(t*1.9))*.28; vec3 p=wrap(o,B); p.y+=far*3.; vec3 v=cameraPosition-p; float d=length(v); float r=max(mix(.014,.034,far)*(.6+.8*fract(rnd.z*31.)),d*uPx*.9); vA=smoothstep(.35,1.6,d)*mix(.95,.7,far)*smoothstep(0.,.25,p.y-ground(p.xz)); vQ=position.xy; vP=p; vec4 q=viewMatrix*vec4(p,1.); q.xy+=position.xy*r; gl_Position=vA<=0.?vec4(2.,2.,2.,1.):projectionMatrix*q; }`,
-    `${HAZE} uniform vec3 uAmb,uLit; varying vec2 vQ; varying float vA; varying vec3 vP; void main(){ float a=smoothstep(1.,.25,length(vQ))*vA; gl_FragColor=vec4(haze(uAmb*1.25+uLit*.45,vP,cameraPosition)*a,a); }`, {}, 5);
+  const snow = make(seeded(MAX.snow), `${WRAP} ${RAIN_AT} varying vec2 vQ; varying float vA; varying vec3 vP;
+    void main(){ float far=step(.6,rnd.w); vec3 B=mix(vec3(12.,8.,12.),vec3(34.,18.,34.),far); float s=.8+.45*fract(rnd.w*53.); vec3 o=rnd.xyz*B+uOff*s; float t=uTime*(.7+rnd.x*.8)+rnd.y*40.; o+=vec3(sin(t)+.5*sin(t*2.3+1.),.25*sin(t*1.7),cos(t*.9+2.)+.5*sin(t*1.9))*.28; vec3 p=wrap(o,B); p.y+=far*3.; vec3 v=cameraPosition-p; float d=length(v); float r=max(mix(.014,.034,far)*(.6+.8*fract(rnd.z*31.)),d*uPx*.9); vA=smoothstep(.35,1.6,d)*mix(.95,.7,far)*smoothstep(0.,.25,p.y-ground(p.xz))*(1.-rainOff(p)); vQ=position.xy; vP=p; vec4 q=viewMatrix*vec4(p,1.); q.xy+=position.xy*r; gl_Position=vA<=0.?vec4(2.,2.,2.,1.):projectionMatrix*q; }`,
+    `${HAZE} uniform vec3 uAmb,uLit; varying vec2 vQ; varying float vA; varying vec3 vP; void main(){ float a=smoothstep(1.,.25,length(vQ))*vA; gl_FragColor=vec4(haze(uAmb*1.25+uLit*.45,vP,cameraPosition)*a,a); }`, { ...roofs.uniforms }, 5);
   // ---- motes: pollen and dust, glittering toward the sun
   const motes = make(seeded(MAX.motes), `${WRAP} uniform vec3 uSunDir; uniform float uK; varying vec2 vQ; varying float vA;
     void main(){ vec3 B=vec3(20.,7.,20.); vec3 o=rnd.xyz*B+uOff*.6; float t=uTime*.35+rnd.w*50.; o+=vec3(sin(t+rnd.y*6.),.6*sin(t*1.3+rnd.x*9.),cos(t*.8+rnd.z*7.))*.7; vec3 p=wrap(o,B); vec3 v=p-cameraPosition; float d=length(v); float c=dot(v/d,uSunDir); float r=max(.004+.007*rnd.z,d*uPx*.7); float tw=.55+.45*sin(uTime*(1.+rnd.x*2.)+rnd.w*80.); vA=uK*tw*(.16+1.25*pow(max(c,0.),5.))*smoothstep(.6,2.,d)*smoothstep(10.,6.5,d)*smoothstep(0.05,.5,p.y-ground(p.xz)); vQ=position.xy; vec4 q=viewMatrix*vec4(p,1.); q.xy+=position.xy*r*1.6; gl_Position=vA<=.002?vec4(2.,2.,2.,1.):projectionMatrix*q; }`,
@@ -110,6 +114,7 @@ export async function createParticles(ctx, sky) {
     const gust = 0.75 + 0.5 * Math.sin(U.uTime.value * 0.9) * S.gust; // everything falling shares the gust
     const vel = rain.material.uniforms.uVel.value.set(w.x * 0.75 * gust, -9.5, w.z * 0.75 * gust); off.rain.value.addScaledVector(vel, dt); show(rain, Math.round(MAX.rain * q * S.rain)); show(splash, Math.round(MAX.splash * q * smoothstep(0.05, 0.6, S.rain)));
     const o = off.snow.value; o.x += w.x * 0.8 * gust * dt; o.z += w.z * 0.8 * gust * dt; o.y -= 1.25 * dt; show(snow, Math.round(MAX.snow * q * S.snow));
+    roofs.update(dt, S.rain > 0.02 || S.snow <= 0.02 ? vel : tmp.set(w.x * 0.4 * gust, -1.25, w.z * 0.4 * gust), S.rain > 0.02 || S.snow > 0.02); // flakes whirl: only half their drift counts for the way in
     off.air.x += w.x * 0.5 * dt; off.air.z += w.z * 0.5 * dt; off.air.y += 0.03 * dt; const mk = (motes.material.uniforms.uK.value = S.day * smoothstep(0.35, 0.8, env.sunVisible) * smoothstep(-0.02, 0.1, sunD.y) * (1 - S.rain) * (1 - S.snow)); show(motes, mk > 0.03 ? Math.round(MAX.motes * q) : 0);
     const dawn = smoothstep(4.8, 6, h) * smoothstep(8.4, 7, h) * 0.42 * clamp(1 - wl / 7), mi = Math.max(clamp((S.fog - 0.008) / 0.009), dawn, S.rain * 0.4, S.rainMem * 0.3 * clamp(1 - wl / 8)); mist.material.uniforms.uK.value = mi; show(mist, mi > 0.04 ? Math.round(MAX.mist * lerp(0.6, 1, q)) : 0);
     const p = player.pos;
@@ -121,5 +126,5 @@ export async function createParticles(ctx, sky) {
     if (wl > 6.5 && (leafT -= dt) < 0) { leafT = 1.6 / wl; const x = C.x - w.x * 1.3 + rr(-9, 9), z = C.z - w.z * 1.3 + rr(-9, 9), g = height(x, z); if (g > 2) { const c = R(), y = Math.max(g + rr(0.5, 5), C.y - 3); spawn(5, x, y, z, w.x * 0.5, 0.4, w.z * 0.5, rr(2.5, 4.5), 0.045, 0.045, lerp(0.16, 0.62, c * c), lerp(0.32, 0.45, c), 0.07, 1); } }
     flush(); pool.visible = U.uTime.value < liveUntil; boltM.material.uniforms.uK.value = S.flash; boltM.visible = S.flash > 0.02 && bn > 0;
   }
-  return { update, spawn, KIND, bolt, setQuality() {} };
+  return { update, spawn, KIND, bolt, roofs, setQuality() {} };
 }
