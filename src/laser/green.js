@@ -19,7 +19,7 @@ export function createGreen(ctx, parts) {
   const M = PL.grass?.map, T = M?.t?.image, un = THREE.DataUtils.fromHalfFloat, hf = THREE.DataUtils.toHalfFloat, MAP = 232; let gDirty = [1e9, -1], gT = 0;
   /** Grass within r of a point is cut down to stubble. -> was there any? */
   function mow(x, z, r, k = 1) { if (!T) return 0; const n = T.width, e = MAP / n, D = T.data; let was = 0; const i0 = Math.max(0, Math.floor((x - r + MAP / 2) / e - 0.5)), i1 = Math.min(n - 1, Math.ceil((x + r + MAP / 2) / e - 0.5)), j0 = Math.max(0, Math.floor((z - r + MAP / 2) / e - 0.5)), j1 = Math.min(n - 1, Math.ceil((z + r + MAP / 2) / e - 0.5)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const q = Math.hypot((i + 0.5) * e - MAP / 2 - x, (j + 0.5) * e - MAP / 2 - z), f = clamp(1.25 - q / (r + e * 0.5)); if (f <= 0) continue; const o = (j * n + i) * 4, dn = un(D[o + 1]), ln = un(D[o + 2]); if (dn < 0.02) continue; was = Math.max(was, dn * ln); const to = Math.max(0.16, ln * (1 - 0.8 * f * k)); if (to < ln - 0.005) { D[o + 2] = hf(to); D[o + 3] = hf(Math.min(1, un(D[o + 3]) + 0.35 * f * k)); gDirty[0] = Math.min(gDirty[0], j); gDirty[1] = Math.max(gDirty[1], j); } } return was; }
-  const upload = (tex, lo, hi, w) => { tex.clearUpdateRanges(); tex.addUpdateRange(lo * w, (hi - lo + 1) * w); tex.needsUpdate = true; };
+  const upload = (tex, lo, hi, w) => { tex.clearUpdateRanges(); if (hi - lo < 24) for (let j = lo; j <= hi; j++) tex.addUpdateRange(j * w, w); /* one range per row: three takes no more; none at all = everything */ tex.needsUpdate = true; };
 
   return { fire, mow,
     /** The beam from o along d, L metres long, for dt. */

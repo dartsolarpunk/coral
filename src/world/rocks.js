@@ -28,9 +28,9 @@ function boulderGeometry(b, n, groundY, moss) {
 function stoneGeometry(seed, n) { const g = sphere(n).clone(), p = g.attributes.position, r = rng(seed), F = facets(r, 15), a = new Float32Array(p.count * 3), sx = 0.8 + 0.4 * r(), sy = 0.55 + 0.3 * r(); for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1; for (const f of F) { const d = x * f[0] + y * f[1] + z * f[2], lim = 0.62 + 0.24 * (1 - f[3]); if (d > lim) k = Math.min(k, lim / d); } k *= 1 + 0.12 * noise3(x * 1.7 + seed, y * 1.7, z * 1.7, 2); p.setXYZ(i, x * k * sx, y * k * sy, z * k); a[i * 3] = 0.45 + 0.55 * smoothstep(-0.45, 0.25, y); a[i * 3 + 1] = 0.42; a[i * 3 + 2] = 6; } g.setAttribute('aRock', new THREE.BufferAttribute(a, 3)); g.computeVertexNormals(); return g; }
 
 /** Triplanar rock material: granite or cliff layer by vertex, moss on top, lichen-scale macro colour, dark wet base at sea level. */
-async function rockMaterial(ctx) {
+async function rockMaterial(ctx, broken = false) { // broken = pieces of a stone (laser/stone.js): they keep the pattern of the place they came from (aRest, aRn: position and normal in the whole stone, world space); aKind.x 1 = fresh face, aHot = when it was torn open
   const T = await groundTextures(ctx), mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }); const U = { tAlb: { value: T.albedo }, tNrm: { value: T.normal }, tMacro: { value: ctx.terrainMaps?.noise ?? null }, uSunR: ctx.uniforms.uSunDir, uSunC: ctx.uniforms.uSunColor };
-  patch(mat, 'rock', U, (s) => {
+  patch(mat, broken ? 'rockbits' : 'rock', U, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRock; attribute vec2 aFlt; varying vec3 vRk,vRp,vRn; varying vec3 vFl;').replace('#include <project_vertex>', `#include <project_vertex>
       { vec4 q=vec4(transformed,1.); vec3 n=objectNormal;
       #ifdef USE_INSTANCING
@@ -51,7 +51,9 @@ async function rockMaterial(ctx) {
         float wt=smoothstep(.75,.25,vRp.y+(m2.b-.5)*.5); col*=mix(vec3(1.),vec3(.74,.73,.66),wt); rR=mix(ro.x,.38,wt*.8); rO=ro.y*vRk.x; rN=normalize(N+n*.95); diffuseColor.rgb*=col*mix(1.,vRk.x,.35);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rR;').replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(rN,0.)).xyz);\n#include <normal_fragment_maps>')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=rO; reflectedLight.indirectDiffuse+=diffuseColor.rgb*uSunC*max(uSunR.y,0.)*(.11+.22*smoothstep(2.6,1.2,vRp.y))*rO*(1.-normalize(vRn).y*.85); reflectedLight.indirectSpecular*=rO; float hz=smoothstep(-.12,.22,dot(normalize(vRn),uSunR)); reflectedLight.directDiffuse*=mix(1.,rO,.35)*hz; reflectedLight.directSpecular*=rO*hz;');
-  }); return ctx.weatherize(mat);
+    if (broken) { s.uniforms.uTime = ctx.uniforms.uTime; s.vertexShader = s.vertexShader.replace('attribute vec3 aRock;', 'attribute vec3 aRock,aRest,aRn; attribute vec2 aKind; attribute float aHot; varying vec3 vNc; varying vec2 vBr;').replace('vRk=aRock;', 'vRk=aRock; vNc=vRn; vRp=aRest; vRn=aRn; vBr=vec2(aKind.x,aHot);');
+      s.fragmentShader = s.fragmentShader.replace('varying vec3 vRk,', 'uniform float uTime; varying vec3 vNc; varying vec2 vBr; varying vec3 vRk,').replace('diffuseColor.rgb*=col*mix(1.,vRk.x,.35);', `{ float fr=step(.5,vBr.x); vec4 g1=texture2D(tMacro,vec2(dot(vRp,vec3(1.9,.7,2.3)),dot(vRp,vec3(-1.2,2.1,.8)))*1.7); float g=dot(A.rgb,vec3(.33)); vec3 fc=mix(A.rgb,vec3(g),.45)*(.80+.40*m1.b)+vec3(.006)+vec3(.16)*smoothstep(.70,.86,g1.g)*step(.4,g1.r)-vec3(.05)*smoothstep(.35,.2,g1.b); col=mix(col,fc,fr); rR=mix(rR,.86-.3*smoothstep(.70,.86,g1.g),fr); rO=mix(rO,mix(1.,ro.y,.6),fr); diffuseColor.rgb*=col*mix(1.,vRk.x,.35*(1.-fr)); vec3 Nc=normalize(vNc),w=cross(N,Nc),v=N+n*mix(.95,1.5,fr); float c1=1.+dot(N,Nc); if(c1>.02) rN=normalize(v+cross(w,v)+cross(w,cross(w,v))/c1); else rN=Nc; }`)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float t=max(uTime-vBr.y,0.), h=exp(-t*.55)*step(.5,vBr.x)*(.35+1.1*texture2D(tMacro,vRp.xz*.9+vRp.y*.7).r); totalEmissiveRadiance+=vec3(1.,.15,.015)*h*h*4.2+vec3(1.,.5,.16)*pow(h,5.)*6.; }').replaceAll('normalize(vRn).y', 'normalize(vNc).y').replace('dot(normalize(vRn),uSunR)', 'dot(normalize(vNc),uSunR)'); } }); return ctx.weatherize(mat);
 }
 
 /** Many small meshes of a few shapes, refilled into two instanced LODs around the camera. */
@@ -98,6 +100,7 @@ export async function createRocks(ctx) {
 
   // what breaks under the laser (laser/stone.js)
   const removeBoulder = (b) => { b.gone = true; b.m.visible = false; scene.remove(b.m); boulders.splice(boulders.indexOf(b), 1); }, removeStone = (e) => { const i = list.indexOf(e); if (i >= 0) list.splice(i, 1); stones.p.set(1e9, 0, 0); }, scattered = (x, z) => list.find((e) => Math.abs(e.x - x) < 0.01 && Math.abs(e.z - z) < 0.01), pebble = (p) => { let k = null, bd = 1e9; for (const e of list) { const d = Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z); if (d < e.s * 0.7 && d < bd) { bd = d; k = e; } } return k; };
-  return { removeBoulder, removeStone, scattered, pebble, boulders, stones, sea, timing: { total: performance.now() - t0 }, stats: () => ({ stones: list.length }),
+  const bits = await rockMaterial(ctx, true);
+  return { bits, removeBoulder, removeStone, scattered, pebble, boulders, stones, sea, timing: { total: performance.now() - t0 }, stats: () => ({ stones: list.length }),
     update() { const c = camera.position, f = ctx.quality.far; for (const b of boulders) { const d = c.distanceTo(b.m.position) - b.R, l = d < 13 * f ? 0 : d < 42 * f ? 1 : 2; if (l !== b.l) { b.l = l; b.m.geometry = b.lods[l]; } } stones.update(); shells.update(); wood.update(); sea.update(); } };
 }
