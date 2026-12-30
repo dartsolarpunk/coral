@@ -25,7 +25,7 @@ export function createFit({ group, legs, Q, P, contact }) {
   const TORSO = [['hips', 0, 0.64, -0.44, 0.105], ['spine1', 0, 0.62, -0.25, 0.115], ['spine2', 0, 0.595, -0.1, 0.135], ['spine4', 0, 0.55, 0.13, 0.15], ['chest', 0, 0.545, 0.33, 0.148]].map(([b, x, y, z, r]) => ({ b: I[b], o: off(b, x, y, z), z, r }));
   const HEAD = [['head', 0, 0.725, 0.74, 0.085], ['head', 0, 0.665, 0.9, 0.05], ['neck2', 0, 0.665, 0.5, 0.115]].map(([b, x, y, z, r]) => ({ b: I[b], o: off(b, x, y, z), r }));
   const SOLE = [V3(0, 0, -0.035), V3(0, 0, 0.025), V3(0, -0.012, 0.062)], RS = [1, 1, 0.72], fit = { x: 0, y: 0, pitch: 0, yaw: 0, hy: 0, hp: 0 };
-  const push = legs.map(() => V3()), given = legs.map(() => V3()), sv = legs.map((l) => (l.sv = 0)), hold = [7, 7, 7, 7], info = { paw: 0, body: 0, self: 0 };
+  const push = legs.map(() => V3()), given = legs.map(() => V3()), sv = legs.map((l) => (l.sv = 0)), hold = [7, 7, 7, 7], was = [true, true, true, true], info = { paw: 0, body: 0, self: 0 };
   // how much of a joint already sits in the shell while she just stands: that is skin over skin, not a collision
   const JR = legs.map((l) => (l.fore ? [0.05, 0.042, 0.032, 0.036] : [0.062, 0.05, 0.034, 0.036])), rest0 = legs.map(() => [0, 0, 0, 0]);
 
@@ -51,7 +51,7 @@ export function createFit({ group, legs, Q, P, contact }) {
     /** Before the legs are solved: moves l.L so the sole lies on what is really there. bite = metres the claws may sink in. Undone by after(). */
     paws(dt, bite, wet, rush) {
       for (const l of legs) {
-        const i = l.i, S = push[i], hurry = rush || S.lengthSq() > 0.0009; world(c, l.L); s.copy(S).applyQuaternion(gq); q1.copy(l.Lo).slerp(l.Lq, ease(l.stance ? 34 : 45, dt)).premultiply(gq); const r = l.g.padY, b = l.stance ? bite : Math.min(bite, 0.004); let far = 1;
+        const i = l.i, S = push[i], hurry = rush || S.lengthSq() > 0.0009; if (l.stance && !was[i] && S.lengthSq() > 1e-6) { l.L.add(S); world(l.W, l.L); S.set(0, 0, 0); } was[i] = l.stance; /* it lands where it really was: planted paws do not creep back */ world(c, l.L); s.copy(S).applyQuaternion(gq); q1.copy(l.Lo).slerp(l.Lq, ease(l.stance ? 34 : 45, dt)).premultiply(gq); const r = l.g.padY, b = l.stance ? bite : Math.min(bite, 0.004); let far = 1;
         for (let turn = 0; turn < 2 && far > 0.03; turn++) { const x0 = s.x, y0 = s.y, z0 = s.z; for (let j = 0; j < 3; j++) { v.copy(SOLE[j]).applyQuaternion(q1).add(c).add(s); cnt[j] = contact.planes(v, r * RS[j], 0.06, PL, j * KP * 5, KP, turn ? 0.13 : hurry ? 0.5 : j ? 0.13 : 0.4 /* one ball always looks deep: a paw can land far inside in one step */, wet); }
           for (let it = 0; it < 4; it++) { let mv = 0; for (let j = 0; j < 3; j++) { v.copy(SOLE[j]).applyQuaternion(q1).add(c); for (let k = 0, o = j * KP * 5; k < cnt[j]; k++, o += 5) { const e = PL[o + 3] + r * RS[j] - b - PL[o] * (v.x + s.x) - PL[o + 1] * (v.y + s.y) - PL[o + 2] * (v.z + s.z); if (e > 0.0005) { s.x += PL[o] * e; s.y += PL[o + 1] * e; s.z += PL[o + 2] * e; mv = Math.max(mv, e); } } } if (mv < 0.001) break; }
           far = Math.hypot(s.x - x0, s.y - y0, s.z - z0); }
@@ -61,7 +61,7 @@ export function createFit({ group, legs, Q, P, contact }) {
     after() { for (const l of legs) l.L.sub(given[l.i]); },
 
     /** After the legs are solved: which of them have to be solved again with a new l.sv (swing about the line from shoulder or hip to the paw) or push. */
-    limbs(dt, wet, rest, solve) {
+    limbs(dt, wet, rest, tight, solve) {
       const rise = 0.03 + 5 * dt;
       for (const l of legs) { const id = l.g.idx, i = l.i, r = JR[i], A = P[id[l.fore ? 1 : 0]], K = P[id[l.fore ? 2 : 1]], W = P[id[l.fore ? 3 : 2]], T = P[id[l.fore ? 4 : 3]];
         for (let turn = 0; turn < 2; turn++) {
@@ -69,11 +69,11 @@ export function createFit({ group, legs, Q, P, contact }) {
             t.subVectors(K, A); t.addScaledVector(s, -t.dot(s)).multiplyScalar(lever); w.crossVectors(s, t).multiplyScalar(-1); const e = inTorso(p, rr) - rest0[i][slot] - 0.004; let ex = e; if (e > 0) { const g = n.dot(w); ask(e * g / (g * g + 0.004)); }
             world(c, p); const m = contact.planes(c, rr, 0, PL, 0, KP, 0.2, wet); for (let k = 0; k < m; k++) { const o = k * 5, q = -PL[o + 4] - 0.004; if (q <= 0) continue; if (q > ex) ex = q; n.set(PL[o], PL[o + 1], PL[o + 2]).applyQuaternion(gi); const g = n.dot(w); ask(q * g / (g * g + 0.004)); } if (ex > info.self) info.self = ex; };
           probe(K, r[0], 1, 0); probe(f1.copy(K).lerp(W, 0.45), r[1], 0.55, 1);
-          let shove = false; if (l.fore || rest < 0.02 /* she sits and lies on her hocks: folded thighs may press */) for (const [p, rr, slot] of [[W, r[2], 2], [T, r[3], 3]]) { const e = inTorso(p, rr) - rest0[i][slot] - 0.004; if (e > 0) { if (n.y < 0) { fit.y = Math.min(0.6, fit.y - Math.min(e, 0.25 * dt + 0.01) * n.y * (1 - rest)); n.y = 0; } /* squeezed between chest and wood: the chest gives way, not the paw */ given[i].addScaledVector(n, Math.min(e, 0.1)); l.L.addScaledVector(n, Math.min(e, 0.1)); push[i].copy(given[i]); shove = true; if (e > stuck) stuck = e; } }
+          let shove = false; if (l.fore || rest < 0.02 /* she sits and lies on her hocks: folded thighs may press */) for (const [p, rr, slot] of [[W, r[2], 2], [T, r[3], 3]]) { const e = inTorso(p, rr) - rest0[i][slot] - 0.004; if (e > 0) { if (n.y < 0 && tight) { fit.y = Math.min(0.6, fit.y - Math.min(e, 0.25 * dt + 0.01) * n.y); n.y = 0; } /* squeezed between chest and wood: the chest gives way, not the paw */ if (e > stuck) stuck = e; if (l.stance) continue; /* a planted paw never slides: it is asked to step (l.stuck) */ given[i].addScaledVector(n, Math.min(e, 0.1)); l.L.addScaledVector(n, Math.min(e, 0.1)); push[i].copy(given[i]); shove = true; } }
           const ask1 = (hi + lo) * (l.fore ? 1 : 1 - rest), d = ask1 * (0.12 + 0.5 * Math.min(1, Math.abs(ask1) / 0.12)); /* a deep one at once, a graze softly */ if (hi > 0.004 || lo < -0.004) hold[i] = 0; if (Math.abs(d) < 0.002 && !shove) break; sv[i] = l.sv = cl(sv[i] + d, -1.1, 1.1); solve(l);
         } if (stuck > 0.03 || (l.stance && Math.abs(sv[i]) > 1.05)) l.stuck = true; }
       // legs against each other: forepaws, hind paws, and fore against hind on each side. Who is in the air gives way
-      for (const [a, b] of PAIRS) { const L1 = legs[a], L2 = legs[b]; if (rest > 0.02 && !(L1.fore && L2.fore)) continue; const thigh = !L1.fore && !L2.fore ? -1 : 0; for (let j = thigh; j < 2; j++) for (let k = thigh; k < 2; k++) { if (j + k === -2) continue; const e = segs(L1, j, L2, k) - 0.003; if (e <= 0) continue; const m1 = L1.stance && !L2.stance ? 0 : L2.stance && !L1.stance ? 1 : 0.5; if (e > 0.03 && m1 === 0.5) (Math.hypot(L1.L.x - L1.nx, L1.L.z - L1.nz) > Math.hypot(L2.L.x - L2.nx, L2.L.z - L2.nz) ? L1 : L2).stuck = true; for (const [l, m, sg] of [[L1, m1, 1], [L2, 1 - m1, -1]]) if (m) { const h = Math.min(e, 0.04 + 1.5 * dt) * m * sg; f1.copy(n).multiplyScalar(h); given[l.i].add(f1); l.L.add(f1); push[l.i].copy(given[l.i]); solve(l); } } }
+      for (const [a, b] of PAIRS) { const L1 = legs[a], L2 = legs[b]; if (rest > 0.02 && !(L1.fore && L2.fore)) continue; const thigh = !L1.fore && !L2.fore ? -1 : 0; for (let j = thigh; j < 2; j++) for (let k = thigh; k < 2; k++) { if (j + k === -2) continue; const e = segs(L1, j, L2, k) - 0.003; if (e <= 0) continue; const m1 = L1.stance && !L2.stance ? 0 : L2.stance && !L1.stance ? 1 : 0.5; if (L1.stance && L2.stance) { if (e > 0.03) (Math.hypot(L1.L.x - L1.nx, L1.L.z - L1.nz) > Math.hypot(L2.L.x - L2.nx, L2.L.z - L2.nz) ? L1 : L2).stuck = true; continue; } for (const [l, m, sg] of [[L1, m1, 1], [L2, 1 - m1, -1]]) if (m) { const h = Math.min(e, 0.04 + 1.5 * dt) * m * sg; f1.copy(n).multiplyScalar(h); given[l.i].add(f1); l.L.add(f1); push[l.i].copy(given[l.i]); solve(l); } } }
     },
 
     /** Head and neck: true = turn them once more with the new fit.hy, fit.hp. */

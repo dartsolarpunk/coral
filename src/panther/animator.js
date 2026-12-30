@@ -43,7 +43,7 @@ export function createAnimator(ctx, { bones, group }) {
   const setL = (i, q) => { bone[i].quaternion.copy(q); };
   const surfClimb = (x, z, R, lift, out, qo, l) => { // point on the bark: x is arc length around the trunk; l.off, l.tilt = how the real wood differs from the pipe there
     const a = cl(x / R, -1.5, 1.5), r = R + lift + l.off; out.set(Math.sin(a) * r, Math.cos(a) * r - R, z); qYPR(q1, 0, 0, -a); qo.copy(l.tilt).multiply(q1).multiply(qYPR(q2, (l.fore ? -0.28 : 0.12) * l.side, 0, 0)); };
-  const feelBark = (l, x, z, R) => { const a = cl(x / R, -1.5, 1.5); v3.set(Math.sin(a), Math.cos(a), 0); v2.set(v3.x * R, v3.y * R - R, z); const h = contact.bark(v2, v3, nB, l.offT); l.offT = h ?? 0; if (h === null) l.tiltT.identity(); else { if (nB.dot(v3) < 0.55) nB.lerp(v3, 0.5).normalize(); l.tiltT.setFromUnitVectors(v3, nB); } }, nB = V3();
+  const feelBark = (l, x, z, R) => { const a = cl(x / R, -1.5, 1.5); v3.set(Math.sin(a), Math.cos(a), 0); v2.set(v3.x * R, v3.y * R - R, z); const h = contact.bark(v2, v3, nB, l.offT); l.offT = h ?? l.offT * 0.9; if (h === null) l.tiltT.identity(); else { if (nB.dot(v3) < 0.55) nB.lerp(v3, 0.5).normalize(); l.tiltT.setFromUnitVectors(v3, nB); } }, nB = V3();
   function lockGround(l, x, z, yHint) { ground(x, z, yHint); l.N.copy(hit.n); l.W.set(x, hit.y, z).addScaledVector(l.N, l.g.padY); l.gyW = hit.y; return hit.s; }
   function flatQ(out, N, yaw) { q1.setFromUnitVectors(Y0, N); return out.copy(Gqi).multiply(q1).multiply(qYPR(q2, yaw, 0, 0)); }
   function beginSwing(l, rate) { l.stuck = false; l.stance = false; l.s = 0; l.rate = rate; l.pLift = l.p; l.a.copy(l.L); l.aq.copy(l.Lq); l.gy0 = l.gyW ?? gp.y; l.age = 0; v1.copy(l.L).applyMatrix4(group.matrixWorld); l.h0 = cl(v1.y - l.gy0 - l.g.padY * l.N.y, 0, 0.6); }
@@ -228,7 +228,7 @@ export function createAnimator(ctx, { bones, group }) {
     v2.set(B[AX] + fit.fit.x, 0.665 + B[AY] + fit.fit.y + (terrY - drop - 0.05 * land) * wg + sq * (1 - w[2] - w[4]), -0.04 + B[AZ]).sub(P[SP[3]]); for (let i = 0; i < 6; i++) P[SP[i]].add(v2);
     bone[SP[0]].position.copy(P[SP[0]]); bone[SP[0]].quaternion.copy(Q[SP[0]]); for (let i = 1; i < 6; i++) { q3.copy(Q[SP[i - 1]]).conjugate().multiply(Q[SP[i]]); bone[SP[i]].quaternion.copy(q3); } };
     const wet = M === 'swim', rush = w[MODES[M]] < 0.97 || M === 'air'; place(); for (let k = 0; k < 2 && fit.torso(dt, wet, rush); k++) place(); fit.paws(dt, M === 'climb' && !onRock ? 0.012 : 0.004, wet, rush);
-    legsSolve(dt, st, br, legs); fit.limbs(dt, wet, Math.max(iw.sit, iw.lie), (l) => { one[0] = l; legsSolve(0, st, br, one); }); fit.after(); headSolve(dt, st, tiltF, sh); for (let k = 0; k < 2 && fit.head(dt, wet); k++) headSolve(0, st, tiltF, sh); tailSolve(dt, st, sp, sh); faceSolve(dt, st, br, sh);
+    legsSolve(dt, st, br, legs); fit.limbs(dt, wet, Math.max(iw.sit, iw.lie), M === 'climb', (l) => { one[0] = l; legsSolve(0, st, br, one); }); fit.after(); headSolve(dt, st, tiltF, sh); for (let k = 0; k < 2 && fit.head(dt, wet); k++) headSolve(0, st, tiltF, sh); tailSolve(dt, st, sp, sh); faceSolve(dt, st, br, sh);
     info.gait = M !== 'ground' ? M : !moving ? (iw.lie > 0.5 ? 'lie' : iw.sit > 0.5 ? 'sit' : 'stand') : wG > 0.5 ? 'gallop' : wT > 0.5 ? 'trot' : 'walk'; info.phase = phi; info.freq = gait.freq; info.duty = gait.duty; info.exertion = exert; info.breath = br; info.speed = sp; info.drop = drop; info.roaring = roarT >= 0;
   }
 
