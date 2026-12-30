@@ -104,7 +104,7 @@ export async function createMayhem(ctx, { model, animator } = {}) {
   const wounds = new Map(), spalls = new WeakMap(), molten = []; let dripT = 0, patchT = 0;
   /** Burning wood round the cut: small flames that stay a moment, and in the end the whole tree. */
   function wound(k, hit, n, dt) {
-    let w = wounds.get(k); if (!w) wounds.set(k, (w = { p: V(), n: V(), t: 0, k: 0, cook: 0, seed: R(), r: k.r || 0.15 })); w.p.copy(hit).addScaledVector(n, 0.02); w.n.copy(n); w.t = 1.6 + Math.min(2.6, w.cook * 0.5); w.cook += dt; if (!fires.dry()) { w.cook = Math.min(w.cook, 1); return; } const need = clamp((k.need || 3) * 0.55, 2.1, 9);
+    let w = wounds.get(k); if (!w) wounds.set(k, (w = { p: V(), n: V(), t: 0, k: 0, cook: 0, seed: R(), r: k.r || 0.15 })); w.p.copy(hit).addScaledVector(n, 0.02); w.n.copy(n); w.t = 1.6 + Math.min(2.6, w.cook * 0.5); w.cook += dt; if (!fires.dry()) { w.cook = Math.min(w.cook, 1); return; } const need = clamp((k.need || 3) * 0.3, 2, 9);
     if (w.cook > need && !w.lit) { let f = null; if (k.what === 'tree' && !k.tough) f = fires.tree(k.plant, k.ref, hit.clone()); else if (k.what === 'part') f = fires.part(k.part, { hit: hit.clone() }); else if (k.body && (k.frag || k.body.saw)) f = catchFire(k.body); w.lit = !!f; w.cook = f ? w.cook : need * 0.8; if (f && k.what === 'tree') hint('treefire', 'The tree has caught fire', 'Keep clear until it burns out'); }
   }
   /** A boulder that is getting hot sheds pebbles, more and bigger ones the nearer it is to bursting. */
