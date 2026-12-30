@@ -7,17 +7,25 @@ import { height, normal, waterLevel } from '../world/layout.js';
 import { clamp } from './util.js';
 
 const V = () => new THREE.Vector3(); const t1 = V(), t2 = V(), t3 = V(), t4 = V();
-const CELL = 8, MARGIN = 1.5;         // statics are indexed 1.5 m beyond their box, so near() sees everything a 1.5 m step can reach
+const CELL = 4, MARGIN = 1.5;         // statics are indexed 1.5 m beyond their box, so near() sees everything a 1.5 m step can reach
 const HG = 0.5, HN = 801, HO = 200;   // lazy height cache for rays: 0.5 m cells over +-200 m
 export const GROUP = { WORLD: 1, PANTHER: 2, LOOSE: 4 }; // cannon collision groups: statics+default, the panther's kinematic spheres, bodies that carry a solid proxy
 
+/** Does the segment o + dir*[0,max] touch the box grown by r? */
+function rayBox(o, d, max, r, bb) {
+  let a = 0, b = max, k, u, v; const m = bb.min, M = bb.max;
+  if (Math.abs(d.x) < 1e-7) { if (o.x < m.x - r || o.x > M.x + r) return false; } else { k = 1 / d.x; u = (m.x - r - o.x) * k; v = (M.x + r - o.x) * k; if (u > v) { const w = u; u = v; v = w; } if (u > a) a = u; if (v < b) b = v; if (a > b) return false; }
+  if (Math.abs(d.y) < 1e-7) { if (o.y < m.y - r || o.y > M.y + r) return false; } else { k = 1 / d.y; u = (m.y - r - o.y) * k; v = (M.y + r - o.y) * k; if (u > v) { const w = u; u = v; v = w; } if (u > a) a = u; if (v < b) b = v; if (a > b) return false; }
+  if (Math.abs(d.z) < 1e-7) return o.z >= m.z - r && o.z <= M.z + r; k = 1 / d.z; u = (m.z - r - o.z) * k; v = (M.z + r - o.z) * k; if (u > v) { const w = u; u = v; v = w; } return Math.max(a, u) <= Math.min(b, v);
+}
 const NONE = [], GN = [0, 1, 0], GP = V();
 
 export class Physics {
   constructor(ctx) {
-    this.ctx = ctx; this.statics = []; this.grid = new Map(); this.dynamics = []; this.CANNON = CANNON; this._hg = new Float32Array(HN * HN).fill(NaN); this._acc = 0; this._hits = []; this._pool = [];
+    this.ctx = ctx; this.statics = []; this.grid = new Map(); this.gridB = new Map(); /* only statics with a cannon body */ this.dynamics = []; this.CANNON = CANNON; this._hg = new Float32Array(HN * HN).fill(NaN); this._acc = 0; this._hits = []; this._pool = []; this._cand = []; this._ray = 0;
     const w = (this.world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.81, 0) }));
     w.allowSleep = true; w.broadphase = new CANNON.NaiveBroadphase(); w.broadphase.collisionPairs = (wd, p1, p2) => this._pairs(wd, p1, p2); w.solver.iterations = 8;
+    w.collisionMatrix = new CANNON.ObjectCollisionMatrix(); w.collisionMatrixPrevious = new CANNON.ObjectCollisionMatrix(); // sparse: the default one copies 430 x 430 / 2 numbers every step
     w.defaultContactMaterial.friction = 0.45; w.defaultContactMaterial.restitution = 0.15;
     // Terrain: a stand-in shape whose contacts come straight from groundY(). cannon's own heightfield builds convex prisms per
     // contact and cost ~3 ms a frame; this is one height + normal per sphere, or per box corner.
@@ -29,9 +37,9 @@ export class Physics {
 
   /** Broadphase over what can move: moving pairs, plus each awake dynamic body against the ground and the statics of its own grid cell. */
   _pairs(world, p1, p2) {
-    const bp = world.broadphase; if (bp.dirty || this._nb !== world.bodies.length) { this._nb = world.bodies.length; bp.dirty = false; const reg = new Set(this.statics.map((s) => s.body)); this._movers = world.bodies.filter((b) => b.type !== 2); this._loose = world.bodies.filter((b) => b.type === 2 && !reg.has(b) && b.collisionFilterMask !== 0); }
-    const M = this._movers; for (let i = 0; i < M.length; i++) { const a = M[i]; for (let j = i + 1; j < M.length; j++) if (bp.needBroadphaseCollision(a, M[j])) bp.intersectionTest(a, M[j], p1, p2);
-      if (a.type !== 1 || a.sleepState === 2) continue; for (const b of this._loose) if (bp.needBroadphaseCollision(a, b)) bp.intersectionTest(a, b, p1, p2); for (const s of this.near(a.position.x, a.position.z)) if (s.body && s.enabled && bp.needBroadphaseCollision(a, s.body)) bp.intersectionTest(a, s.body, p1, p2); }
+    const bp = world.broadphase; if (this._nb !== world.bodies.length) { this._nb = world.bodies.length; /* not bp.dirty: cannon sets that on every step */ const reg = new Set(this.statics.map((s) => s.body)); this._movers = world.bodies.filter((b) => b.type !== 2); this._loose = world.bodies.filter((b) => b.type === 2 && !reg.has(b) && b.collisionFilterMask !== 0); }
+    const M = this._movers; for (let i = 0; i < M.length; i++) { const a = M[i]; const ap = a.position, ar = a.boundingRadius; for (let j = i + 1; j < M.length; j++) { const b = M[j], q = ar + b.boundingRadius + 0.1, bq = b.position; if (Math.abs(ap.x - bq.x) < q && Math.abs(ap.z - bq.z) < q && bp.needBroadphaseCollision(a, b)) bp.intersectionTest(a, b, p1, p2); }
+      if (a.type !== 1 || a.sleepState === 2) continue; for (const b of this._loose) if (bp.needBroadphaseCollision(a, b)) bp.intersectionTest(a, b, p1, p2); for (const s of this.gridB.get(Math.floor(a.position.x / CELL) * 4096 + Math.floor(a.position.z / CELL)) || NONE) if (s.body && s.enabled && bp.needBroadphaseCollision(a, s.body)) bp.intersectionTest(a, s.body, p1, p2); }
   }
 
   /** Terrain height from a lazily filled 0.5 m grid. Cheap; for rays and rough tests (use layout.height for feet). */
@@ -60,22 +68,21 @@ export class Physics {
   _bounds(s) {
     const bb = s.bb;
     if (s.type === 'field') bb.copy(s.box);
-    else if (s.type === 'capsule') bb.makeEmpty().expandByPoint(s.a).expandByPoint(s.b).expandByScalar(Math.max(s.r, s.r2));
+    else if (s.type === 'capsule') { const a = s.a, b = s.b, r = Math.max(s.r, s.r2); bb.min.set(Math.min(a.x, b.x) - r, Math.min(a.y, b.y) - r, Math.min(a.z, b.z) - r); bb.max.set(Math.max(a.x, b.x) + r, Math.max(a.y, b.y) + r, Math.max(a.z, b.z) + r); }
     else if (s.type === 'sphere') bb.setFromCenterAndSize(s.c, t1.setScalar(s.r * 2));
     else if (s.type === 'ellipsoid') { const r = s.radii; t2.set(r.x, 0, 0).applyQuaternion(s.q); t3.set(t2.x * t2.x, t2.y * t2.y, t2.z * t2.z); t2.set(0, r.y, 0).applyQuaternion(s.q); t3.x += t2.x * t2.x; t3.y += t2.y * t2.y; t3.z += t2.z * t2.z; t2.set(0, 0, r.z).applyQuaternion(s.q); t3.x += t2.x * t2.x; t3.y += t2.y * t2.y; t3.z += t2.z * t2.z; t2.set(Math.sqrt(t3.x), Math.sqrt(t3.y), Math.sqrt(t3.z)); bb.min.copy(s.c).sub(t2); bb.max.copy(s.c).add(t2); } // exact box, so bb.max.y is the true top
     else { const h = s.half; t2.set(0, 0, 0); for (let k = 0; k < 4; k++) { t1.set(h.x, k & 1 ? h.y : -h.y, k & 2 ? h.z : -h.z).applyQuaternion(s.q); t2.set(Math.max(t2.x, Math.abs(t1.x)), Math.max(t2.y, Math.abs(t1.y)), Math.max(t2.z, Math.abs(t1.z))); } bb.min.copy(s.c).sub(t2); bb.max.copy(s.c).add(t2); }
   }
-  _index(s) {
-    const c = [Math.floor((s.bb.min.x - MARGIN) / CELL), Math.floor((s.bb.max.x + MARGIN) / CELL), Math.floor((s.bb.min.z - MARGIN) / CELL), Math.floor((s.bb.max.z + MARGIN) / CELL)]; const o = s.cells;
-    if (o) { if (o[0] === c[0] && o[1] === c[1] && o[2] === c[2] && o[3] === c[3]) return; this._unindex(s); }
-    s.cells = c; for (let i = c[0]; i <= c[1]; i++) for (let j = c[2]; j <= c[3]; j++) { const k = i * 4096 + j; let l = this.grid.get(k); if (!l) this.grid.set(k, (l = [])); l.push(s); }
+  _index(s) { // a little slack past the margin, so a swaying branch does not hop between cells
+    if (s.cells) this._unindex(s); const m = MARGIN + 0.4, b = s.bb, c = [Math.floor((b.min.x - m) / CELL), Math.floor((b.max.x + m) / CELL), Math.floor((b.min.z - m) / CELL), Math.floor((b.max.z + m) / CELL)];
+    s.cells = c; for (let i = c[0]; i <= c[1]; i++) for (let j = c[2]; j <= c[3]; j++) { const k = i * 4096 + j; let l = this.grid.get(k); if (!l) this.grid.set(k, (l = [])); l.push(s); if (s.body) { l = this.gridB.get(k); if (!l) this.gridB.set(k, (l = [])); l.push(s); } }
   }
-  _unindex(s) { const c = s.cells; if (!c) return; for (let i = c[0]; i <= c[1]; i++) for (let j = c[2]; j <= c[3]; j++) { const l = this.grid.get(i * 4096 + j), k = l ? l.indexOf(s) : -1; if (k >= 0) l.splice(k, 1); } s.cells = null; }
-  removeStatic(s) { this.statics = this.statics.filter((x) => x !== s); this._unindex(s); if (s.body) this.world.removeBody(s.body); }
+  _unindex(s) { const c = s.cells; if (!c) return; for (let i = c[0]; i <= c[1]; i++) for (let j = c[2]; j <= c[3]; j++) { for (const g of [this.grid, this.gridB]) { const l = g.get(i * 4096 + j), k = l ? l.indexOf(s) : -1; if (k >= 0) l.splice(k, 1); } } s.cells = null; }
+  removeStatic(s) { this.statics = this.statics.filter((x) => x !== s); this._unindex(s); if (s.body) { this.world.removeBody(s.body); this._nb = -1; } }
   /** Move a static (gate, seesaw plank, swaying branch). Pass new c/q or a/b (or mutate them and pass {}). Cheap; call every frame if needed. */
   moveStatic(s, patch) {
-    Object.assign(s, patch); if (s.q) s.qi.copy(s.q).invert(); this._bounds(s); const c = s.cells;
-    if (!c || Math.floor((s.bb.min.x - MARGIN) / CELL) !== c[0] || Math.floor((s.bb.max.x + MARGIN) / CELL) !== c[1] || Math.floor((s.bb.min.z - MARGIN) / CELL) !== c[2] || Math.floor((s.bb.max.z + MARGIN) / CELL) !== c[3]) this._index(s);
+    if (patch) Object.assign(s, patch); if (s.q) s.qi.copy(s.q).invert(); this._bounds(s); const c = s.cells;
+    if (!c || Math.floor((s.bb.min.x - MARGIN) / CELL) < c[0] || Math.floor((s.bb.max.x + MARGIN) / CELL) > c[1] || Math.floor((s.bb.min.z - MARGIN) / CELL) < c[2] || Math.floor((s.bb.max.z + MARGIN) / CELL) > c[3]) this._index(s);
     if (s.body && s.c) { s.body.position.copy(s.c); if (s.q) s.body.quaternion.copy(s.q); s.body.aabbNeedsUpdate = true; }
   }
   _rigidStatic(s) {
@@ -85,7 +92,7 @@ export class Physics {
     else if (s.type === 'ellipsoid') { // a few spheres along the longest axis
       const r = s.radii, ax = r.x >= r.z ? 'x' : 'z', m = Math.min(r.x, r.y, r.z), L = Math.max(0, r[ax] - m); for (const k of [-1, 0, 1]) b.addShape(new CANNON.Sphere(m), new CANNON.Vec3(ax === 'x' ? k * L : 0, 0, ax === 'z' ? k * L : 0)); b.position.copy(s.c); b.quaternion.copy(s.q);
     } else { const len = s.a.distanceTo(s.b), n = Math.min(8, Math.max(1, Math.ceil(Math.min(len, 4) / Math.max(s.r, 0.3)))); for (let i = 0; i <= n; i++) { const t = (i / n) * Math.min(1, 4 / len); t1.lerpVectors(s.a, s.b, t); b.addShape(new CANNON.Sphere(s.r + (s.r2 - s.r) * t), cv(t1)); } }
-    this.world.addBody(b); s.body = b; this._nb = -1;
+    this.world.addBody(b); s.body = b; this._nb = -1; if (s.cells) { this._unindex(s); this._index(s); }
   }
 
   /** Signed distance from p to a static. */
@@ -93,25 +100,27 @@ export class Physics {
     switch (s.type) {
       case 'sphere': return p.distanceTo(s.c) - s.r;
       case 'field': return s.dist(p);
-      case 'capsule': { t1.subVectors(s.b, s.a); t2.subVectors(p, s.a); const h = clamp(t2.dot(t1) / t1.lengthSq()); return t2.addScaledVector(t1, -h).length() - (s.r + (s.r2 - s.r) * h); }
+      case 'capsule': { if (s.skin) return s.skin(s, p); /* a trunk that is not round brings its own distance */ t1.subVectors(s.b, s.a); t2.subVectors(p, s.a); const h = clamp(t2.dot(t1) / t1.lengthSq()); return t2.addScaledVector(t1, -h).length() - (s.r + (s.r2 - s.r) * h); }
       case 'ellipsoid': { t1.subVectors(p, s.c).applyQuaternion(s.qi); const r = s.radii, k0 = Math.hypot(t1.x / r.x, t1.y / r.y, t1.z / r.z), k1 = Math.hypot(t1.x / (r.x * r.x), t1.y / (r.y * r.y), t1.z / (r.z * r.z)); return k1 < 1e-6 ? -Math.min(r.x, r.y, r.z) : (k0 * (k0 - 1)) / k1; }
       case 'box': { t1.subVectors(p, s.c).applyQuaternion(s.qi); const x = Math.abs(t1.x) - s.half.x, y = Math.abs(t1.y) - s.half.y, z = Math.abs(t1.z) - s.half.z; return Math.hypot(Math.max(x, 0), Math.max(y, 0), Math.max(z, 0)) + Math.min(Math.max(x, y, z), 0); }
     }
     return 1e9;
   }
-  sdfNormal(s, p, out = V()) { const e = s.type === 'field' ? 0.14 : 0.01, q = t3; /* rough rock: the slope a paw feels, not every grain */ const f = (x, y, z) => this.sdf(s, q.set(p.x + x, p.y + y, p.z + z)); return out.set(f(e, 0, 0) - f(-e, 0, 0), f(0, e, 0) - f(0, -e, 0), f(0, 0, e) - f(0, 0, -e)).normalize(); }
+  sdfNormal(s, p, out = V()) {
+    if (s.type === 'capsule' && !s.skin) { t1.subVectors(s.b, s.a); t2.subVectors(p, s.a); t2.addScaledVector(t1, -clamp(t2.dot(t1) / t1.lengthSq())); const l = t2.length(); if (l > 1e-5) return out.copy(t2).multiplyScalar(1 / l); }
+    const e = s.type === 'field' ? 0.14 : s.skin ? 0.05 : 0.01, q = t3; /* rough rock: the slope a paw feels, not every grain */ const f = (x, y, z) => this.sdf(s, q.set(p.x + x, p.y + y, p.z + z)); return out.set(f(e, 0, 0) - f(-e, 0, 0), f(0, e, 0) - f(0, -e, 0), f(0, 0, e) - f(0, 0, -e)).normalize(); }
   /** Statics whose cell contains x,z. Do not mutate. */
   near(x, z) { return this.grid.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) || NONE; }
 
   /** Push a sphere out of every static. Mutates pos. Returns [{s, n:Vector3, depth}], valid until the next call. */
   resolveSphere(pos, r, filter) {
-    const hits = this._hits; hits.length = 0; for (let it = 0; it < 3; it++) { let any = false; for (const s of this.near(pos.x, pos.z)) { if (!s.enabled || (filter && !filter(s))) continue; const d = this.sdf(s, pos) - r; if (d < 0) { let h = it === 0 || hits.length < 8 ? (this._pool[hits.length] ||= { s: null, n: V(), depth: 0 }) : null; const n = h ? h.n : t4; this.sdfNormal(s, pos, n); pos.addScaledVector(n, -d); if (h) { h.s = s; h.depth = -d; if (it === 0 || !hits.some((q) => q.s === s)) hits.push(h); } any = true; } } if (!any) break; } return hits;
+    const hits = this._hits; hits.length = 0; for (let it = 0; it < 3; it++) { let any = false; for (const s of this.near(pos.x, pos.z)) { const bb = s.bb; if (pos.y - r > bb.max.y || pos.y + r < bb.min.y || pos.x - r > bb.max.x || pos.x + r < bb.min.x || pos.z - r > bb.max.z || pos.z + r < bb.min.z || !s.enabled || (filter && !filter(s))) continue; const d = this.sdf(s, pos) - r; if (d < 0) { let h = it === 0 || hits.length < 8 ? (this._pool[hits.length] ||= { s: null, n: V(), depth: 0 }) : null; const n = h ? h.n : t4; this.sdfNormal(s, pos, n); pos.addScaledVector(n, -d); if (h) { h.s = s; h.depth = -d; if (it === 0 || !hits.some((q) => q.s === s)) hits.push(h); } any = true; } } if (!any) break; } return hits;
   }
   /** Highest walkable support at x,z at or below y+step. {y, n:Vector3, s:static|null}. Pass your own out in hot code. */
   groundAt(x, z, y = 1e3, step = 0.45, out = { y: 0, n: V(), s: null }, filter) {
     out.y = height(x, z); out.s = null; const n = normal(x, z, 0.35, GN); out.n.set(n[0], n[1], n[2]); const p = GP;
     for (const s of this.near(x, z)) {
-      if (!s.enabled || !s.walkable || x < s.bb.min.x || x > s.bb.max.x || z < s.bb.min.z || z > s.bb.max.z || (filter && !filter(s))) continue;
+      if (x < s.bb.min.x || x > s.bb.max.x || z < s.bb.min.z || z > s.bb.max.z || y + step < s.bb.min.y || !s.enabled || !s.walkable || (filter && !filter(s))) continue;
       p.set(x, Math.min(s.bb.max.y + 0.05, y + step), z); let d = 0; if (p.y <= out.y) continue;
       for (let i = 0; i < 24; i++) { d = this.sdf(s, p); if (d < 0.01) break; p.y -= Math.max(d, 0.01); if (p.y < out.y) break; }
       if (d < 0.02 && p.y > out.y && d > -0.05) { const nn = this.sdfNormal(s, p, t4); if (nn.y > 0.25) { out.y = p.y; out.n.copy(nn); out.s = s; } }
@@ -120,8 +129,10 @@ export class Physics {
   }
   /** Ray (thick by r) against terrain + statics by sphere tracing. dir normalised. Returns {t, point, s|null} or null. Pass out to avoid garbage. */
   raycast(o, dir, max, r = 0.05, filter, out) {
-    const p = out?.point || V(); let t = 0;
-    for (let i = 0; i < 80 && t < max; i++) { p.copy(o).addScaledVector(dir, t); let d = (p.y - this.groundY(p.x, p.z)) * 0.6, hit = null; for (const s of this.near(p.x, p.z)) { if (!s.enabled || (filter && !filter(s))) continue; const q = this.sdf(s, p); if (q < d) { d = q; hit = s; } } if (d < r) { if (!out) return { t, point: p, s: hit }; out.t = t; out.s = hit; return out; } t += Math.max(0.03, Math.min(d - r * 0.5, MARGIN - 0.1)); }
+    const p = out?.point || V(), C = this._cand; let t = 0, n = 0, last = NaN; const id = ++this._ray;
+    // gather what the thick ray can touch at all, then trace only that
+    for (let q = 0; ; q = Math.min(q + 0.9, max)) { const x = o.x + dir.x * q, z = o.z + dir.z * q, k = Math.floor(x / CELL) * 4096 + Math.floor(z / CELL); if (k !== last) { last = k; const l = this.grid.get(k); if (l) for (let i = 0; i < l.length; i++) { const s = l[i]; if (s._ray === id) continue; s._ray = id; if (!s.enabled || !rayBox(o, dir, max, r + 0.02, s.bb) || (filter && !filter(s))) continue; C[n++] = s; } } if (q >= max) break; }
+    for (let i = 0; i < 90 && t < max; i++) { p.copy(o).addScaledVector(dir, t); let d = (p.y - this.groundY(p.x, p.z)) * 0.6, hit = null; for (let k = 0; k < n; k++) { const q = this.sdf(C[k], p); if (q < d) { d = q; hit = C[k]; } } if (d < r) { if (!out) return { t, point: p, s: hit }; out.t = t; out.s = hit; return out; } t += Math.max(0.03, Math.min(d - r * 0.5, 1.4)); }
     return null;
   }
 
@@ -136,9 +147,9 @@ export class Physics {
     b.collisionFilterGroup = o.solid ? GROUP.LOOSE : GROUP.WORLD; b.collisionFilterMask = o.solid ? GROUP.WORLD | GROUP.LOOSE : -1;
     if (o.solid) { const q = o.solid, c = object.position, base = { rigid: false, tag: o.tag || 'loose', climbable: false, dyn: b }; b.proxy = q.type === 'box' ? this.addStatic({ type: 'box', c: c.clone(), half: q.half.clone(), q: object.quaternion.clone() }, base) : this.addStatic({ type: 'capsule', a: q.a.clone().applyQuaternion(object.quaternion).add(c), b: q.b.clone().applyQuaternion(object.quaternion).add(c), r: q.r }, base); b.proxy.vel = V(); }
     if (o.onHit) b.addEventListener('collide', (e) => { const v = Math.abs(e.contact.getImpactVelocityAlongNormal()); if (v > 0.8) o.onHit(v, e.body); });
-    this.world.addBody(b); this.dynamics.push(b); return b;
+    this.world.addBody(b); this._nb = -1; this.dynamics.push(b); return b;
   }
-  removeDynamic(b) { this.world.removeBody(b); if (b.proxy) this.removeStatic(b.proxy); this.dynamics = this.dynamics.filter((x) => x !== b); }
+  removeDynamic(b) { this.world.removeBody(b); this._nb = -1; if (b.proxy) this.removeStatic(b.proxy); this.dynamics = this.dynamics.filter((x) => x !== b); }
 
   /** Buoyancy, water drag and wind. Runs before every fixed step because cannon clears forces after each one. */
   _forces(h) {

@@ -1,4 +1,4 @@
-// Plant "factory": textures, leaf/frond/undergrowth geometry and procedural tree skeletons.
+// Plant "factory": leaf and frond textures, bark textures, foliage geometry. The wood itself is baked (treegen.js reads it).
 // Pure construction, no per-frame work. plants.js places the results, simulates and draws them.
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep, rng } from '../core/util.js';
@@ -7,12 +7,13 @@ import { clamp, lerp, smoothstep, rng } from '../core/util.js';
 const canvas = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d', { willReadFrequently: true }); return c; }; // CPU canvas: we read every pixel back
 const rgb = (c, k = 1, a = 1) => `rgba(${c.map((v) => Math.round(clamp(v * k, 0, 255))).join(',')},${a})`;
 
-/** Texture array layers. Broad species sp has layers sp*3+0 leaf, +1 twig card, +2 cloud card. */
-export const LAYERS = { PALM: 9, FERN: 10, BANANA: 11, EAR: 12, FLOWER: 13, BLADE: 14, COUNT: 15 };
-const SPECIES = [ // painted palette: base colour, half width at the widest point, tooth size, gloss
-  { base: [84, 118, 44], lite: [150, 168, 76], wide: 0.46, tooth: 0.05, n: 13 },
-  { base: [66, 102, 50], lite: [120, 148, 78], wide: 0.40, tooth: 0.0, n: 9 },
-  { base: [94, 126, 50], lite: [164, 178, 88], wide: 0.48, tooth: 0.07, n: 9 },
+/** Texture array layers. Broad species 0..2 have a leaf (0..2) and a card for far clumps (3..5). */
+export const LAYERS = { LEAF: 0, CLOUD: 3, IVY: 6, PALM: 7, FERN: 8, BANANA: 9, EAR: 10, FLOWER: 11, BLADE: 12, COUNT: 13 };
+const SPECIES = [ // painted palette. The leaf outline is geometry (no cut-outs), so the paint only has to cover it
+  { base: [70, 104, 42], lite: [128, 152, 74], wide: 0.6, tooth: 0, n: 9 },   // forest
+  { base: [64, 100, 42], lite: [122, 150, 72], wide: 0.6, tooth: 0, n: 8 },    // the Elder: small, dark, leathery
+  { base: [92, 126, 50], lite: [160, 176, 88], wide: 0.6, tooth: 0, n: 7 },   // bushes
+  { base: [52, 88, 40], lite: [104, 134, 72], wide: 0.7, tooth: 0, n: 5 },   // ivy
 ];
 /** One leaf, base at the bottom centre, tip at the top, filling the square. */
 function paintLeaf(S, sp, r, tone = 1) {
@@ -29,18 +30,10 @@ function paintLeaf(S, sp, r, tone = 1) {
 }
 /** Draws leaf image `im` with its stem at x,y pointing along ang (0 = up). */
 function stamp(g, im, x, y, ang, len, wid, dark = 0) { g.save(); g.translate(x, y); g.rotate(ang); g.filter = 'none'; g.drawImage(im, -wid / 2, -len, wid, len); if (dark) { /* handled by picking a darker source */ } g.restore(); }
-function paintTwig(S, tones, r) { // a twig with ~11 leaves for LOD1 cards
-  const c = canvas(S), g = c.getContext('2d'); const X = (t) => S * (0.5 + 0.03 * Math.sin(t * 5)), Y = (t) => S * (0.98 - 0.62 * t);
-  g.strokeStyle = 'rgb(88,70,44)'; g.lineWidth = S * 0.014; g.beginPath(); g.moveTo(X(0), Y(0)); for (let t = 0; t <= 1; t += 0.1) g.lineTo(X(t), Y(t)); g.stroke();
-  const L = []; for (const s of [-1, 1]) for (const t0 of [0.22, 0.48, 0.74]) { const x0 = X(t0), y0 = Y(t0), a = s * lerp(1.05, 0.6, t0), l = S * lerp(0.36, 0.2, t0); g.lineWidth = S * 0.008; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + Math.sin(a) * l, y0 - Math.cos(a) * l); g.stroke(); for (let k = 0; k < 6; k++) { const q = 0.25 + 0.75 * (k / 5); L.push([x0 + Math.sin(a) * l * q, y0 - Math.cos(a) * l * q, a + (k === 5 ? 0 : (k % 2 ? 1 : -1) * r.range(0.7, 1.15)), r.range(0.2, 0.27)]); } }
-  for (let i = 0; i < 11; i++) { const t = 0.1 + 0.9 * (i / 10), s = i % 2 ? 1 : -1; L.push([X(t), Y(t), i === 10 ? 0 : s * lerp(1.3, 0.5, t) + r.range(-0.2, 0.2), r.range(0.23, 0.3)]); }
-  for (let i = 0; i < 14; i++) L.unshift([X(0.5) + r.range(-0.26, 0.26) * S, Y(0.45) + r.range(-0.24, 0.24) * S, r.range(-1.8, 1.8), 0.24, 1]);
-  for (const [x, y, a, l, d] of L) stamp(g, tones[d ? 0 : 1 + (r() < 0.5 ? 1 : 0)], x, y, a, l * S, l * S * 0.62); return c;
-}
-function paintCloud(S, tones, r, n = 270) { // a whole clump of foliage for the far cards
-  const c = canvas(S), g = c.getContext('2d'); const lobes = []; for (let i = 0; i < 7; i++) { const a = r() * 6.28, d = r.range(0.08, 0.25); lobes.push([0.5 + Math.cos(a) * d, 0.5 + Math.sin(a) * d * 0.8, r.range(0.13, 0.2)]); }
-  const L = []; for (let i = 0; i < n; i++) { const b = r.pick(lobes), a = r() * 6.28, d = Math.sqrt(r()) * b[2]; const x = b[0] + Math.cos(a) * d, y = b[1] + Math.sin(a) * d; L.push([x, y, Math.atan2(x - 0.5, 0.5 - y) + r.range(-0.9, 0.9), r.range(0.075, 0.115), i / n]); }
-  for (const [x, y, a, l, k] of L) stamp(g, tones[k < 0.4 ? 0 : k < 0.72 ? 1 : 2], x * S, y * S, a, l * S, l * S * 0.62); return c;
+/** A clump of small leaves for the far cards: several uneven lobes, holes between them, darker inside. */
+function paintCloud(S, tones, r, n = 620) {
+  const c = canvas(S), g = c.getContext('2d'), lobes = []; for (let i = 0; i < 11; i++) { const a = i * 2.4 + r.range(-0.3, 0.3), d = i < 3 ? r.range(0.02, 0.12) : r.range(0.2, 0.36); lobes.push([0.5 + Math.cos(a) * d, 0.5 + Math.sin(a) * d * 0.8, i < 3 ? 0.17 : r.range(0.06, 0.12)]); }
+  for (let i = 0; i < n; i++) { const k = i / n, b = r.pick(lobes), a = r() * 6.28, d = Math.sqrt(r()) * b[2] * 1.15, x = b[0] + Math.cos(a) * d, y = b[1] + Math.sin(a) * d, l = r.range(0.05, 0.078), out = Math.hypot(x - 0.5, y - 0.5); if (out > 0.46) continue; stamp(g, tones[k < 0.42 ? 0 : k < 0.78 ? 1 : 2], x * S, y * S, Math.atan2(x - 0.5, 0.5 - y) + r.range(-1.1, 1.1), l * S, l * S * 0.55); } return c;
 }
 function paintPinnate(S, r, { pairs, base, lite, prof, w0, droop, stem, fill = 1 }) { // palm and fern fronds: rachis up the middle, base at the bottom
   const c = canvas(S), g = c.getContext('2d'); g.translate(S / 2, S); g.scale(S, -S);
@@ -67,7 +60,8 @@ function paintBlade(S, r) { const c = canvas(S), g = c.getContext('2d'); // left
 /** All foliage in one sRGB texture array. Colour is bled into transparent texels so mips never fringe dark. */
 export async function foliageTexture(S, yieldFn) {
   const r = rng(77), data = new Uint8Array(S * S * 4 * LAYERS.COUNT); const layers = [];
-  for (const sp of SPECIES) { const tones = [0.5, 0.86, 1.12].map((t) => { const c = canvas(S >> 2), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(paintLeaf(S >> 1, sp, r, t), 0, 0, S >> 2, S >> 2); return c; }); layers.push(paintLeaf(S, sp, r), paintTwig(S, tones, r), paintCloud(S, tones, r)); await yieldFn(); }
+  const clouds = []; for (const sp of SPECIES.slice(0, 3)) { const tones = [0.5, 0.86, 1.12].map((t) => { const c = canvas(S >> 2), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(paintLeaf(S >> 1, sp, r, t), 0, 0, S >> 2, S >> 2); return c; }); layers.push(paintLeaf(S, sp, r)); clouds.push(paintCloud(S, tones, r)); await yieldFn(); }
+  layers.push(...clouds, paintLeaf(S, SPECIES[3], r));
   layers[LAYERS.PALM] = paintPinnate(S, r, { pairs: 54, base: [88, 118, 44], lite: [158, 164, 76], w0: 0.0098, droop: 0.4, stem: [150, 146, 78], prof: (t) => Math.pow(Math.sin(Math.PI * clamp(0.1 + 0.88 * t)), 0.55) });
   layers[LAYERS.FERN] = paintPinnate(S, r, { pairs: 30, base: [72, 122, 40], lite: [138, 172, 72], w0: 0.028, droop: 0.1, stem: [96, 92, 44], prof: (t) => Math.pow(1 - t, 0.75) * smoothstep(-0.12, 0.2, t) * 1.05 });
   layers[LAYERS.BANANA] = paintBig(S, r, false); layers[LAYERS.EAR] = paintBig(S, r, true); layers[LAYERS.FLOWER] = paintFlower(S, r); layers[LAYERS.BLADE] = paintBlade(S, r); await yieldFn();
@@ -76,56 +70,62 @@ export async function foliageTexture(S, yieldFn) {
   const t = new THREE.DataArrayTexture(data, S, S, LAYERS.COUNT); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.needsUpdate = true; return t;
 }
 
-/** Fast tileable value-noise field (S x S) with fx, fy cells across the tile, -1..1 */
-function field(S, fx, fy, r) { const g = new Float32Array(fx * fy); for (let i = 0; i < g.length; i++) g[i] = r() * 2 - 1; const o = new Float32Array(S * S); for (let y = 0; y < S; y++) { const v = (y / S) * fy, j = Math.floor(v); let b = v - j; b = b * b * (3 - 2 * b); const j1 = (j + 1) % fy; for (let x = 0; x < S; x++) { const u = (x / S) * fx, i = Math.floor(u); let a = u - i; a = a * a * (3 - 2 * a); const i1 = (i + 1) % fx; o[y * S + x] = lerp(lerp(g[j * fx + i], g[j * fx + i1], a), lerp(g[j1 * fx + i], g[j1 * fx + i1], a), b); } } return o; }
-/** Bark arrays: layer 0 rugged jungle bark, 1 ringed palm, 2 smooth fluted fig. col = albedo + cavity in alpha, nrm = normal xy + roughness + height. */
-export async function barkTextures(S, yieldFn) {
-  const col = new Uint8Array(S * S * 4 * 3), nrm = new Uint8Array(S * S * 4 * 3), r = rng(5);
-  for (let l = 0; l < 3; l++) {
-    const A = field(S, 7, 3, r), B = field(S, 18, 5, r), C = field(S, 44, 14, r), D = field(S, 120, 60, r), E = field(S, 5, 5, r), W = field(S, 4, 6, r), F = field(S, 34, 7, r), H = new Float32Array(S * S);
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = y * S + x, xw = (x + Math.round(W[i] * S * 0.045) + S) % S, k = y * S + xw; let h;
-      if (l === 0) { const rd = 1 - Math.abs(B[k]) * 1.7, plate = Math.pow(clamp(1 - Math.abs(A[k] * 0.7 + B[k] * 0.55) * 2.6), 1.3); h = 0.66 - 0.40 * plate - 0.10 * clamp(rd) + 0.15 * C[k] + 0.12 * F[k] + 0.07 * D[i] - 0.22 * clamp(1 - Math.abs(F[k] + 0.4 * C[k]) * 5) * clamp(0.3 + plate); }
-      else if (l === 1) { const v = (y / S) * 9 + 0.12 * W[i] + 0.05 * B[i], f = v - Math.floor(v); h = 0.55 + 0.3 * smoothstep(0, 0.16, f) * (1 - 0.7 * f) - 0.32 * smoothstep(0.9, 1, f) + 0.1 * C[i] * (1 - f) + 0.06 * D[i] - 0.25 * clamp(1 - Math.abs(B[k]) * 9) * 0.6; }
-      else { h = 0.6 + 0.16 * A[k] + 0.10 * B[k] + 0.06 * C[i] + 0.07 * D[i] + 0.07 * F[k]; const v = E[i] + 0.4 * C[i]; h += 0.1 * smoothstep(0.55, 0.7, Math.abs(v)); h -= 0.2 * clamp(1 - Math.abs(B[k]) * 14) * smoothstep(0, 0.4, A[i]); }
-      H[i] = clamp(h); }
-    const [c0, c1, c2] = [[[72, 56, 44], [156, 133, 106], [182, 175, 152]], [[92, 75, 57], [170, 149, 120], [198, 185, 158]], [[92, 80, 65], [160, 146, 122], [188, 180, 160]]][l], ST = l === 0 ? 5.5 : 3.6;
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = y * S + x, o = (l * S * S + i) * 4, h = H[i], q = h + 0.12 * E[i] + 0.1 * D[i]; const t = clamp(0.12 + q * 1.05), lich = smoothstep(0.45, 0.7, E[i] + 0.35 * C[i]) * 0.55;
-      for (let c = 0; c < 3; c++) col[o + c] = clamp(lerp(lerp(c0[c], c1[c], t), c2[c], lich * clamp(h * 1.4)) * (0.92 + 0.12 * A[i]), 0, 255); col[o + 3] = 255 * clamp(0.35 + h);
-      const dx = (H[y * S + ((x + 1) % S)] - H[y * S + ((x + S - 1) % S)]) * ST, dy = (H[((y + 1) % S) * S + x] - H[((y + S - 1) % S) * S + x]) * ST, n = 1 / Math.hypot(dx, dy, 1); nrm[o] = 127.5 - 127.5 * dx * n; nrm[o + 1] = 127.5 - 127.5 * dy * n; nrm[o + 2] = 255 * clamp(0.98 - 0.22 * h); nrm[o + 3] = 255 * h; }
-    await yieldFn();
-  }
-  const mk = (d, srgb) => { const t = new THREE.DataArrayTexture(d, S, S, 3); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
+/** Bark and rock from assets/trees-bark.webp (4 tiles: broadleaf, Elder, palm, granite; albedo above height). col = albedo, nrm = slope x,y + height + cavity. */
+export async function barkTextures(ctx, yieldFn) {
+  const bmp = await createImageBitmap(new Blob([await ctx.asset('trees-bark.webp')], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), S = bmp.height / 2, N = bmp.width / S, c = canvas(bmp.width, bmp.height), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0); bmp.close?.(); await yieldFn();
+  const px = g.getImageData(0, 0, c.width, c.height).data, W = c.width, col = new Uint8Array(S * S * 4 * N), nrm = new Uint8Array(S * S * 4 * N), H = new Float32Array(S * S), m = S - 1;
+  for (let l = 0; l < N; l++) {
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const a = (y * W + l * S + x) * 4, o = (l * S * S + y * S + x) * 4; col[o] = px[a]; col[o + 1] = px[a + 1]; col[o + 2] = px[a + 2]; H[y * S + x] = px[((y + S) * W + l * S + x) * 4 + 1] / 255; }
+    for (let y = 0; y < S; y++) { const y0 = ((y - 1) & m) * S, y1 = ((y + 1) & m) * S, yy = y * S, y3 = ((y - 5) & m) * S, y4 = ((y + 5) & m) * S;
+      for (let x = 0; x < S; x++) { const o = (l * S * S + yy + x) * 4, x0 = (x - 1) & m, x1 = (x + 1) & m, h = H[yy + x], dx = (H[yy + x1] - H[yy + x0]) * 0.6 + (H[y0 + x1] - H[y0 + x0] + H[y1 + x1] - H[y1 + x0]) * 0.2, dy = (H[y1 + x] - H[y0 + x]) * 0.6 + (H[y1 + x0] - H[y0 + x0] + H[y1 + x1] - H[y0 + x1]) * 0.2;
+        const cav = clamp(0.72 + (h - (H[yy + ((x - 5) & m)] + H[yy + ((x + 5) & m)] + H[y3 + x] + H[y4 + x]) * 0.25) * 1.5); nrm[o] = 127.5 + 127.5 * clamp(dx * 2, -1, 1); nrm[o + 1] = 127.5 + 127.5 * clamp(dy * 2, -1, 1); nrm[o + 2] = 255 * h; nrm[o + 3] = 255 * cav; } }
+    await yieldFn(); }
+  const mk = (d, srgb) => { const t = new THREE.DataArrayTexture(d, S, S, N); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
   return { col: mk(col, true), nrm: mk(nrm, false) };
 }
 
 // ---------------------------------------------------------------- foliage geometry
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z); const UP = v3(0, 1, 0);
-/** Leaf mesh writer. leaf attr = (phase, metres from the hinge, layer, flex), n = lighting normal, ao in uv.z. */
+/** Leaf mesh writer. aLeaf = (phase, metres from the hinge, layer, flex = how far the twig there gives way 0..1), aHinge = where the leaf hangs on its twig, n = lighting normal, ao in uv.z. */
 class LeafBuf {
-  constructor() { this.p = []; this.n = []; this.uv = []; this.l = []; this.i = []; }
-  vert(p, n, u, v, ao, ph, d, layer, flex) { this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.uv.push(u, v, ao); this.l.push(ph, d, layer, flex); return this.p.length / 3 - 1; }
+  constructor() { this.p = []; this.n = []; this.uv = []; this.l = []; this.h = []; this.i = []; this.at = null; }
+  vert(p, n, u, v, ao, ph, d, layer, flex) { const h = this.at || p; this.h.push(h.x, h.y, h.z); this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.uv.push(u, v, ao); this.l.push(ph, d, layer, flex); return this.p.length / 3 - 1; }
   /** rows: [[v, halfWidth01]...], last row width 0 = single tip vertex. Bends down by `curl` (rad) from stem to tip. */
-  leaf(o, dir, nrm, len, wid, rows, { curl = 0.7, layer = 0, ao = 1, ph = 0, flex = 1, u0 = 0, u1 = 1, d0 = 0, out = null, aoBase = 0.8 } = {}) {
+  leaf(o, dir, nrm, len, wid, rows, { curl = 0.7, layer = 0, ao = 1, ph = 0, flex = 1, u0 = 0, u1 = 1, d0 = 0, out = null, aoBase = 0.8 } = {}) { this.at = o.clone();
     const side = v3().crossVectors(dir, nrm).normalize(), n = v3().crossVectors(side, dir).normalize(); if (out && n.dot(out) < 0) n.negate(); const p = o.clone(), d = dir.clone(); let pv = 0, prev = null;
     for (const [v, hw] of rows) { const dv = v - pv; pv = v; const a = -curl * dv; const nd = d.clone().multiplyScalar(Math.cos(a)).addScaledVector(n, Math.sin(a)); n.multiplyScalar(Math.cos(a)).addScaledVector(d, -Math.sin(a)); d.copy(nd); p.addScaledVector(d, dv * len);
       const A = ao * lerp(aoBase, 1, v), q = [], um = (u0 + u1) / 2, uh = (u1 - u0) / 2; for (const s of hw > 0 ? [-1, 1] : [0]) { const e = p.clone().addScaledVector(side, s * hw * wid), nn = n.clone().addScaledVector(side, s * 0.35).normalize(); q.push(this.vert(e, nn, um + s * hw * 2 * uh, v, A, ph, d0 + v * len, layer, flex)); }
-      if (prev) { if (q.length === 2 && prev.length === 2) this.i.push(prev[0], prev[1], q[1], prev[0], q[1], q[0]); else if (q.length === 1) this.i.push(prev[0], prev[1], q[0]); } prev = q; } }
+      if (prev) { if (q.length === 2 && prev.length === 2) this.i.push(prev[0], prev[1], q[1], prev[0], q[1], q[0]); else if (q.length === 1) this.i.push(prev[0], prev[1], q[0]); else if (prev.length === 1) this.i.push(prev[0], q[1], q[0]); } prev = q; } this.at = null; }
   ribbon(a, b, w, { layer = LAYERS.BLADE, ao = 0.7, ph = 0, d0 = 0, d1 = 0, f0 = 1, f1 = 1, u0 = 0.78, u1 = 0.95, w1 = w * 0.6 } = {}) { const d = v3().subVectors(b, a), s = v3().crossVectors(d, Math.abs(d.y) > 0.8 * d.length() ? v3(1, 0, 0) : UP).normalize(), n = v3().crossVectors(s, d).normalize(); const q = [[a, -w, u0, 0, d0, f0], [a, w, u1, 0, d0, f0], [b, w1, u1, 1, d1, f1], [b, -w1, u0, 1, d1, f1]].map(([p, k, u, v, dd, ff]) => this.vert(p.clone().addScaledVector(s, k), n, u, v, ao, ph, dd, layer, ff)); this.i.push(q[0], q[1], q[2], q[0], q[2], q[3]); }
   /** Two half sheets folded along a rachis curve (points, normals). prof(v) = half width in metres. */
   folded(pts, nrms, prof, { layer, ph = 0, flex = (v) => v * v, ao = (v) => 0.7 + 0.3 * v, fold = 0.35, d = 0.25, v0 = 0, uw = 0.5 }) { const n = pts.length; let prev = null; for (let i = 0; i < n; i++) { const v = v0 + (1 - v0) * (i / (n - 1)), dir = v3().subVectors(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]).normalize(), N = nrms[i], s = v3().crossVectors(dir, N).normalize(), w = prof(v), q = [];
       for (const k of [-1, 0, 1]) { const p = pts[i].clone().addScaledVector(s, k * w * Math.cos(fold)).addScaledVector(N, -Math.abs(k) * w * Math.sin(fold)); const nn = N.clone().addScaledVector(s, k * Math.sin(fold)).normalize(); q.push(this.vert(p, nn, 0.5 + k * uw, v, ao(v), ph, Math.abs(k) * d, layer, flex(v))); }
       if (prev) for (const [a, b] of [[0, 1], [1, 2]]) this.i.push(prev[a], prev[b], q[b], prev[a], q[b], q[a]); prev = q; } }
-  build() { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('aUv', new THREE.Float32BufferAttribute(this.uv, 3)); g.setAttribute('aLeaf', new THREE.Float32BufferAttribute(this.l, 4)); g.setIndex(this.i); g.boundingSphere = new THREE.Sphere(v3(), 1e6); g.userData.tris = this.i.length / 3; return g; }
+  build() { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('aUv', new THREE.Float32BufferAttribute(this.uv, 3)); g.setAttribute('aLeaf', new THREE.Float32BufferAttribute(this.l, 4)); g.setAttribute('aHinge', new THREE.Float32BufferAttribute(this.h, 3)); g.setIndex(this.i); g.boundingSphere = new THREE.Sphere(v3(), 1e6); g.userData.tris = this.i.length / 3; return g; }
 }
-const LEAF_ROWS = [[0, 0.17], [0.34, 0.5], [0.7, 0.43], [1, 0]], LEAF_ROWS2 = [[0, 0.2], [0.5, 0.5], [1, 0.12]];
-const sph = (r, lo = -0.2) => { const y = r.range(lo, 1), a = r() * 6.2832, s = Math.sqrt(1 - y * y); return v3(Math.cos(a) * s, y, Math.sin(a) * s); };
+const HEX = [[0, 0], [0.3, 0.44], [0.68, 0.4], [1, 0]], KITE = [[0, 0], [0.46, 0.5], [1, 0]];
 
-/** A spray = the cluster unit of every broadleaf crown: ~1.1 m of twigs with individual leaves (LOD0), leafy twig cards (LOD1), and a card cloud for a group of ~4 sprays (LOD2, unit radius 1). */
-function sprayLOD0(n) { const r = rng(3), b = new LeafBuf(); const twigs = []; for (let i = 0; i < 7; i++) { const a = i * 2.4 + 0.4, el = i === 0 ? 1.3 : r.range(0.12, 0.85), d = v3(Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)), l = r.range(0.48, 0.68); const e = d.clone().multiplyScalar(l); b.ribbon(v3(), e, 0.011, { ao: 0.6, d1: 0.03 }); twigs.push([d, l]); }
-  for (let i = 0; i < n; i++) { const [d, l] = twigs[i % 7], t = 0.24 + 0.8 * ((Math.floor(i / 7) + 0.5) / (n / 7)), o = d.clone().multiplyScalar(l * Math.min(t, 1)); const sd = (Math.floor(i / 7) % 2 ? 1 : -1), side = v3().crossVectors(d, UP).normalize(); const dir = d.clone().multiplyScalar(lerp(0.35, 1, t)).addScaledVector(side, sd * lerp(1, 0.35, t)).add(v3(r.range(-0.3, 0.3), r.range(-0.35, 0.2), r.range(-0.3, 0.3))).normalize(); const out = o.clone().normalize().multiplyScalar(0.6).add(v3(0, 0.8, 0)).normalize(); const nn = out.clone().add(v3(r.range(-0.45, 0.45), 0, r.range(-0.45, 0.45))).normalize(); const len = r.range(0.21, 0.31);
-    b.leaf(o, dir, nn, len, len * 0.62, LEAF_ROWS, { curl: r.range(0.5, 1.2), layer: 0, ph: r(), out, ao: lerp(0.62, 1, clamp(t)), aoBase: 0.75 }); } return b.build(); }
-function sprayLOD1(n) { const r = rng(4), b = new LeafBuf(); for (let i = 0; i < n; i++) { const a = i * 2.4 + 0.4, el = i === 0 ? 1.2 : r.range(0.05, 0.7), d = v3(Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)); const out = d.clone().multiplyScalar(0.5).add(v3(0, 0.9, 0)).normalize(); b.leaf(d.clone().multiplyScalar(0.08), d, out.clone().add(v3(r.range(-0.3, 0.3), 0, r.range(-0.3, 0.3))).normalize(), 0.86, 0.8, [[0.02, 0.3], [0.45, 0.5], [0.98, 0.36]], { curl: 0.9, layer: 1, ph: r(), out, ao: 0.97, aoBase: 0.72, d0: 0 }); } return b.build(); }
-function cloudLOD2(n) { const r = rng(8), b = new LeafBuf(); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI + r.range(-0.2, 0.2), N = v3(Math.cos(a), i === 0 ? 2.2 : r.range(0.25, 0.9), Math.sin(a)).normalize(), X = v3().crossVectors(UP, N).normalize(), Y = v3().crossVectors(N, X), c = N.clone().multiplyScalar(0.12), ph = (i + 0.5) / n; const q = []; for (const [x, y] of [[-0.45, -1], [0.45, -1], [1, -0.4], [1, 0.45], [0.42, 1], [-0.42, 1], [-1, 0.45], [-1, -0.4]]) { const k = 1.12, p = c.clone().addScaledVector(X, x * k).addScaledVector(Y, y * k), nn = p.clone().normalize().add(v3(0, 0.55, 0)).normalize(); q.push(b.vert(p, nn, 0.5 + x * 0.5, 0.5 + y * 0.5, lerp(0.72, 1, (y + 1) / 2), ph, 0.12, 2, 1)); } for (let k = 1; k < 7; k++) b.i.push(q[0], q[k], q[k + 1]); } return b.build(); }
+/** The unit of every broadleaf crown: a leafy twig about 0.95 m long that grows along +Z with its leaves facing +Y. Every leaf is its own little
+ *  opaque mesh with its own hinge: no cards, nothing to cut out, so nothing is painted twice. Levels keep a subset of the same leaves, larger. */
+function sprayLeaves() {
+  const r = rng(3), out = [], tw = [[v3(0, 0, 0), v3(0, 0.02, 1).normalize(), 0.72]], main = (t) => v3(0.035 * Math.sin(t * 5), 0.05 * Math.sin(t * 2.6) - 0.09 * t * t, 0.78 * t);
+  for (let i = 0; i < 7; i++) { const t = 0.14 + i * 0.112, sd = i % 2 ? 1 : -1, a = lerp(1.0, 0.55, t); tw.push([main(t), v3(sd * Math.sin(a), r.range(-0.12, 0.3), Math.cos(a)).normalize(), lerp(0.46, 0.24, t)]); }
+  tw.forEach(([o, d, l], k) => { const n = k ? 6 : 8; for (let i = 0; i < n; i++) { const t = k ? 0.25 + 0.75 * (i / (n - 1)) : 0.2 + 0.8 * (i / (n - 1)), p = k ? o.clone().addScaledVector(d, l * t) : main(t), sd = i % 2 ? 1 : -1, tip = i === n - 1, side = v3().crossVectors(UP, d).normalize();
+    const dir = d.clone().multiplyScalar(tip ? 1 : 0.6).addScaledVector(side, tip ? 0 : sd * 0.85).add(v3(r.range(-0.25, 0.25), r.range(-0.42, 0.12), r.range(-0.25, 0.25))).normalize(), nn = v3(r.range(-0.42, 0.42), 1, r.range(-0.42, 0.42)).normalize(); out.push({ p, dir, nn, len: r.range(0.135, 0.185) * (tip ? 1.1 : 1), ph: r(), curl: r.range(0.35, 1.0), key: r(), t: clamp(p.z / 0.85) }); } });
+  return { tw, main, leaves: out.sort((a, b) => a.key - b.key) }; }
+const SPRAY = sprayLeaves(), bendy = (z) => { const t = clamp(z / 0.85); return t * (0.35 + 0.65 * t); };
+function spray(n, grow, rows, twigs) {
+  const b = new LeafBuf(), { tw, main, leaves } = SPRAY;
+  if (twigs) { for (let i = 0; i < 3; i++) { const a = main(i / 3), e = main((i + 1) / 3); b.ribbon(a, e, 0.010 - i * 0.0022, { ao: 0.62, f0: bendy(a.z), f1: bendy(e.z) }); } for (const [o, d, l] of tw.slice(1)) { const e = o.clone().addScaledVector(d, l); b.ribbon(o, e, 0.0055, { ao: 0.62, f0: bendy(o.z), f1: bendy(e.z) }); } }
+  for (const L of leaves.slice(0, n)) b.leaf(L.p, L.dir, L.nn, L.len * grow, L.len * grow * 0.6, rows, { curl: L.curl, layer: 0, ph: L.ph, flex: bendy(L.p.z), out: UP, ao: lerp(0.7, 1, L.t), aoBase: 0.8 }); return b.build(); }
+/** Ivy: a patch of leaves lying on the bark (+Y = away from it, +Z = up the trunk). The five-pointed outline is geometry too. */
+const IVY = [[0, 0.02], [0.40, -0.10], [0.36, 0.22], [0.56, 0.42], [0.22, 0.52], [0, 1], [-0.22, 0.52], [-0.56, 0.42], [-0.36, 0.22], [-0.40, -0.10]];
+function ivyLeaf(b, o, dir, nrm, len, ph, flex, full) {
+  const s = v3().crossVectors(dir, nrm).normalize(), n = v3().crossVectors(s, dir).normalize(); if (n.y < 0) n.negate(); b.at = o.clone(); const P = full ? IVY : [IVY[0], IVY[3], IVY[5], IVY[7]];
+  const q = P.map(([x, y]) => b.vert(o.clone().addScaledVector(s, x * len * 0.95).addScaledVector(dir, y * len).addScaledVector(n, 0.012 - Math.abs(x) * 0.05 - y * y * 0.02), n.clone().addScaledVector(s, x * 0.5).normalize(), 0.5 + x * 0.62, clamp(0.12 + y * 0.8), 0.95, ph, Math.max(0.01, y * len), LAYERS.IVY, flex)); for (let i = 1; i < q.length - 1; i++) b.i.push(q[0], q[i], q[i + 1]); b.at = null; }
+function ivy(n, grow, full) { const r = rng(41), b = new LeafBuf(); 
+  for (let i = 0; i < n; i++) { const a = i * 2.4, d = 0.05 + 0.17 * Math.sqrt((i + 0.5) / n); ivyLeaf(b, v3(Math.cos(a) * d, r.range(0.02, 0.05), Math.sin(a) * d * 1.2), v3(Math.cos(a) * 0.8 + r.range(-0.4, 0.4), r.range(-0.05, 0.25), -0.75 + r.range(-0.4, 0.5)).normalize(), v3(r.range(-0.3, 0.3), 1, r.range(-0.25, 0.35)).normalize(), r.range(0.10, 0.16) * grow, r(), 0.12, full); } return b.build(); }
+function cloudLOD2(n) { const r = rng(8), b = new LeafBuf(); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI + r.range(-0.2, 0.2), N = v3(Math.cos(a), i === 0 ? 2.2 : r.range(0.25, 0.9), Math.sin(a)).normalize(), X = v3().crossVectors(UP, N).normalize(), Y = v3().crossVectors(N, X), c = N.clone().multiplyScalar(0.12), ph = (i + 0.5) / n; const q = []; for (const [x, y] of [[-0.45, -1], [0.45, -1], [1, -0.4], [1, 0.45], [0.42, 1], [-0.42, 1], [-1, 0.45], [-1, -0.4]]) { const k = 1.12, p = c.clone().addScaledVector(X, x * k).addScaledVector(Y, y * k), nn = p.clone().normalize().add(v3(0, 0.55, 0)).normalize(); q.push(b.vert(p, nn, 0.5 + x * 0.5, 0.5 + y * 0.5, lerp(0.72, 1, (y + 1) / 2), ph, 0.12, LAYERS.CLOUD, 1)); } for (let k = 1; k < 7; k++) b.i.push(q[0], q[k], q[k + 1]); } return b.build(); }
 
 /** Palm frond, 3.3 m long, growing along +Z from the origin and arching down. */
 const FROND_L = 3.3; function frondCurve(n) { const pts = [], ns = []; let a = 0.42; const p = v3(); for (let i = 0; i < n; i++) { pts.push(p.clone()); ns.push(v3(0, Math.cos(a), -Math.sin(a))); const st = FROND_L / (n - 1); a -= (1.42 / (n - 1)) * (0.5 + 1 * (i / n)); p.y += Math.sin(a) * st; p.z += Math.cos(a) * st; } return [pts, ns]; }
@@ -138,115 +138,21 @@ function archStrip(b, r, { az, len, el, bend, seg, w, layer, prof, fold = 0.25, 
 function fern(nf, seg) { const r = rng(12), b = new LeafBuf(); for (let i = 0; i < nf; i++) archStrip(b, r, { az: i * 2.4 + r.range(-0.2, 0.2), len: r.range(0.85, 1.15), el: r.range(0.75, 1.25), bend: r.range(1.3, 1.9), seg, w: 0.25, layer: LAYERS.FERN, ph: r(), prof: (v) => 1 - 0.55 * v, uw: 0.5, flexK: 0.35 }); const g = b; return g.build(); }
 function bigleaf(seg, layer, n) { const r = rng(layer), b = new LeafBuf(), ear = layer === LAYERS.EAR; for (let i = 0; i < n; i++) { const el = ear ? r.range(0.9, 1.35) : r.range(1.0, 1.45); archStrip(b, r, { az: i * 2.4 + r.range(-0.3, 0.3), len: ear ? r.range(0.42, 0.66) : r.range(1.2, 1.7), el, bend: ear ? r.range(1.9, 2.6) : r.range(1.1, 1.7), seg, w: ear ? 0.24 : 0.24, layer, stem: ear ? r.range(0.5, 1) : r.range(0.4, 0.9), fold: ear ? 0.2 : 0.3, ph: r(), flexK: 0.4, d: 0.05 }); } return b.build(); }
 function flowers(n) { const r = rng(21), b = new LeafBuf(); for (let i = 0; i < n; i++) { const az = i * 2.39996 + 0.6, yy = 0.95 - 0.8 * ((i + 0.5) / n), rr = Math.sqrt(1 - yy * yy), N = v3(Math.cos(az) * rr, yy, Math.sin(az) * rr), c = N.clone().multiply(v3(0.66, 0.46, 0.66).multiplyScalar(r.range(0.9, 1.06))).add(v3(0, 0.2, 0)), X = v3().crossVectors(UP, N).normalize(), Y = v3().crossVectors(N, X), R = r.range(0.055, 0.085), ph = r(); const m = b.vert(c, N, 0.5, 0.5, 0.9, ph, 0, LAYERS.FLOWER, 1), q = []; for (let k = 0; k < 6; k++) { const a = (k / 6) * 6.283, p = c.clone().addScaledVector(X, Math.cos(a) * R).addScaledVector(Y, Math.sin(a) * R).addScaledVector(N, 0.028); q.push(b.vert(p, N, 0.5 + Math.cos(a) * 0.55, 0.5 + Math.sin(a) * 0.55, 1, ph, 0.06, LAYERS.FLOWER, 1)); } for (let k = 0; k < 6; k++) b.i.push(m, q[k], q[(k + 1) % 6]); } return b.build(); }
-function vine(n, seg) { const r = rng(31), b = new LeafBuf(), L = 3.2, X = (t) => 0.12 * Math.sin(t * 5), Z = (t) => 0.1 * Math.cos(t * 4) - 0.1; for (let i = 0; i < seg; i++) { const t = i / seg, u = (i + 1) / seg; b.ribbon(v3(X(t), -t * L, Z(t)), v3(X(u), -u * L, Z(u)), 0.014, { w1: 0.012, f0: t * t, f1: u * u, ao: 0.7 }); } for (let i = 0; i < n; i++) { const t = (i + r()) / n, a = r() * 6.28, dir = v3(Math.cos(a), r.range(-0.9, -0.1), Math.sin(a)).normalize(), l = r.range(0.14, 0.22) * (n < 20 ? 1.6 : 1); b.leaf(v3(X(t), -t * L, Z(t)), dir, v3(Math.cos(a) * 0.6, 0.8, Math.sin(a) * 0.6).normalize(), l, l * 0.7, LEAF_ROWS2, { curl: 0.6, layer: 0, ph: r(), flex: t * t, ao: 0.95 }); } return b.build(); }
+/** A hanging strand of ivy, 3.2 units long before scaling. */
+function vine(n, seg, full) { const r = rng(31), b = new LeafBuf(), L = 3.2, X = (t) => 0.10 * Math.sin(t * 5), Z = (t) => 0.09 * Math.cos(t * 4) - 0.09, f = (t) => t * (0.25 + 0.75 * t);
+  for (let i = 0; i < seg; i++) { const t = i / seg, u = (i + 1) / seg; b.ribbon(v3(X(t), -t * L, Z(t)), v3(X(u), -u * L, Z(u)), 0.013, { w1: 0.011, f0: f(t), f1: f(u), ao: 0.7 }); }
+  for (let i = 0; i < n; i++) { const t = (i + r()) / n, a = r() * 6.28; ivyLeaf(b, v3(X(t), -t * L, Z(t)), v3(Math.cos(a), r.range(-1.3, -0.3), Math.sin(a)).normalize(), v3(Math.cos(a) * 0.7, 0.7, Math.sin(a) * 0.7).normalize(), r.range(0.2, 0.32) * (full ? 1 : 1.5) * lerp(1.1, 0.7, t), r(), f(t), full); } return b.build(); }
 
-/** kind -> geometry per LOD. near/mid = switch distances in metres (scaled by quality), out = gone. */
-export function foliageKinds(q) { const hi = q.tier === 'high', lo = q.tier === 'low';
-  return { broad: { lod: [sprayLOD0(hi ? 48 : lo ? 24 : 40), sprayLOD1(lo ? 5 : 7), cloudLOD2(3)], near: 11.5, mid: 30, out: 1e4, shadow: [1, 2], shNear: 11 },
-    palm: { lod: [palmLOD0(lo ? 24 : 34), palmStrip(7), palmStrip(4)], near: 20, mid: 46, out: 1e4, shadow: [1, 1], shNear: 1e4 },
-    fern: { lod: [fern(11, 4), fern(9, 2)], near: 12, mid: 46, out: 58, shadow: null },
-    banana: { lod: [bigleaf(5, LAYERS.BANANA, 8), bigleaf(3, LAYERS.BANANA, 7)], near: 14, mid: 60, out: 80, shadow: [1, 1], shNear: 1e4 },
-    ear: { lod: [bigleaf(5, LAYERS.EAR, 8), bigleaf(3, LAYERS.EAR, 7)], near: 11, mid: 40, out: 50, shadow: null },
-    flower: { lod: [flowers(13), flowers(9)], near: 16, mid: 60, out: 75, shadow: null },
-    vine: { lod: [vine(26, 5), vine(12, 3)], near: 13, mid: 45, out: 60, shadow: null } }; }
-
-// ---------------------------------------------------------------- bark geometry + skeletons
-/** Tubes with attributes: uv (tile units), aSway (w1,phase1,w2,phase2 in metres), aBark (layer, moss, ao, unused). */
-class BarkBuf {
-  constructor() { this.p = []; this.n = []; this.uv = []; this.s = []; this.b = []; this.i = []; }
-  tube(pts, rad, sides, { sway, layer = 0, moss = () => 0, ao = () => 1, uRep = 0, vScale = 0.7, shape = null, cap = false }) {
-    const n = pts.length, U = v3(), W = v3(), T = v3(); let ref = null, vv = 0; const base = this.p.length / 3; uRep = uRep || Math.max(1, Math.round((6.28 * rad(0)) / 1.1));
-    for (let i = 0; i < n; i++) { T.subVectors(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]).normalize(); if (!ref) ref = Math.abs(T.y) > 0.9 ? v3(1, 0, 0) : v3(0, 1, 0); U.copy(ref).addScaledVector(T, -ref.dot(T)).normalize(); W.crossVectors(T, U); ref = U.clone(); if (i) vv += pts[i].distanceTo(pts[i - 1]); const t = i / (n - 1), R = rad(t, i); if (i && layer !== 1) vv += pts[i].distanceTo(pts[i - 1]) * (Math.min(3.5, (uRep * 0.85) / (6.28 * Math.max(0.02, R))) / vScale - 1); const sw = sway(t, i);
-      for (let k = 0; k <= sides; k++) { const a = ((k % sides) / sides) * 6.2831853, c = Math.cos(a), s = Math.sin(a), rr = shape ? R * shape(a, pts[i], i) : R; const nx = U.x * c + W.x * s, ny = U.y * c + W.y * s, nz = U.z * c + W.z * s; this.p.push(pts[i].x + nx * rr, pts[i].y + ny * rr, pts[i].z + nz * rr); this.n.push(nx, ny, nz); this.uv.push((k / sides) * uRep, vv * vScale); this.s.push(sw[0], sw[1], sw[2], sw[3]); this.b.push(layer, moss(t, ny, pts[i]), ao(t, pts[i], a), 0); } }
-    const m = sides + 1; for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) { const a = base + i * m + k, b = a + 1, c = a + m, d = c + 1; this.i.push(a, b, d, a, d, c); }
-    if (cap) { const c = this.p.length / 3, l = base + (n - 1) * m; this.p.push(pts[n - 1].x, pts[n - 1].y, pts[n - 1].z); this.n.push(T.x, T.y, T.z); this.uv.push(0.5, vv); const sw = sway(1, n - 1); this.s.push(...sw); this.b.push(layer, 0, 1, 0); for (let k = 0; k < sides; k++) this.i.push(l + k, l + k + 1, c); }
-    if (shape) this._renormal(base, n, m); }
-  _renormal(base, n, m) { const P = (i, k, o) => { const j = (base + i * m + k) * 3; return o.set(this.p[j], this.p[j + 1], this.p[j + 2]); }; const a = v3(), b = v3(), c = v3(), d = v3(); for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) { P(i, (k + 1) % (m - 1), a); P(i, (k + m - 2) % (m - 1), b); P(Math.min(n - 1, i + 1), k, c); P(Math.max(0, i - 1), k, d); a.sub(b); c.sub(d); a.cross(c).normalize(); const j = (base + i * m + k) * 3; this.n[j] = a.x; this.n[j + 1] = a.y; this.n[j + 2] = a.z; } }
-  build() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2)); g.setAttribute('aSway', new THREE.Float32BufferAttribute(this.s, 4)); g.setAttribute('aBark', new THREE.Float32BufferAttribute(this.b, 4)); g.setIndex(this.i); g.computeBoundingSphere(); g.boundingSphere.radius *= 1.08; return g; }
+/** kind -> levels of detail {g: geometry, card: needs alpha cut-out} and the distances (m, scaled by quality) where one hands over to the next.
+ *  far = the last level is one card clump per GROUP of sprays; shadow = level used by the shadow pass, -1 none. */
+export function foliageKinds(q) {
+  const hi = q.tier === 'high', lo = q.tier === 'low', G = (g) => ({ g }), C = (g) => ({ g, card: true });
+  return { broad: { lod: [G(spray(hi ? 50 : lo ? 26 : 38, 1, HEX, true)), G(spray(hi ? 20 : lo ? 11 : 15, 1.62, KITE)), G(spray(lo ? 5 : 7, 2.4, KITE)), C(cloudLOD2(3))], d: [8, 16, 36], far: true, out: 1e4, shadowLod: [G(spray(4, 3, KITE)), C(cloudLOD2(2))] },
+    palm: { lod: [G(palmLOD0(lo ? 24 : 34)), C(palmStrip(7)), C(palmStrip(4))], d: [17, 46], out: 1e4, shadow: 1 },
+    ivy: { lod: [G(ivy(lo ? 6 : 9, 1, true)), G(ivy(6, 1.35)), G(ivy(3, 1.9))], d: [6.5, 16], out: 46, shadow: -1 },
+    vine: { lod: [G(vine(22, 7, true)), G(vine(13, 3))], d: [9], out: 48, shadow: -1 },
+    fern: { lod: [C(fern(11, 4)), C(fern(9, 2))], d: [12], out: 58, shadow: -1 },
+    banana: { lod: [C(bigleaf(5, LAYERS.BANANA, 8)), C(bigleaf(3, LAYERS.BANANA, 7))], d: [14], out: 80, shadow: 1 },
+    ear: { lod: [C(bigleaf(5, LAYERS.EAR, 8)), C(bigleaf(3, LAYERS.EAR, 7))], d: [11], out: 50, shadow: -1 },
+    flower: { lod: [C(flowers(14)), C(flowers(8))], d: [14], out: 70, shadow: -1 } };
 }
-const Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
-export const orient = (up, yaw) => { Q.setFromUnitVectors(UP, up); Q2.setFromAxisAngle(UP, yaw); return Q.clone().multiply(Q2); };
-
-/** Skeleton builder: records limbs (as curves) and leaf clusters; meshes both bark LODs at the end. */
-export class Skeleton {
-  constructor(seed, spec) { this.r = rng(seed); Object.assign(this, { limbs: [], clusters: [], groups: [], species: 0, spray: 1, noLeaf: [], layer: 0, amp: 1 }, spec); }
-  /** Grow a curve. el = elevation (rad), lift = how much it turns up along its length, keep = metres that stay straight. */
-  limb(p0, az, el, len, r0, r1, order, parent, { lift = 0.3, keep = 0, wob = 0.12, step = 0.55, leaf = true, rPow = 1 } = {}) {
-    const r = this.r, n = Math.max(3, Math.ceil(len / step)), pts = [p0.clone()], p = p0.clone(); let a = az, e = el; const st = len / n;
-    for (let i = 0; i < n; i++) { const s = (i + 0.5) / n; if (s * len > keep) { a += r.range(-1, 1) * wob; e += lift / n * (len / Math.max(0.5, len - keep)) + r.range(-1, 1) * wob * 0.5; } e = Math.min(e, 1.45); p.x += Math.cos(a) * Math.cos(e) * st; p.y += Math.sin(e) * st; p.z += Math.sin(a) * Math.cos(e) * st; pts.push(p.clone()); }
-    const ph = r() * 6.28, ps = parent ? parent.swayAt : null; const L = { pts, len, order, ph, az: a, el: e, keep, rad: (t) => lerp(r0, r1, Math.pow(t, rPow)), r0, leaf, swayAt: null };
-    const base = parent ? parent.swayT : [0, 0, 0, 0]; const w = (t) => this.amp * 0.55 * Math.pow(Math.max(0, t * len - keep), 1.35) * clamp(0.16 / (r0 + 0.05), 0.12, 1.6);
-    L.swayAt = order <= 1 ? (t) => [w(t), ph, 0, 0] : (t) => [base[0], base[1], base[2] + w(t), order === 2 ? ph : base[3]]; L.at = (t, o = v3()) => { const f = clamp(t) * n, i = Math.min(n - 1, Math.floor(f)); return o.copy(pts[i]).lerp(pts[i + 1], f - i); }; this.limbs.push(L); return L; }
-  child(L, t, daz, el, len, r0, order, o) { const s = { swayT: L.swayAt(t) }; const i = Math.min(L.pts.length - 2, Math.floor(t * (L.pts.length - 1))), d = v3().subVectors(L.pts[i + 1], L.pts[i]); return this.limb(L.at(t), Math.atan2(d.z, d.x) + daz, el, len, Math.min(r0, L.rad(t) * 0.8), r0 * 0.35, order, s, o); }
-  /** Put a leaf spray on limb L at t. */
-  sprayAt(L, t, k = 1, off = 0.25) { const r = this.r, p = L.at(t).add(v3(r.range(-off, off), r.range(-0.05, off), r.range(-off, off))); for (const z of this.noLeaf) if (z(p)) return; const o = v3(p.x - this.cx, 0, p.z - this.cz), R = o.length(); o.multiplyScalar(R > 0.01 ? 1 / R : 0); const up = v3(o.x * 0.75 * clamp(R / 2.5), 1, o.z * 0.75 * clamp(R / 2.5)).add(v3(r.range(-0.3, 0.3), 0, r.range(-0.3, 0.3))).normalize();
-    this.clusters.push({ kind: 'broad', p, q: orient(up, r() * 6.28), s: this.spray * k * r.range(0.88, 1.15), sway: L.swayAt(t), species: this.species, limb: L.id0 ?? 0 }); }
-  /** Leafy second-order branches over the outer part of a limb. */
-  foliate(L, n2, l2, n3, { t0 = 0.45, r2 = 0.05, third = 0 } = {}) { const r = this.r; L.id0 = this.limbs.indexOf(L); for (let i = 0; i < n2; i++) { const t = lerp(t0, 0.97, (i + 0.5) / n2) + r.range(-0.04, 0.04), sd = i % 2 ? 1 : -1; const b = this.child(L, Math.min(0.98, t), sd * r.range(0.6, 1.15), r.range(0.05, 0.6), l2 * r.range(0.8, 1.2) * lerp(1.1, 0.75, i / n2), r2, 2, { lift: 0.25, wob: 0.2, step: 0.6 }); b.id0 = L.id0 * 100 + i; const tip = b.at(0.9); if (this.noLeaf.some((z) => z(tip))) { this.limbs.splice(this.limbs.indexOf(b), 1); continue; } // no bare twigs inside a clearing
-        if (third) for (let k = 0; k < third; k++) { const c = this.child(b, lerp(0.4, 0.9, (k + 0.5) / third), (k % 2 ? 1 : -1) * r.range(0.6, 1.1), r.range(0.1, 0.7), l2 * 0.55 * r.range(0.8, 1.2), r2 * 0.5, 3, { lift: 0.2, wob: 0.2, step: 0.7 }); c.id0 = b.id0; for (let j = 0; j < n3; j++) this.sprayAt(c, lerp(0.45, 1, n3 > 1 ? j / (n3 - 1) : 1)); }
-        for (let j = 0; j < n3; j++) this.sprayAt(b, lerp(0.38, 1, n3 > 1 ? j / (n3 - 1) : 1)); } this.sprayAt(L, 1, 1.05); }
-  /** Merge neighbouring sprays into groups of ~4 for the far card clouds. */
-  group(size = 4.2) { const B = this.clusters.filter((c) => c.kind === 'broad'), left = new Set(B), out = []; const rad = 1.25 * this.spray; for (const c of B) { if (!left.has(c)) continue; left.delete(c); const g = [c]; const near = [...left].map((o) => [o.p.distanceTo(c.p), o]).filter((x) => x[0] < rad * 1.5).sort((a, b) => a[0] - b[0]).slice(0, Math.round(size) - 1); for (const [, o] of near) { g.push(o); left.delete(o); }
-      const p = v3(); g.forEach((o) => p.add(o.p)); p.multiplyScalar(1 / g.length); let R = 0; g.forEach((o) => { R = Math.max(R, o.p.distanceTo(p)); }); const up = v3(p.x - this.cx, 0, p.z - this.cz).multiplyScalar(0.12).add(v3(0, 1, 0)).normalize(); const s = clamp(R * 0.62 + 0.62 * this.spray, 0.55, 2.4); out.push({ list: g, p, r: R + 0.8 * this.spray, far: { kind: 'broad', p: p.clone().add(v3(0, 0.12, 0)), q: orient(up, this.r() * 6.28), s, sway: c.sway, species: c.species } }); }
-    for (const c of this.clusters) if (c.kind !== 'broad') out.push({ list: [c], p: c.p.clone(), r: (c.kind === 'palm' ? 3.4 : c.kind === 'vine' ? 3.2 : 1.4) * c.s, far: null }); this.groups = out; }
-  mesh(trunk) { const out = []; for (const lod of [0, 1]) { const b = new BarkBuf(); trunk?.(b, lod); for (const L of this.limbs) { if (lod && L.order > 1 && L.r0 < 0.07) continue; const big = L.r0 > 0.16, sides = lod ? (big ? 6 : 3) : L.r0 > 0.4 ? 14 : big ? 10 : L.r0 > 0.06 ? 6 : L.r0 > 0.035 ? 4 : 3; let pts = L.pts; if (lod && pts.length > 5) pts = pts.filter((_, i) => i % 2 === 0 || i === L.pts.length - 1); const n = pts.length - 1, m = L.pts.length - 1; const tt = (i) => L.pts.indexOf(pts[i]) / m;
-        b.tube(pts, (t, i) => L.rad(i === undefined ? 0 : tt(i)), sides, { sway: (t, i) => L.swayAt(tt(i)), layer: this.layer, uRep: Math.max(1, Math.round(L.r0 * 6)), vScale: 0.9, moss: (t, ny) => (L.r0 > 0.12 ? clamp(ny * 1.1 - 0.15) * (1 - t * 0.8) * (this.moss ?? 0.8) : 0), ao: (t) => lerp(0.72, 1, clamp(t * 3)), cap: false }); } out.push(b.build()); } return out; }
-}
-export const lobes = (n, sharp, r) => { const a = Array.from({ length: n }, (_, i) => (i / n) * 6.283 + r.range(-0.18, 0.18)), k = a.map(() => r.range(0.75, 1.2)); return { a, k, f: (th) => { let s = 0; for (let i = 0; i < n; i++) s += k[i] * Math.pow(Math.max(0, Math.cos((th - a[i]) * 0.5)), sharp * 4); return s; } }; };
-
-/** Trunk helper: axis(y) and radius(y) in local metres -> rings denser near the ground. shape(theta, y) adds roots. */
-export function trunkTube(S, axis, radius, H, sidesHi, sidesLo, ringsHi, ringsLo, shapeFn, extra) { return (b, lod) => { const n = lod ? ringsLo : ringsHi, pts = [], ys = []; for (let i = 0; i <= n; i++) { const t = i / n, y = lerp(-0.7, H, Math.pow(t, lod ? 1.15 : 1.35)); ys.push(y); pts.push(axis(y, v3())); } b.tube(pts, (t, i) => radius(i === undefined ? 1.5 : ys[i]), lod ? sidesLo : sidesHi, { sway: () => [0, 0, 0, 0], layer: S.layer, cap: true, shape: shapeFn ? (a, p, i) => shapeFn(a, ys[i]) : null, uRep: S.uRep, vScale: S.vScale ?? 0.55, moss: (t, ny, p) => (S.moss ?? 0.8) * (0.75 * smoothstep(2.6, 0, p.y) + 0.25), ao: (t, p) => lerp(0.42, 1, smoothstep(-0.2, 1.3, p.y)) }); extra?.(b, lod); }; }
-
-/** Climbable jungle tree. Local space, base at the origin. Returns {axis, radius, limbs for perches, ...}. */
-export function broadTree(t, seed) {
-  const H = t.h, r = rng(seed), wob = r.range(0.06, 0.12), wa = r() * 6.28, S = new Skeleton(seed, { species: seed % 3 === 1 ? 1 : 0, spray: 1.02, moss: 0.8, layer: 0, uRep: 3, vScale: 1.0 }); const top = 0.9;
-  const axis = (y, o = v3()) => { const u = y / H, f = smoothstep(0.02, 0.35, u); return o.set(t.lean * H * u + Math.cos(wa) * wob * Math.sin(u * 7) * f, y, Math.sin(wa) * wob * Math.sin(u * 7) * f); };
-  const topH = 0.6, radius = (y) => { const u = Math.max(0, y) / H; return Math.max(0.035, t.r * (1 - 0.42 * Math.min(u, topH) / topH * 0.8) * (u > topH ? lerp(1, 0.16, Math.pow((u - topH) / (top - topH), 0.75)) : 1)) + t.r * 0.28 * Math.exp(-Math.max(0, y) / 0.4); };
-  const c = axis(0.74 * H); S.cx = c.x; S.cz = c.z; const perch = []; const a0 = r() * 6.28; const clear = []; S.noLeaf.push((p) => clear.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 1.25 && p.y > q.y - 0.75 && p.y < q.y + 1.75));
-  for (let k = 0; k < 3; k++) { const a = a0 + k * 2.094 + r.range(-0.15, 0.15), y = H * topH + (k - 1) * 0.12, L = S.limb(axis(y), a, 0.09, 5.3 * (H / 11), t.r * 0.6, 0.05, 1, null, { lift: 0.75, keep: 2.9, wob: 0.1, step: 0.45, rPow: 1.25 }); perch.push(L); clear.push(L.at(0.24)); S.foliate(L, 6, 1.7, 2, { t0: 0.52 }); }
-  for (let k = 0; k < 6; k++) { const u = lerp(0.67, 0.87, k / 5), a = a0 + 1.05 + k * 2.4; const L = S.limb(axis(H * u), a, lerp(0.35, 0.95, k / 5), lerp(3.9, 2.0, k / 5) * (H / 11), lerp(0.13, 0.07, k / 5), 0.03, 1, null, { lift: 0.3, wob: 0.14 }); S.foliate(L, k < 3 ? 5 : 4, 1.5, 2, { t0: 0.38 }); }
-  const T = S.limb(axis(H * top), r() * 6.28, 1.3, 0.9, 0.06, 0.03, 1, null, { lift: 0 }); S.foliate(T, 4, 1.2, 2, { t0: 0.1 }); S.group();
-  const lb = lobes(5, 2.2, r), roots = (a, y) => 1 + lb.f(a) * (0.75 * Math.exp(-Math.max(0, y + 0.15) / 0.42) + 0.06) - 0.03; const bark = S.mesh(trunkTube(S, axis, radius, H * top, 16, 7, 20, 8, roots)); return { S, bark, axis, radius, topH, perch, crown: [c.x, H * 0.7, c.z, H * 0.42], bound: [c.x, H * 0.55, c.z, H * 0.72] };
-}
-
-/** The Elder: strangler-fig giant with buttresses, aerial roots, a wide limb platform at 60 % and a crow's nest near the top. */
-export function elderTree(t) {
-  const H = t.h, r = rng(1234), S = new Skeleton(99, { species: 1, spray: 1.5, moss: 1, layer: 2, amp: 0.6, uRep: 8, vScale: 0.8 }); S.cx = 0.2; S.cz = 0;
-  const axis = (y, o = v3()) => { const u = Math.max(0, y) / H; return o.set(t.lean * H * u + 0.22 * Math.sin(u * 5.5) * smoothstep(0.05, 0.4, u), y, 0.2 * Math.sin(u * 4.3 + 0.4) * smoothstep(0.05, 0.4, u)); };
-  const radius = (y) => { const u = Math.max(0, y) / H; return t.r * (u < 0.62 ? lerp(1, 0.72, u / 0.62) : lerp(0.72, 0.13, Math.pow(clamp((u - 0.62) / 0.34), 0.85))) + 0.12 * Math.exp(-Math.max(0, y) / 0.8); };
-  const perch = [], perch2 = [], clear = [], a0 = 0.35; S.noLeaf.push((p) => clear.some((q) => Math.hypot(p.x - q[0].x, p.z - q[0].z) < q[1] && p.y > q[0].y - q[3] && p.y < q[0].y + q[2]));
-  clear.push([axis(H * 0.6), 5.2, 2.6, 0.5]); clear.push([axis(H * 0.86), 3.1, 2.3, 0.6]);
-  S.noLeaf.push((p) => p.y > H * 0.8 && p.y < H * 0.975 && (Math.abs(Math.atan2(p.x - 0.4, p.z)) < 0.62 || Math.abs(Math.atan2(p.x - 0.4, p.z) + 2.76) < 0.42)); // windows to the beach and to the Lookout
-  for (let k = 0; k < 6; k++) { const a = a0 + k * 1.0472 + r.range(-0.08, 0.08), y = H * 0.6 + ((k * 2) % 3 - 1) * 0.14; const L = S.limb(axis(y), a, 0.05, 8.6 + r.range(-0.6, 0.8), 0.56, 0.1, 1, null, { lift: 0.62, keep: 5, wob: 0.09, step: 0.55, rPow: 0.9 }); perch.push(L); S.foliate(L, 6, 2.7, 2, { t0: 0.5, r2: 0.085, third: 2 }); }
-  for (let k = 0; k < 6; k++) { const a = a0 + 0.6 + k * 1.95, y = H * lerp(0.67, 0.81, k / 5); const L = S.limb(axis(y), a, lerp(0.35, 0.6, k / 5), lerp(6.8, 4.8, k / 5), lerp(0.27, 0.2, k / 5), 0.05, 1, null, { lift: 0.45, wob: 0.1 }); S.foliate(L, 7, 2.2, 2, { t0: 0.22, r2: 0.07, third: 1 }); }
-  for (let k = 0; k < 4; k++) { const a = 0.785 + k * 1.571, y = H * 0.86 + (k % 2) * 0.1; const L = S.limb(axis(y), a, 0.08, 4.8, 0.33, 0.05, 1, null, { lift: 0.8, keep: 2.6, wob: 0.1, step: 0.45, rPow: 1.1 }); perch2.push(L); S.foliate(L, 4, 1.7, 2, { t0: 0.55, r2: 0.06 }); }
-  for (let k = 0; k < 3; k++) { const L = S.limb(axis(H * (0.905 + k * 0.016)), k * 2.1 + 0.3, 1.05, 3.0, 0.15, 0.04, 1, null, { lift: -0.4 }); S.foliate(L, 4, 1.6, 2, { t0: 0.35 }); }
-  // hanging vines + thin aerial roots from the platform limbs
-  const vines = [], air = []; for (let k = 0; k < 30; k++) { const L = r.pick(k < 20 ? perch : S.limbs.filter((l) => l.order === 1 && l.r0 > 0.15)), s = r.range(0.35, 0.95), p = L.at(s); p.y -= L.rad(s) * 0.8; vines.push([p, L.swayAt(s), r.range(0.9, 1.75)]); } for (let k = 0; k < 9; k++) { const L = perch[k % 6], s = r.range(0.33, 0.6), p = L.at(s); if (Math.hypot(p.x, p.z) > 2.4) air.push([p, r.range(0.022, 0.05), r.range(-0.15, 0.15), r.range(-0.15, 0.15)]); }
-  for (const [p, sw, s] of vines) S.clusters.push({ kind: 'vine', p, q: orient(UP, r() * 6.28), s, sway: sw, species: 1 });
-  S.group(4.4);
-  const lb = lobes(6, 7, r), roots = (a, y) => 1 + lb.f(a) * (1.35 * Math.exp(-Math.max(0, y) / 1.15) + 0.1) + 0.05 * Math.sin(a * 11 + y * 0.5) * smoothstep(9, 0, y) - 0.03;
-  const bark = S.mesh(trunkTube(S, axis, radius, H * 0.943, 48, 16, 30, 12, roots, (b, lod) => { for (const [p, w, dx, dz] of air) { const e = v3(p.x + dx, -0.6, p.z + dz), pts = [], n = lod ? 3 : 7; for (let i = 0; i <= n; i++) { const s = i / n, q = e.clone().lerp(p, s); q.x += Math.sin(s * 9 + p.x) * 0.12 * (1 - s) * s * 4; q.z += Math.sin(s * 6.5 + p.z) * 0.12 * (1 - s) * s * 4; pts.push(q); } b.tube(pts, (s) => w * (s < 0.12 ? 1.7 : 1), lod ? 3 : 5, { sway: () => [0, 0, 0, 0], layer: 2, uRep: 1, ao: (s) => lerp(0.6, 1, s) }); } }));
-  return { S, bark, axis, radius, topH: 0.86, perch, perch2, lobes: lb, crown: [0.3, H * 0.66, 0, 9.5], bound: [0.3, H * 0.56, 0, 14] };
-}
-
-/** Curved coconut palm. */
-export function palmTree(t, seed, fronds = 20) {
-  const H = t.h, r = rng(seed), S = new Skeleton(seed, { layer: 1, moss: 0.12, uRep: 2, vScale: 0.55 }), w = r.range(-0.16, 0.16);
-  const axis = (y, o = v3()) => { const u = clamp(y / H, -0.1, 1.05); return o.set(t.lean * H * (u * 1.62 - 0.62 * u * u), y, w * Math.sin(u * 3.6)); };
-  const radius = (y) => { const u = clamp(y / H); return t.r * (1 - 0.3 * u) + t.r * 0.95 * Math.exp(-Math.max(0, y + 0.1) / 0.32) + t.r * 0.35 * smoothstep(0.95, 1, u); }; const c = axis(H); S.cx = c.x; S.cz = c.z;
-  for (let i = 0; i < fronds; i++) { const k = (i + 0.5) / fronds, yaw = i * 2.39996 + r.range(-0.15, 0.15), pitch = lerp(0.95, -0.75, Math.pow(k, 0.8)) + r.range(-0.08, 0.08); const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-pitch, yaw, r.range(-0.25, 0.25), 'YXZ')); const p = c.clone().add(v3(Math.sin(yaw) * 0.16, 0.12 - k * 0.24, Math.cos(yaw) * 0.16)); S.clusters.push({ kind: 'palm', p, q, s: r.range(0.88, 1.08) * lerp(0.82, 1, clamp(k * 3)) * clamp(H / 8.5, 0.62, 1.08), sway: [0, 0, 0.5, r() * 6.28], species: 0, tint: k > 0.86 ? -1 : 0 }); }
-  S.group(); const crown = (b, lod) => { const n = lod ? 4 : 7, pts = [], C = [0.13, 0.3, 0.43, 0.42, 0.3, 0.16, 0.04]; for (let i = 0; i < n; i++) { const s = i / (n - 1); pts.push(c.clone().add(v3(0, lerp(-0.4, 0.3, s), 0))); } b.tube(pts, (s) => { const f = clamp(s) * 6, i = Math.min(5, Math.floor(f)); return lerp(C[i], C[i + 1], f - i); }, lod ? 6 : 12, { sway: () => [0, 0, 0, 0], layer: 1, uRep: 3, vScale: 1.4, ao: () => 0.6, moss: () => 0.1 }); };
-  const bark = S.mesh(trunkTube(S, axis, radius, H, 10, 5, 22, 9, null, crown)); return { S, bark, axis, radius, topH: 0.95, perch: [], crown: [c.x, H - 0.5, c.z, 2.6], bound: [c.x * 0.75, H * 0.62, 0, H * 0.45 + 2.6] };
-}
-
-/** Small forest trees, instanced with yaw + scale. form: 0 slender, 1 multi-stem, 2 umbrella, 3 tall column */
-export function smallTree(form, seed) {
-  const r = rng(seed), H = [6.2, 4.4, 5.6, 8.2][form], R = [0.12, 0.085, 0.13, 0.16][form], S = new Skeleton(seed, { species: [0, 2, 1, 0][form], spray: [1.05, 0.95, 1.05, 1.1][form], layer: form === 2 ? 2 : 0, moss: 0.7, amp: 1.2, uRep: 1, vScale: 0.9 }), wa = r() * 6.28, wob = 0.16;
-  const axis = (y, o = v3()) => { const u = y / H; return o.set(Math.cos(wa) * wob * Math.sin(u * 5) * smoothstep(0, 0.4, u) + 0.25 * u, y, Math.sin(wa) * wob * Math.sin(u * 5) * smoothstep(0, 0.4, u)); }, radius = (y) => R * lerp(1, 0.28, clamp(y / H)) + R * 0.6 * Math.exp(-Math.max(0, y) / 0.22); S.cx = axis(H * 0.8).x; S.cz = 0;
-  if (form === 1) { for (let k = 0; k < 3; k++) { const L = S.limb(v3(0, 0.1, 0), k * 2.1 + 0.3, 1.15, 3.4, 0.08, 0.03, 1, null, { lift: -0.25, wob: 0.12 }); S.foliate(L, 5, 1.2, 2, { t0: 0.42 }); } }
-  const n = [6, 3, 6, 8][form], u0 = [0.42, 0.6, 0.62, 0.38][form]; for (let k = 0; k < n; k++) { const s = k / (n - 1), L = S.limb(axis(H * lerp(u0, 0.92, s)), k * 2.4 + 1, [0.35, 0.6, 0.42, 0.3][form] + s * 0.4, lerp([2.1, 1.4, 2.6, 2.3][form], [1.1, 1, 1.7, 1.1][form], s), 0.055, 0.02, 1, null, { lift: [0.3, 0.2, -0.25, 0.3][form], wob: 0.16 }); S.foliate(L, 3, 1.05, 2, { t0: 0.45, r2: 0.028 }); }
-  S.group(4.2); const c = axis(H * 0.75), lb = lobes(4, 2, r); const bark = S.mesh(trunkTube(S, axis, radius, H * 0.96, 8, 5, 10, 4, (a, y) => 1 + lb.f(a) * 0.7 * Math.exp(-Math.max(0, y + 0.1) / 0.22))); return { S, bark, axis, radius, H, R, crown: [c.x, H * 0.68, 0, H * 0.4], bound: [c.x, H * 0.58, 0, H * 0.62] };
-}
-/** Fallen, mossy log lying along X, 1 = with a snapped limb. */
-export function fallenLog(seed) { const r = rng(seed), S = new Skeleton(seed, { layer: 0, moss: 1 }), L = r.range(3.6, 5.2), R = r.range(0.24, 0.34); const mk = (lod) => { const b = new BarkBuf(), n = lod ? 4 : 10, pts = []; for (let i = 0; i <= n; i++) { const s = i / n; pts.push(v3((s - 0.5) * L, R * 0.7 + Math.sin(s * 4) * 0.05, Math.sin(s * 3 + seed) * 0.1)); } b.tube(pts, (s) => R * (1 - 0.25 * (s ?? 0)), lod ? 7 : 14, { sway: () => [0, 0, 0, 0], layer: 0, uRep: 2, moss: (s, ny) => clamp(ny * 1.4), ao: (s, p, a) => 0.75, cap: true, shape: (a) => 1 + 0.06 * Math.sin(a * 5 + seed) }); const c = b.p.length / 3; b.tube([pts[n], pts[0]].map((p, i) => pts[0].clone().add(v3(i ? -0.01 : 0, 0, 0))), (s) => (s > 0.5 ? 0.02 : R), lod ? 7 : 14, { sway: () => [0, 0, 0, 0], layer: 2, uRep: 1, ao: () => 0.5 }); if (!lod) b.tube([v3(0.5, R, 0.05), v3(0.75, R + 0.35, 0.3), v3(0.85, R + 0.6, 0.45)], (s) => 0.07 * (1 - 0.5 * s), 6, { sway: () => [0, 0, 0, 0], layer: 0, uRep: 1, cap: true }); return b.build(); }; return { S, bark: [mk(0), mk(1)], L, R }; }

@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smoothstep, rng, noise2, noise3, fbm3 } from '../core/util.js';
 import { patch, HAZE } from '../core/shaderlib.js';
 import { stackField, archField, meshNow } from '../world/searocks.js';
-import { palmTree, broadTree, smallTree } from '../world/trees.js';
+import { palmTree, broadTree, smallTree, foliageTexture, foliageKinds } from '../world/cardtrees.js';
 import { KIND, part, box, rod, lathe, merge, paintMaterial } from './parts.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
@@ -59,7 +59,7 @@ export async function createIsle(ctx, at) {
   for (const f of rocks) { await pause(0); const m = new THREE.Mesh(keep(meshNow(f, f.tube ? 34 : 15)), mr || mg); m.receiveShadow = true; group.add(m); }
 
   // ---- forest
-  const { tex, kinds } = ctx.foliage, q0 = new THREE.Quaternion(), M = new THREE.Matrix4(), p = V(), n = V();
+  const tex = keep(await foliageTexture(ctx.quality.tier === 'low' ? 256 : 512, pause)), kinds = foliageKinds(ctx.quality), q0 = new THREE.Quaternion(), M = new THREE.Matrix4(), p = V(), n = V();
   /** One plant as a single mesh: leaf cards (layer >= 0) and bark (layer -1). */
   function bake(pr, { lodK = 2, bark = true, far = true, thin = false } = {}) {
     const P = [], N = [], U = [], T = [], I = [], cr = pr.crown; const list = []; let gi = 0; for (const g of pr.S.groups) { if (thin && g.far) { if (gi++ % 2) continue; list.push({ ...g.far, s: g.far.s * 1.38 }); } else if (far && g.far) list.push(g.far); else list.push(...g.list); }

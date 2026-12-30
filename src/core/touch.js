@@ -42,8 +42,8 @@ export class Touch {
   }
   /** A solid thing drawn as one mesh. Follows mesh.geometry, mesh.visible and mesh.matrixWorld. tag = the collider tag it belongs to. */
   addMesh(mesh, tag = 'rock') { mesh.updateWorldMatrix(true, false); this.items.push({ mesh, tag, i: -1, geo: null, ix: null, m: new THREE.Matrix4(), mi: new THREE.Matrix4(), s: 1, c: V(), r: -1 }); }
-  /** Instances of a THREE.BatchedMesh. bend(i, p) moves a world point of the resting instance to where the shader draws it. */
-  addBatch(batch, count, bend = null, tag = 'tree') { for (let i = 0; i < count; i++) this.items.push({ mesh: batch, tag, i, bend, geo: null, ix: null, m: new THREE.Matrix4(), mi: new THREE.Matrix4(), s: 1, c: V(), r: -1 }); }
+  /** Instances of a THREE.BatchedMesh. bend(i, p) moves a world point of the resting instance to where the shader draws it. step = instances per thing, the first one counts. */
+  addBatch(batch, count, bend = null, tag = 'tree', step = 1) { for (let i = 0; i < count * step; i += step) this.items.push({ mesh: batch, tag, i, bend, geo: null, ix: null, m: new THREE.Matrix4(), mi: new THREE.Matrix4(), s: 1, c: V(), r: -1 }); }
 
   _index(it) {
     const g = it.mesh.geometry; if (it.i < 0) { let ix = this.byGeo.get(g); if (!ix) this.byGeo.set(g, (ix = new Index(g))); return ix; }
