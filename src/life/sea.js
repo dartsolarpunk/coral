@@ -1,8 +1,9 @@
-// Crabs, fish shoals, jumping fish, dolphins and a far whale.
+// Crabs, fish shoals, jumping fish. The whale and the dolphins are in bigsea.js.
 import * as THREE from 'three';
 import { clamp, lerp, damp, dampAngle, wrapAngle, smoothstep, noise2, rng } from '../core/util.js';
 import { Mesher, swarm, place, set4 } from './geo.js';
 import { critterMat } from './insects.js';
+import { createBigSea } from './bigsea.js';
 
 function crabGeo() { // faces +Z, walks along X. aW = (step phase, lift weight, side, 0). 1 unit = carapace width
   const m = new Mesher(); const top = (c) => (c > 0.2 ? '#ffffff' : c > -0.3 ? '#e8d8c8' : '#fff3e2');
@@ -18,14 +19,6 @@ function fishGeo() { // 1 unit long, nose +Z
   const fin = (pts, w) => { const q = pts.map((p) => m.v(...p, [0, 0, 0, w])); for (let i = 1; i < q.length - 1; i++) m.tri(q[0], q[i], q[i + 1]); };
   fin([[0, 0, -0.36], [0, 0.19, -0.56], [0, 0.03, -0.49], [0, -0.03, -0.49], [0, -0.19, -0.56]], 1); fin([[0, 0.13, 0.16], [0, 0.27, 0.02], [0, 0.2, -0.2], [0, 0.07, -0.26]], 1); fin([[0, -0.1, -0.02], [0, -0.23, -0.12], [0, -0.08, -0.26]], 1); for (const k of [-1, 1]) fin([[k * 0.06, -0.03, 0.2], [k * 0.17, -0.09, 0.08], [k * 0.07, -0.08, 0.1]], 1); return m.build();
 }
-function dolphinGeo() { // about 1 unit long
-  const m = new Mesher(), c = (k) => (k > 0.25 ? '#4d6478' : k > -0.45 ? '#8fa6b6' : '#eef3f5');
-  m.loft([[-0.5, 0.012, 0.016, 0.0], [-0.42, 0.02, 0.032, 0], [-0.28, 0.045, 0.06, 0], [-0.1, 0.078, 0.092, 0.002], [0.08, 0.09, 0.102, 0.004], [0.22, 0.08, 0.09, 0.006], [0.32, 0.062, 0.07, 0.01], [0.385, 0.046, 0.05, 0.012], [0.41, 0.022, 0.024, -0.004], [0.46, 0.017, 0.016, -0.008], [0.5, 0.006, 0.006, -0.009]].map(([z, rx, ry, y]) => ({ z, rx, ry, y, colf: c })), 10);
-  m.color('#43586a'); const blade = (a, b, c0, d, t) => { const A = m.v(a[0], a[1], a[2]), B = m.v(b[0], b[1], b[2]), C = m.v(c0[0], c0[1], c0[2]), D = m.v(d[0], d[1], d[2]), E = m.v(a[0] - t[0], a[1] - t[1], a[2] - t[2]), F = m.v(d[0] - t[0], d[1] - t[1], d[2] - t[2]); m.quad(A, B, C, D); m.quad(E, F, C, B); };
-  blade([0.008, 0.085, 0.06], [0, 0.19, -0.06], [0, 0.185, -0.085], [0.006, 0.085, -0.08], [0.016, 0, 0]); for (const k of [-1, 1]) { blade([k * 0.065, -0.05, 0.22], [k * 0.19, -0.115, 0.08], [k * 0.185, -0.115, 0.06], [k * 0.07, -0.055, 0.13], [0, 0.016, 0]); blade([0, 0.006, -0.42], [k * 0.13, 0.004, -0.53], [k * 0.12, 0.004, -0.555], [0, 0.004, -0.5], [0, 0.012, 0]); }
-  return m.build();
-}
-
 export function createSea(ctx, env, fx) {
   const { layout: L } = ctx, P = ctx.player.pos, C = ctx.camera, r = rng(808), V = () => new THREE.Vector3(), PO = L.PLACES.pond;
   const wl = (x, z) => { const h = ctx.water?.heightAt?.(x, z); return Number.isFinite(h) ? h : L.waterLevel(x, z); };
@@ -39,8 +32,7 @@ export function createSea(ctx, env, fx) {
       else { float q=fh(vec2(z*4.5+vA.w*37.,y*5.+vBP.x*9.+vA.w*11.)); c=mix(vec3(.96,.93,.88),vec3(1.,.20,.02),smoothstep(.45,.55,q)); if(vA.w>.66) c=mix(vec3(1.,.55,.06),vec3(1.,.75,.3),q); if(vA.w<.2) c=mix(c,vec3(.03),smoothstep(.70,.74,fh(vec2(z*5.+9.,y*6.+vA.w*70.)))); }
       if(vW.w>.5) c*=.85+.25*sin((y*z)*260.+y*70.); else { float ey=length(vec2(z-.35,y-.028)); c=mix(c,vec3(.95),smoothstep(.034,.028,ey)); c=mix(c,vec3(.01),smoothstep(.022,.017,ey)); c*=1.-.35*smoothstep(.012,.0,abs(length(vec2(z-.40,y))-.155)); }
       c=mix(c,c*.6+vec3(.35),belly*.4); diffuseColor.rgb=c; }`, glow: 0.12 }), 56);
-  const dol = swarm(dolphinGeo(), critterMat(ctx, 'dolph', { rough: 0.2, side: THREE.DoubleSide, vs: 'if(aA.w>.5&&p.y>.096) p.y=.096+(p.y-.096)*.28; float k=clamp(.1-p.z,0.,.7); p.y+=sin(aA.x)*aA.y*k*k*1.6 - aA.z*p.z*p.z*.5;', fs: 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.06,.075)*(.7+.5*diffuseColor.r),vA.w); if(vA.w<.5&&length(vBP.yz-vec2(.018,.345))<.008) diffuseColor.rgb=vec3(.01);' }), 5);
-  crab.castShadow = ctx.quality.tier !== 'low'; ctx.scene.add(crab, fish, dol);
+  crab.castShadow = ctx.quality.tier !== 'low'; ctx.scene.add(crab, fish);
 
   // ---- crabs
   const TINT = [[0.95, 0.22, 0.10], [0.9, 0.36, 0.12], [0.35, 0.42, 0.72], [0.92, 0.18, 0.16]];
@@ -51,12 +43,10 @@ export function createSea(ctx, env, fx) {
   const shoals = [shoal(18, 0, 0.24), shoal(9, 1, 0.26), shoal(7, 2, 0.2), shoal(11, 3, 0.42, true)]; let jumpT = 5; const splashE = { pos: V(), strength: 0.12 }; let floorY = 0;
   function jump(s, f, vy) { f.jump = 1; f.v.set(Math.sin(f.yaw) * 1.7, vy, Math.cos(f.yaw) * 1.7); f.p.y = wl(f.p.x, f.p.z); splash(f.p, 0.8, 10, 0.12); }
   function splash(p, k, n, s) { fx.splash(p, k, n); splashE.pos.copy(p); splashE.strength = s; ctx.events.emit('splash', splashE); }
-  // ---- dolphins + whale
-  const pod = { t: 6, on: 0, ang: 0, dir: 1, d: [0, 1, 2].map((i) => ({ off: i * 0.55 + r() * 0.3, lane: i * 5 - 4, ph: 0, was: false })) }; const whale = { t: 40, on: 0, ang: 0, p: V(), spout: 0 };
-  const lookAng = () => { const e = C.matrixWorld.elements; return Math.atan2(C.position.z - e[10] * 160, C.position.x - e[8] * 160) + (r() - 0.5) * 0.5; };
+  const big = createBigSea(ctx, fx, splash);
 
   return {
-    crabs, shoals, pod, whale, jumpNow() { jumpT = 0; }, dolphinsNow() { pod.on = 0; pod.t = 0; }, whaleNow() { whale.on = 0; whale.t = 0; },
+    crabs, shoals, _big: big, whale: big.whale, pod: big.pod, jumpNow() { jumpT = 0; }, dolphinsNow: big.dolphinsNow, whaleNow: big.whaleNow,
     update(dt, frame) {
       const T = ctx.time.t, e = ctx.env, nearShore = Math.hypot(P.x, P.z) > 62; let n = 0;
       if (nearShore) for (let i = 0; i < crabs.length; i++) { const c = crabs[i], dx = c.p.x - P.x, dz = c.p.z - P.z, D = Math.hypot(dx, dz); if (!c.on || D > 42) { if ((frame + i) % 20 === 0) beachSpot(c); if (!c.on) continue; } c.t -= dt; const danger = 3.2 + ctx.player.speed * 0.45; let sp = 0;
@@ -79,13 +69,7 @@ export function createSea(ctx, env, fx) {
         s.fresh = false; if (jumpT < 0 && cd < 45 && hi - lo > 0.35) { jumpT = 9 + r() * 16; jump(s, s.f[Math.floor(r() * s.n)], 3.4 + r() * 1.3); } }
       fish.flush(n);
 
-      // dolphins arc past, a few leaps each, in the direction the camera looks
-      n = 0; pod.t -= dt; if (pod.t < 0) { pod.on = pod.on ? 0 : 1; pod.t = pod.on ? 24 : 32 + r() * 30; if (pod.on) { pod.dir = r.sign(); pod.ang = lookAng() - pod.dir * 0.42; pod.d.forEach((d) => (d.ph = -d.off / 3.4)); } if (e.storm > 0.5) pod.on = 0; }
-      if (pod.on) { pod.ang += (pod.dir * 8.5 * dt) / 158; for (const d of pod.d) { d.ph += dt / 3.4; const u = d.ph - Math.floor(d.ph), air = 0.42, a = pod.ang - (pod.dir * d.lane * 0.7) / 158, R = 158 + d.lane, x = Math.cos(a) * R, z = Math.sin(a) * R; if (d.ph < 0) continue; const q = u / air, y = u < air ? 4 * 2.1 * q * (1 - q) - 0.35 : -0.35 - Math.sin(((u - air) / (1 - air)) * Math.PI) * 2.2, vy = u < air ? (4 * 2.1 * (1 - 2 * q)) / (air * 3.4) : -Math.cos(((u - air) / (1 - air)) * Math.PI) * 5; const up = y > 0.15; if (up !== d.was) { d.was = up; splashE.pos.set(x, 0.1, z); for (let i = 0; i < 12; i++) fx.spray(x + (r() - 0.5) * 1.4, 0.1, z + (r() - 0.5) * 1.4, (r() - 0.5) * 2, 2 + r() * 3.4, (r() - 0.5) * 2, 0.35 + r() * 0.5, 0.7 + r() * 0.4, 0.6); } if (y < -1.6) continue;
-        const ty = Math.atan2(-Math.sin(a) * pod.dir, Math.cos(a) * pod.dir); place(dol, n, x, y, z, ty, Math.atan2(vy, 8.5) * 1.15, 0, 3.8); set4(dol.A, n, d.ph * 21, 0.12, up ? 0.7 : 0, 0); n++; } }
-      whale.t -= dt; if (whale.t < 0) { whale.on = whale.on ? 0 : 1; whale.t = whale.on ? 21 : 70 + r() * 60; if (whale.on) { whale.ang = lookAng(); whale.age = 0; whale.dir = r.sign(); } }
-      if (whale.on) { whale.age += dt; whale.ang += (whale.dir * 2.6 * dt) / 235; const u = (whale.age / 7) % 1, y = -3.4 + 4.2 * Math.sin(Math.min(1, u * 1.35) * Math.PI), a = whale.ang, x = Math.cos(a) * 235, z = Math.sin(a) * 235; const ty = Math.atan2(-Math.sin(a) * whale.dir, Math.cos(a) * whale.dir), pit = (0.5 - Math.min(1, u * 1.35)) * 0.5; if (y > -2.4) { place(dol, n, x, y - 0.8, z, ty, pit, 0, 17); set4(dol.A, n, u * 6, 0.1, 0.9, 1); n++; } if (u > 0.18 && u < 0.32 && ctx.time.frame % 2 === 0) { const hx = x + Math.sin(ty) * 5, hz = z + Math.cos(ty) * 5; for (let i = 0; i < 2; i++) fx.spray(hx + (r() - 0.5) * 0.4, 1.4, hz + (r() - 0.5) * 0.4, (r() - 0.5) * 1.1, 6 + r() * 3.4, (r() - 0.5) * 1.1, 0.9 + r() * 0.7, 1.9 + r(), 0.34); } }
-      dol.flush(n);
+      big.update(dt);
     },
   };
 }

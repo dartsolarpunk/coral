@@ -4,7 +4,7 @@ Everything is made in code or baked from the panther graphic. No outside models,
 
 | Asset | Count | Detail levels | Textures | Collides | Where |
 |---|---|---|---|---|---|
-| Blue panther | 1 | 52k / 17k / 5k triangles + 10k eyes and tongue, 111 bones | 2048 UV-mapped coat from `panther-graphic.png`, fur normal map | yes: head, chest, hips, paws | `src/panther`, `assets/panther.*` |
+| Blue panther | 1 | 89k / 29k / 9k triangles (52k of them in the head) + 10k eyes and tongue, 111 bones | coat, relief and roughness maps baked from a 10M-point sculpt a side (`tools/sculpt`), 2048 on phones and 4096 on computers, colours from `panther-graphic.png` | yes: head, chest, hips, paws | `src/panther`, `assets/panther.*`, `assets/coral-*` |
 | Elder Tree | 1 | leaf clusters with cross-fade | bark, leaf, moss | climbable, 10 standing limbs | `src/world/trees.js` |
 | Broadleaf and palm trees | 13 + 7 climbable | leaf clusters with cross-fade | bark, broad leaf, frond | climbable, with perches | `src/world/trees.js` |
 | Forest trees and small palms | about 145 | leaf clusters with cross-fade | shared | trunks over 12 cm | `src/world/plants.js` |
@@ -29,3 +29,5 @@ The plane, bird, rat, next island, engine sound and the tune of the closing scen
 The wild animals are original sculpts written as code in `tools/bake-wild.py` (muscles as distance fields, then meshed, weighted, coloured and given hair and feathers). Their movement, minds and voices are code too. Nothing was taken from a model or sound library.
 
 Coral's roar, grunts, hurt cry and resting rumble are original too: `src/life/bigcat.js` computes them from a model of a big cat's throat. No recording of an animal was used.
+
+assets/music/: twelve MP3s and their pictures by drymeadow (the artist named in the files), supplied for this game by its owner on Dec 29, 2026. cover.jpg: rendered from the game. See PLAN-LOG.md, Soundtrack.
