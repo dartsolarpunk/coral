@@ -74,6 +74,10 @@
 - `plan(L)` lists them: tree id, point the vine hangs from, length. Three join the nest, the porch and the Elder Tree (by way of tree `broad25`), two hang in Whisper Grove, one in Fern Hollow, one at Mirror Pond. A limb grows from the trunk to that point by itself.
 - In the air with an empty mouth, passing within 1.3 m is a catch; a leap that nearly fits bends toward it. Then she is a weight on a rope (`SWING` holds every number): stick pumps, Jump lets go, a floor under her paws lets go too. Event `vine {pos, grab}`, `ctx.vines.riding`, `ctx.carry.held` blocks a catch.
 - Uses `controller.mount / dismount`. `ride.wide` makes the camera stand back.
+## Treasures for the loft (src/life/treasures.js, layout.TREASURES)
+- Eight things the castaways lost: compass, glass float, ship's bell, wooden bird, tin cup, spyglass, shell, toy boat. Each is a `ctx.carry` item with tag `treasure`. Set down anywhere on the fort's decks, it glides to its own `ctx.fort.slots[i]`; all eight home = `ctx.fort.lit`, the lantern by the door burns.
+- Saved in localStorage `coral-den`: `home` (ids on the shelf), `at` (left somewhere else), `guests` (stones, coconuts and other loose things put down in the fort: kind, place, turn). Dropped in deep water, a treasure returns to where it was found. `item.keep = false` opts a carry item out of staying.
+- Event `treasure {id, name, pos, home, total}`; `ctx.treasures.reset()` empties the den. grass.js keeps a small clearing around each.
 ## Under water (src/world/underwater.js, deepglsl.js, reef.js, corals.js, src/life/reeflife.js, src/panther/anim-dive.js)
 - controller.js: `input.dive` (held). P.mode stays 'swim' under water; `P.under`, `P.floor` (walking the seabed), `state.depth`, `controller.canDive`. She swims where `ctx.cam.steer` points, Dive sinks, Jump rises. Events `dive`, `surface`, `seafloor {pos,strength}`. Speeds in FEEL (dive, diveFast, rise, sink, floorWalk).
 - `ctx.underwater` = the camera is below the surface, `ctx.depth` = how deep. deepglsl.js holds the one formula for water color and fog; underwater.js draws veil, caustics, shafts, specks, bubbles (`ctx.deep.bubble`, `ctx.deep.silt`).
@@ -81,7 +85,6 @@
 - `ctx.sealife.prey`: every fish, shark, snake, ray and turtle, with hit / take / release / eat; contract at the top of reeflife.js. It signs up with `ctx.fight` and `ctx.carry` by itself when they exist. Eaten fish come back after 60 s.
 - HUD: Dive button (key X, left trigger) beside Jump, only there while she can dive; Jump reads Up under water. It is the 4th entry of `cluster`.
 - Checked in Node with a software GL, not on a phone yet.
-
 ## Mouth, claws and bite (src/game/pose.js, carry.js, fight.js)
 - `ctx.pose`: overlay on the bones after animator.update (reach, grip, strike). Touches neck1-3, head, jaw, chest, scapula, humerus, radius, carpus, handToe only.
 - `ctx.carry`: `add({object, r, body?, grip?, can?, onPick?, onDrop?})` makes anything carryable in her mouth; `remove(item)`; `held`, `target`. Events `pickup {item,pos}`, `setdown {item,pos,support,dropped}`, `launch {item,pos,vel}`. Works while running, jumping, swimming and climbing. The full contract is at the top of carry.js.
@@ -95,6 +98,22 @@
 - `ctx.critters`: 9 rabbits, 6 junglefowl. Any body flung as an animal tumbles, shakes, runs. New ones grow back 25 to 60 s after one fades, 30 to 62 m from her. Bigger animals belong in their own file and join through `ctx.fight.add` and `ctx.carry.add`.
 - foley.js adds samples to BANK before audio.js bakes it. physics.js skips bodies with `carried` set.
 - Cost on medium: 8 draw calls, 40k to 60k triangles with shadows (only animals in view, a coarse body beyond 11 m), about 0.4 ms a frame in node.
+
+## Story, plane and closing scene (src/story/)
+- plane.js floatplane (17k triangles, weathering in the shader), rig.js + animals.js bird and rat, camp.js the place it was left with fuel cans, crew.js who they are and how they join, flight.js flying and its camera and engine sound, storyhud.js buttons, gauge, journeys and film frame, story.js the thread through it all, isle.js + ending.js next island and six shots.
+- Flight defaults: cruise 19 m/s, faster 29, a full tank is about 5 minutes and three cans. Shallow approaches flare by themselves over water, more than 7.5 m/s down counts as hard. A crash costs an eighth of the tank and nothing else. Beyond 300 m the wind turns her home, except on the last flight.
+- Shared files touched: main.js (hooks), lod.js + ocean.js (grid follows a camera beyond 400 m), plants.js (`ctx.foliage`: leaf texture and shapes), hud.js (map marks).
+- Cost on medium, measured in node with every pass counted: beside the plane 115 calls and 405k triangles, from the air 140 to 195 calls and 440k to 590k, closing scene 60 to 160 calls and 560k to 720k. Boot +0.3 s; the next island takes 1.2 s in small slices while she is under way.
+## W: wild animals (src/wild/*)
+- `createWild(ctx)` before createAudio (its voices join the sound BANK). Four troops: 5 boars (Fern Hollow), 3 dragon lizards (meadow by the Boulder Field), 3 eagles (nest in the broad tree at 24,-48), 3 falcons (boulder at -40,-58). Table `TROOPS` in wild.js: homes, sizes, courage.
+- `mind.js` is free of three.js and reusable (sea animals too): `Mind` = needs, places that fade (danger, food, water, prey), fear per enemy; `Troop` = calls within earshot, `share` when two meet, `mood`. Knowledge is personal; newcomers know nothing until told. Groups post a lookout when wary and move to another home when theirs feels unsafe.
+- Hitting them: registered with `ctx.fight.add` and `ctx.carry.add` as soon as those exist (paw, bite, piglets and dead small ones carryable); a pounce from above works without them. For other animals: `animal.hurt({by, from, damage, dir})`.
+- Hitting Coral: `ctx.wild.hurtCoral(animal, 0..1, dx, dz, push, lift)` -> `controller.shove` (new) + `ctx.player.hurt` (0..1, slows her up to 38%, heals in about 15 s). At 1 she is winded and left alone for 14 s. No death, no loss. Never on the Landing Beach (17 m round SPAWN), one attacker at a time.
+- Prey: lizards and eagles also hunt the rabbits and junglefowl of critters.js (`W.small` in wild.js wraps `ctx.critters.list`), which bolt when they notice; falcons take seabirds, eagles fish.
+- Events: `wildCall {kind,name,pos}`, `wildDown {kind,by,pos,animal}`, `coralHurt {by,from,damage,pos}`.
+- Cost: 0.2 ms a frame of script, about 9 draw calls and 56k triangles with the whole sounder in view. Tunables: BEAST, RAPTOR (speeds, hp, needs), TROOPS, COAT (body.js).
+- Test: `node tools/wild-check.mjs soak|fight|back`. Benches dev/wild-shelf.js (bodies), dev/wild-rig.js (poses).
+- Gaps: not run on a real phone; voices checked by nobody's ears yet; boars do not swim; birds fly through tree crowns; walkers do not climb boulders.
 
 ## Light (branch `light`, unfinished, not live) handed to the lighting task on Dec 30
 - Written by a helper that stopped before it could report. This note is from reading its code and its last pictures, not from new tests.

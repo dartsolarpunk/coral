@@ -117,6 +117,7 @@ export async function createController(ctx, animator = null) {
     let vt = mag < 0.1 ? 0 : lerp(0.7, F.walk, smoothstep(0.1, 0.24, mag)); vt = lerp(vt, F.trot, smoothstep(0.38, 0.55, mag)); vt = lerp(vt, F.run, smoothstep(0.7, 0.92, mag)); if (input.sprint && mag > 0.3) vt = F.sprint;
     vt *= 1 - 0.38 * clamp(Math.sin(tilt) / 0.7) - 0.4 * clamp((depth - 0.12) / 0.5);
     if (lockT > 0) vt = 0;
+    if (P.hurt > 0) vt *= 1 - 0.38 * P.hurt; // hurt by a wild animal: slower until it heals (wild/wild.js)
     let vF = vel.x * fwd.x + vel.z * fwd.z, vS = vel.x * fwd.z - vel.z * fwd.x; const err = vt > 0 ? wrapAngle(Math.atan2(wantDir.x, wantDir.z) - yaw) : 0, ae = Math.abs(err);
     // hard reversal: dig in, slide, then whip round
     if (vt > 0 && ae > 1.9 && vF > 4.2 && skidT <= 0) { skidT = 0.34; ev.emit('skid', { pos: shown, strength: clamp(vF / F.sprint) }); }
@@ -318,6 +319,8 @@ export async function createController(ctx, animator = null) {
     turnTo(y, sec = 0.12) { faceYaw = y; faceT = sec; },
     /** Which shards are still out there, so climbs lead to their branch. */
     setFound(has) { goals.clear(); L.SHARDS.forEach((q, i) => { if (q.where.startsWith('tree:') && !has(i)) goals.add(i); }); },
+    /** A blow: knocks her along x,z and, with y > 0, off her feet. She lets go of whatever she climbs. */
+    shove(x, y, z) { if (mode === 'climb') { noLatch = climb?.ref || null; noLatchT = 0.8; setMode('air'); airT = 0; } vel.x += x; vel.z += z; if (y > 0 && mode !== 'swim') { if (mode === 'ground') { setMode('air'); airT = 0; coyote = 0; pos.y += 0.03; startBlend(0.08); } jumping = false; vel.y = Math.max(vel.y, y); } landing = Math.max(landing, 0.5); buffer = 0; },
     roar() { animator?.roar?.(); ev.emit('roar', { pos: shown }); },
     update(dt, input = NOIN) {
       dt = Math.min(dt, 0.066); if (dt <= 0) return; if (!api.enabled) input = NOIN;

@@ -89,6 +89,12 @@ export const SEA_STACKS = [[-26, 214, 9, 25, 3], [-44, 205, 5.5, 13, 4], [-34, 2
 /** The natural arch. Its span runs along yaw; the middle is open water. */
 export const SEA_ARCH = { x: 74, z: 206, yaw: 0.35, seed: 21, half: 15, rise: 17, drop: 7, tube: 5.2 };
 
+/** What the castaways lost: small things she can carry home to the loft (src/life/treasures.js). Same order as the places on the shelf. */
+export const TREASURES = [
+  { id: 'compass', x: 5.5, z: 86.5, yaw: 0.6 }, { id: 'float', x: -80.5, z: 40.5, yaw: 0 }, { id: 'bell', x: 54.2, z: -21.2, yaw: 1.2 }, { id: 'bird', x: 29.6, z: 46.4, yaw: 2.4 },
+  { id: 'cup', x: 17.6, z: 21.4, yaw: 0.4 }, { id: 'spyglass', x: -25.2, z: -46.2, yaw: 0.9 }, { id: 'shell', x: 85.2, z: 27.4, yaw: 2.0 }, { id: 'boat', x: -54.4, z: 12.6, yaw: 0.7 },
+];
+
 /** Twelve glass sun-shards to find. where: ground | tree:<index in CLIMB_TREES> | rock:<index in BOULDERS> | gate */
 export const SHARDS = [
   { x: 14, z: 70, where: 'ground' }, { x: 30, z: 27, where: 'ground' }, { x: 6, z: -30, where: 'ground' }, { x: -28, z: -44, where: 'ground' },

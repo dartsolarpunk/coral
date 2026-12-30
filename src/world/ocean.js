@@ -40,7 +40,7 @@ float caustic(vec3 p,float dep){ vec2 q=p.xz+uSunDir.xz/max(uSunDir.y,.25)*dep; 
 export async function createOcean(ctx) {
   const t0 = performance.now(), { scene, uniforms: G, pipeline, env, player } = ctx, r = ctx.renderer, q = () => ctx.quality; const sea = seaState(ctx), tex = bakeWaterTextures(r, q().tier === 'low' ? 512 : 1024); seaSnap(ctx);
   const TM = ctx.terrainMaps;
-  const lod = new QuadLod({ half: 1024, root: 256, cell: 0.5, r0: q().ocean / 144 * 22, bounds(x, z, s, o) { const cx = Math.max(x, 0, -x - s), cz = Math.max(z, 0, -z - s); if (cx * cx + cz * cz > 1090 * 1090) return false; if (TM) { TM.minMax(x, z, s, o); if (o.min > 0.7) return false; } o.min = -2.5; o.max = 3; return true; } });
+  const lod = new QuadLod({ follow: true, half: 1024, root: 256, cell: 0.5, r0: q().ocean / 144 * 22, bounds(x, z, s, o) { const u = x - lod.ox, w = z - lod.oz, cx = Math.max(u, 0, -u - s), cz = Math.max(w, 0, -w - s); if (cx * cx + cz * cz > 1090 * 1090) return false; if (TM) { TM.minMax(x, z, s, o); if (o.min > 0.7) return false; } o.min = -2.5; o.max = 3; return true; } });
 
   // --- interactive ripples: a small wave-equation field that travels with the player
   const mkR = () => new THREE.WebGLRenderTarget(RIP, RIP, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); let ra = mkR(), rb = mkR(); const drops = Array.from({ length: 6 }, () => new THREE.Vector4()); let nd = 0, calm = 9;

@@ -107,7 +107,7 @@ export async function createPlants(ctx) {
   const fTex = (d, w, h) => { const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; }; const cluTex = fTex(clu, CLU_W, cluH), treeTex = fTex(tre, TREE_W, 4);
 
   // ================================================================ materials
-  const uni = { uTreeTex: { value: treeTex }, uCluTex: { value: cluTex }, uFol: { value: folTex }, uFolS: { value: S }, uStrip: { value: 0 }, uDroop: { value: 0 }, uCold: { value: 0 }, uHeat: { value: 0 }, uTime: U.uTime, uPlayer: U.uPlayer, uBarkC: { value: bark.col }, uBarkN: { value: bark.nrm } };
+  const uni = { uTreeTex: { value: treeTex }, uCluTex: { value: cluTex }, uFol: { value: folTex }, uFolS: { value: S }, uStrip: { value: 0 }, uDroop: { value: 0 }, uCold: { value: 0 }, uHeat: { value: 0 }, uTime: U.uTime, uPlayer: U.uPlayer, uBarkC: { value: bark.col }, uBarkN: { value: bark.nrm } }; ctx.foliage = { tex: folTex, kinds }; // story/isle.js grows the next island's forest from the same leaves
   const vsFol = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${FOLIAGE_VS}`).replace('void main() {', 'void main() {\nfoliage();').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=gN;').replace('#include <begin_vertex>', 'vec3 transformed=gP;'); };
   const mFol = patch(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.62, metalness: 0 }), 'foliage', uni, (s) => { vsFol(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${FOLIAGE_FS}`)
     .replace('#include <map_fragment>', /* glsl */`vec4 ft=folTex(); vec3 lc=ft.rgb; float tn=vFtint.x;
