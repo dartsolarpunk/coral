@@ -86,12 +86,12 @@ vec3 flashGlow(vec3 d,float a){ float c=max(dot(d,uFlashPos),0.); return vec3(.6
 `;
 const DOME = /* glsl */`
 ${SKYCOMMON} ${NOISE} ${HAZE}
-varying vec3 vDir; uniform sampler3D tNoise; uniform sampler2D tStars; uniform vec3 uSunD,uMoonD,uSunDisc,uDrift,uBow; uniform float uNight,uMoon,uTimeS; uniform mat3 uStarM;
+varying vec3 vDir; uniform sampler3D tNoise; uniform sampler2D tStars; uniform vec3 uSunD,uMoonD,uSunDisc,uDrift,uBow,uPhase; uniform float uNight,uMoon,uTimeS; uniform mat3 uStarM;
 vec3 stars(vec3 d){ vec3 q=uStarM*d; vec3 a=abs(q); vec2 f; float s; if(a.x>a.y&&a.x>a.z){ f=q.yz/a.x; s=1.+step(0.,q.x); } else if(a.y>a.z){ f=q.xz/a.y; s=3.+step(0.,q.y); } else { f=q.xy/a.z; s=5.+step(0.,q.z); }
   vec3 mw=texture2D(tStars,vec2(atan(q.z,q.x)/6.28319+.5,asin(clamp(q.y,-1.,1.))/3.14159+.5)).rgb; vec3 r=mw*mw*.20; float dens=.925-.17*mw.b;
   for(int k=0;k<2;k++){ float n=k==0?46.:95.; vec2 g=f*n+s*37.+float(k)*13.; vec2 i=floor(g),u=fract(g); vec2 o=.2+.6*h22(i); float m=h21(i+7.7); if(m>dens){ float b=(m-dens)/(1.-dens); b=pow(b,7.); float dd=length(u-o)/n; float w=max(fwidth(f.x)*.95,.0008); float tw=.75+.25*sin(uTimeS*(2.+m*5.)+m*90.); vec3 col=mix(vec3(1.,.78,.58),vec3(.66,.8,1.),h21(i+3.1)); r+=col*exp(-dd*dd/(w*w)*1.2)*(k==0?b*3.4+.035:b*.9+.018)*tw; } } return r; }
 vec3 moon(vec3 d,out float cover){ float c=dot(d,uMoonD); cover=0.; const float r=.033; vec3 g=vec3(.55,.7,1.)*(.07*pow(max(c,0.),300.)+.016*pow(max(c,0.),24.)); if(c<cos(r*1.06)) return g; vec3 X=normalize(cross(uMoonD,vec3(.2,1.,.1))),Y=cross(X,uMoonD); vec2 p=vec2(dot(d,X),dot(d,Y))/r; float l=length(p); float e=smoothstep(1.03,.97,l); vec3 n=vec3(p,sqrt(max(1.-l*l,0.)));
-  float m=fbm(p*1.7+4.3)*.75+fbm(p*5.+9.)*.25; float cr=vnoise(p*9.+2.); float al=mix(.95,.5,smoothstep(.4,.62,m))*(.9+.18*cr); float li=smoothstep(-.12,.35,dot(n,normalize(vec3(-.62,.3,.72)))); cover=e; return g+e*vec3(1.,.96,.88)*(al*li*1.5+.01); }
+  float m=fbm(p*1.7+4.3)*.75+fbm(p*5.+9.)*.25; float cr=vnoise(p*9.+2.); float al=mix(.95,.5,smoothstep(.4,.62,m))*(.9+.18*cr); float li=smoothstep(-.12,.35,dot(n,uPhase)); cover=e; return g+e*vec3(1.,.96,.88)*(al*li*1.5+.01); }
 void main(){ vec3 d=normalize(vDir); vec3 dd=d; d.y=max(d.y,0.); d=normalize(d); vec3 c=skyBase(d); vec4 cl=clouds(d);
   { // sharpen the map: break cloud edges with fine noise the map is too coarse to hold
     float a=cl.a, e=a*(1.-a)*4.; if(e>.03){ vec2 q=d.xz/(d.y+.12)*1.5+uDrift.xz*.9; float n=texture(tNoise,vec3(q*.55,uDrift.y+.3)).b*.6+texture(tNoise,vec3(q*1.45,.6)).b*.4; float k=clamp(1.+(n-.52)*1.6*e*e*smoothstep(.03,.2,d.y),0.,1.25); cl*=min(k,1./max(a,1e-3)); } }
@@ -124,7 +124,7 @@ export function createSky(ctx) {
   const skyRT = new THREE.WebGLRenderTarget(160, 160, HF); let size = 0, tiles = 6, rts = [], eq, pm = new THREE.PMREMGenerator(r), envRT = null;
   const u = { // shared by dome, equirect and the cloud march
     tSky: { value: skyRT.texture }, tCloudA: { value: null }, tCloudB: { value: null }, uMix: { value: 1 }, uSkyGain: { value: 9.5 }, uOver: { value: 0 }, uTint: { value: V3(1, 1, 1) }, uVault: { value: V3(1, 1, 1) }, uGrey: { value: C(0.3) }, uNightZ: { value: C(0) }, uNightH: { value: C(0) }, uFlashPos: { value: V3(0, 1, 0) }, uFlashK: { value: 0 },
-    tNoise: { value: noise.texture }, tStars: { value: stars.texture }, uSunD: { value: V3(0, 1, 0) }, uMoonD: { value: V3(0, -1, 0) }, uSunDisc: { value: C(40) }, uDrift: { value: V3() }, uBow: { value: V3(0, 1, 1) }, uNight: { value: 0 }, uMoon: { value: 0 }, uTimeS: U.uTime, uStarM: { value: new THREE.Matrix3() },
+    tNoise: { value: noise.texture }, tStars: { value: stars.texture }, uSunD: { value: V3(0, 1, 0) }, uMoonD: { value: V3(0, -1, 0) }, uSunDisc: { value: C(40) }, uDrift: { value: V3() }, uBow: { value: V3(0, 1, 1) }, /** where the sun lights the moon's face from: its phase */ uPhase: { value: V3(-0.62, 0.3, 0.72).normalize() }, uNight: { value: 0 }, uMoon: { value: 0 }, uTimeS: U.uTime, uStarM: { value: new THREE.Matrix3() },
     uFogColor: U.uFogColor, uFogDensity: U.uFogDensity, uSunDir: U.uSunDir, uSunColor: U.uSunColor, uGround: { value: C(0.1) },
   };
   const cu = { tNoise: u.tNoise, tSky: u.tSky, uSkyGain: u.uSkyGain, uDrift: { value: V3() }, uL: { value: V3(0, 1, 0) }, uSunC: { value: C(1) }, uAmbT: { value: C(0.4) }, uAmbB: { value: C(0.2) }, uCov: { value: 0.3 }, uDens: { value: 1 }, uCir: { value: 0.3 }, uSeed: { value: 0 }, uTowers: { value: 0 } };
