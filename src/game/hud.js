@@ -88,7 +88,7 @@ export async function createHud(ctx, { controller = null, camera = null, weather
   }
   let roarT = 0; const letGo = () => { for (const id of [...fingers.keys()]) endFinger(id, true); keys.clear(); };
   /** Run switch. `quiet` = only paint the button. */
-  function setRun(on, quiet) { set.run = !!on; bRun.classList.toggle('lit', set.run); bRun.setAttribute('aria-pressed', set.run); if (quiet) return; save(); say(set.run ? 'Run is on' : 'Run is off, she walks'); }
+  function setRun(on, quiet) { set.run = !!on; bRun.classList.toggle('lit', set.run); bRun.setAttribute('aria-pressed', set.run); if (quiet) return; save(); say(set.run ? 'Running' : 'Walking'); }
   addEventListener('blur', letGo); document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
   for (const t of ['contextmenu', 'selectstart', 'dragstart', 'gesturestart']) root.addEventListener(t, (e) => e.preventDefault()); ctx.renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
   root.addEventListener('touchmove', (e) => { if (!e.target.closest?.('.sheet')) e.preventDefault(); }, { passive: false }); root.addEventListener('wheel', (e) => { if (e.target.closest?.('.sheet')) return; e.preventDefault(); input.zoom = (input.zoom || 1) * Math.exp(clamp(e.deltaY, -120, 120) * 0.0012); }, { passive: false });
