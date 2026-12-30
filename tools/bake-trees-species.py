@@ -77,23 +77,23 @@ def elder():
 def broad(name, seed, H, r, fork, lean, limbs, leader, crown, twist=.12, **o):
     """fork = height of the main fork; limbs = [(y, az, slope0, length, r0, lift)], leader = lean of the axis above the fork; first `perches` limbs carry the cat."""
     T = Tree(name, H, seed, **{**dict(layer=0), **o}); rng = T.rng; w = rng.uniform(0, 6.28); d = A3(np.cos(w), 0, np.sin(w)); e = A3(-d[2], 0, d[0])
-    pts = [(0, -.5, 0), (0, 0, 0)] + [tuple(d * lean * 1.35 * f(y / H) + e * lean * 1.35 * g(y / H) + A3(0, y, 0)) for y in np.linspace(.12, .93, 7) * H for f, g in [(lambda t: np.sin(t * 5.2) * .8 * min(1, t * 5), lambda t: (np.cos(t * 6.1) - 1) * .55)]]; p = crom(pts, .16); y = p[:, 1] / H; fk = fork / H
-    rad = r * np.interp(y, [-.05, 0, .03, .08, .2, fk - .02, fk + .1, .62, .75, .93], [1.55, 1.42, 1.22, 1.06, 1.0, .92, .72, .55, .34, .06]); T.add(Limb(p, rad, flute=.19, ridge=.03, spacing=.11, twist=twist)); nr = int(rng.integers(5, 7)); a0 = rng.uniform(0, 6.28)
+    pts = [(0, -.5, 0), (0, 0, 0)] + [tuple(d * lean * 1.35 * f(y / H) + e * lean * 1.35 * g(y / H) + A3(0, y, 0)) for y in np.linspace(.12, .93, 7) * H for f, g in [(lambda t: np.sin(t * 5.2) * .8 * min(1, t * 5), lambda t: (np.cos(t * 6.1) - 1) * .55)]]; tilt, ta = o.get('tilt', 0.), o.get('tiltaz', 0.); pts = [(x + np.cos(ta) * tilt * H * (1.5 * max(0, yy / H) - .75 * max(0, yy / H) ** 2), yy, z + np.sin(ta) * tilt * H * (1.5 * max(0, yy / H) - .75 * max(0, yy / H) ** 2)) for x, yy, z in pts]; p = crom(pts, .16); y = p[:, 1] / H; fk = fork / H; dead = o.get('dead', 0)
+    kx = [-.05, 0, .03, .08, min(.2, fk * .6), fk - .02, fk + .1, max(.62, fk + .14), max(.75, fk + .2), .93]; rad = r * np.interp(y, kx, [1.55, 1.42, 1.22, 1.06, 1.0, .92, .72, .55, .34, .30 if dead else .06]); T.add(Limb(p, rad, flute=.19, ridge=.03, spacing=.11, twist=twist)); nr = int(rng.integers(5, 7)); a0 = rng.uniform(0, 6.28)
     for i in range(nr): root(T, a0 + i * 6.283 / nr + rng.uniform(-.25, .25), r * rng.uniform(.40, .52), r * rng.uniform(4.2, 6.2), r * rng.uniform(1.3, 1.8), 0, .3, 1, None, 0., r1=.03, dive=.28)
     M = []
     for (yy, az, sl, ln, r0, lift) in limbs:
         n = 5; c = []; u = 0.; v = 0.; el = sl
         for k in range(n): el = sl + lift * ((k + .2) / n) ** 1.3; u += np.cos(el) * ln / n; v += np.sin(el) * ln / n; c.append((u, v, rng.normal() * .05 * ln * (k > 0)))
-        M.append(T.limb(0, yy, az, c, r0, .035, k=2.0, flare=.45, flute=.15, ridge=.022, spacing=.10, step=.16, gnarl=.10, freq=.3, twist=float(rng.uniform(-.3, .3))))
+        M.append(T.limb(0, yy, az, c, r0, r0 * .42 if dead else .035, k=2.0, flare=.45, flute=.15, ridge=.022, spacing=.10, step=.16, gnarl=.10, freq=.3, twist=float(rng.uniform(-.3, .3))))
     F = []
     for i, l in enumerate(M):
         q = T.limbs[l]
         for f in range(2 if q.L > 2.6 else 1): u = q.L * (.46 + .22 * f); b, dd = q.pos(u), q.dir(u); a = np.arctan2(dd[2], dd[0]) + (.8 if (i + f) % 2 else -.8) * rng.uniform(.8, 1.2); g = A3(np.cos(a), 0, np.sin(a)); ln = q.L * rng.uniform(.34, .46); F.append(T.curve([b, b + g * ln * .5 + A3(0, ln * rng.uniform(.12, .3), 0), b + g * ln + A3(0, ln * rng.uniform(.25, .55), 0)], q.rad(u) * .66, .024, l, u, 2, step=.16, gnarl=.05, k=1.8, flute=.09, ridge=.012, spacing=.1))
     np_ = o.get('perches', 3); 
     for l in M[:np_]: standing(T, l, r * 1.2, r + 2.3, 1.05, 1.75, .3)
-    T.clear += [lambda p, c=fort_clear(fort_trees()[o['fort']]): c(p, .6)] if 'fort' in o else []; T.clear.append(lambda p: p[1] < H * .30); T.clear.append(lambda p: np.hypot(p[0], p[2]) < H * .11 and p[1] < H * .72)
+    T.clear += [lambda p, c=fort_clear(fort_trees()[o['fort']]): c(p, .6)] if 'fort' in o else []; T.clear.append(lambda p: p[1] < H * .30); ax = lambda h, i: np.interp(h, p[:, 1], p[:, i]); T.clear.append(lambda q: np.hypot(q[0] - ax(q[1], 0), q[2] - ax(q[1], 2)) < H * o.get('open', .11) and q[1] < H * .72)
     s = H / 11; na, cr = crown; na = int(na * 1.75); A = [cloud(rng, T.limbs[l], na, .48, cr * s, .68) for l in M] + [cloud(rng, T.limbs[l], na // 3, .5, cr * .72 * s, .7) for l in F] + [cloud(rng, T.limbs[0], na, .86, cr * 1.15 * s, .7)]; A = np.vstack(A); A = A[[not T.bare(q) for q in A]]
-    T.colonise(A, [(l, .42) for l in M] + [(l, .35) for l in F] + [(0, .8)], step=.2, dk=.45 * clamp(s, .75, 1.2), up=.12, clear=T.bare); T.foliate(every=.27, rmax=.036, size=.88 * o.get('spray', 1.))
+    T.colonise(A[::3] if dead else A, [(l, .42) for l in M] + [(l, .35) for l in F] + [(0, .8)], step=.2, dk=.45 * clamp(s, .75, 1.2), up=.12, clear=T.bare); dead or T.foliate(every=.27, rmax=.036, size=.88 * o.get('spray', 1.))
     for i in range(2): yy = rng.uniform(.16, .8) * fork; a = rng.uniform(0, 6.28); c = A3(*[np.interp(yy, p[:, 1], p[:, k]) for k in range(3)]) + A3(np.cos(a), 0, np.sin(a)) * r * .85; T.blobs.append([*c, r * .34, r * .42, r * .34, r * .35, 0])
     T.perch = [(M[k], T.limbs[0].rad(np.interp(limbs[k][0], p[:, 1], T.limbs[0].u)) * .0 + .95) for k in range(np_)]; T.topH = o.get('top', limbs[0][0] / H + .03); T.axis = [0]; T.o['focus'] = lambda P: 1 + 1.2 * sstep(H * .5, H * .1, P[:, 1]); return T
 def broadA(): return broad('broadA', 21, 11, .43, 4.6, .42, [(5.7, .3, .16, 5.0, .235, .75), (5.2, 2.5, .22, 5.0, .235, .8), (4.7, 4.5, .20, 5.2, .24, .7), (6.6, 1.4, .55, 3.9, .17, .5), (7.2, 3.6, .6, 3.6, .16, .4), (7.9, 5.6, .7, 3.0, .13, .3)], 0, (74, 1.75), .16)
@@ -149,6 +149,17 @@ def giantC(): return giant('giantC', 'giant23', 103)
 def giantD(): return giant('giantD', 'giant24', 104)
 def broadE(): return broad('broadE', 71, 23, .86, 9.4, .5, [(11.6, 2.6, .12, 7.4, .42, .75), (10.2, .5, .18, 7.8, .44, .7), (12.4, 4.4, .16, 7.0, .39, .8), (14.0, 5.8, .5, 6.2, .30, .5), (14.8, 1.6, .5, 6.0, .28, .5), (16.4, 3.4, .6, 5.0, .22, .4), (17.6, 5.2, .65, 4.2, .18, .3)], 0, (60, 1.05), .1, voxel=.026, lods=(9000, 2600, 760, 240), top=.53, fort='broad25', spray=1.42)
 
+# old, wide and low, built like the Elder's children
+def oak(): return broad('oak', 131, 9.6, .60, 2.6, .5, [(3.3, .5, .10, 6.4, .34, .75), (2.7, 2.7, .16, 6.2, .36, .7), (3.6, 4.6, .14, 6.3, .33, .8), (4.3, 1.6, .5, 5.2, .26, .4), (4.9, 3.6, .55, 4.8, .23, .4), (5.8, 5.7, .65, 3.9, .18, .3)], 0, (104, 1.95), .3, open=.14, lods=(9000, 2800, 800, 240))
+# a pale mast that carries its crown in flat tiers above the rest
+def mast(): return broad('mast', 142, 17, .40, 10.4, .35, [(11.3, .3, .12, 4.4, .15, .5), (10.7, 2.4, .10, 4.6, .155, .5), (12.2, 4.4, .12, 4.3, .14, .5), (13.1, 1.3, .12, 3.7, .12, .5), (14.0, 3.4, .16, 3.1, .10, .5), (14.9, 5.3, .3, 2.3, .08, .4)], 0, (112, 1.12), .06, voxel=.018, open=.07, lods=(7000, 2300, 700, 220), top=.69, spray=1.12)
+# pushed over by the sea wind, reaching back up
+def lean(): return broad('lean', 153, 7.6, .32, 3.3, .40, [(4.2, .5, .20, 4.0, .17, .8), (3.7, 5.7, .16, 4.2, .18, .7), (4.6, 2.1, .4, 3.0, .15, .7), (5.0, 4.2, .5, 2.6, .12, .6), (5.6, .0, .55, 2.6, .11, .4)], 0, (125, 2.0), .35, tilt=.46, tiltaz=0., lods=(6000, 2000, 640, 200))
+# two trunks from one foot
+def twin(): return broad('twin', 164, 10.4, .37, 5.2, .40, [(5.9, .4, .22, 3.9, .17, .8), (5.3, 5.2, .25, 4.0, .18, .7), (6.7, 1.8, .55, 3.2, .14, .5), (7.5, 4.0, .6, 2.7, .11, .4), (.75, 2.9, 1.02, 8.4, .29, .28), (8.2, .9, .7, 2.2, .09, .3)], 0, (70, 1.7), .2, lods=(7500, 2400, 740, 230))
+# a dead one, bare and broken
+def snag(): return broad('snag', 175, 8.4, .40, 4.4, .6, [(5.0, .9, .3, 3.0, .17, .5), (4.4, 3.4, .35, 3.3, .18, .3), (6.0, 5.2, .6, 2.2, .13, .3), (6.7, 2.0, .7, 1.6, .10, .2)], 0, (40, 1.7), .4, dead=1, perches=2, lods=(5000, 1700, 560, 180))
+
 def palm(name, H, r, lean, seed, nf, lods=(2200, 800, 260, 100)):
     T = Tree(name, H, seed, voxel=.013, lods=lods, layer=2, moss=.25); rng = T.rng; n = max(8, int(H / .16)); u = np.linspace(-.06, 1, n); w = .12
     p = np.stack([lean * H * (np.maximum(u, 0) * 1.72 - .72 * u * u), u * H, w * np.sin(np.maximum(u, 0) * 3.6) * min(1, H / 6)], 1); y = u * H
@@ -167,7 +178,7 @@ def log(name, seed, Ln, R):
     T.R, T.Len = R, Ln; T.axis = [0]; T.topH = 0; return T
 def logA(): return log('logA', 5, 4.6, .30)
 def logB(): return log('logB', 9, 3.8, .26)
-SPECIES = [elder, broadA, broadB, broadC, broadD, broadE, giantA, giantB, giantC, giantD, youngA, youngB, palmA, palmB, logA, logB]
+SPECIES = [elder, broadA, broadB, broadC, broadD, broadE, oak, mast, lean, twin, snag, giantA, giantB, giantC, giantD, youngA, youngB, palmA, palmB, logA, logB]
 
 def rocks(T):
     """The mossy rocks at the Elder's foot, one mesh per LOD in the same format (layer 3)."""
@@ -254,7 +265,7 @@ def bake(f):
     if not POST: T.mesh(); D = dict(lods=T.lods); D.update(rocks=rocks(T)) if hasattr(T, 'rockspec') else None
     ys = sk = None
     if T.topH: ys, sk = surface_table(T, 72, 120) if T.name == 'elder' else surface_table(T, *((56, 72) if T.H > 22 else (40, 44)))
-    fl = fillets(T, ys, sk) if T.topH and T.name[:5] in ('elder', 'broad', 'giant') else []; P = []; Ls = []
+    fl = fillets(T, ys, sk) if T.topH and (T.name[:5] in ('elder', 'broad', 'giant') or T.name in ('oak', 'mast', 'lean', 'twin')) else []; P = []; Ls = []
     for l in T.limbs: # curves for physics: everything thicker than 2.5 cm radius, cut exactly there
         k = int(np.searchsorted(-l.r, -.025)); Ls.append(dict(o=l.order, p=l.parent, k=int(l.kind == 'root'), a=[l.i1, l.i2], n=0, at=len(P)))
         if l.r[0] < .027 or k < 1: continue

@@ -13,7 +13,7 @@ const SPECIES = [ // painted palette. The leaf outline is geometry (no cut-outs)
   { base: [70, 104, 42], lite: [128, 152, 74], wide: 0.6, tooth: 0, n: 9 },   // forest
   { base: [64, 100, 42], lite: [122, 150, 72], wide: 0.6, tooth: 0, n: 8 },    // the Elder: small, dark, leathery
   { base: [92, 126, 50], lite: [160, 176, 88], wide: 0.6, tooth: 0, n: 7 },   // bushes
-  { base: [52, 88, 40], lite: [104, 134, 72], wide: 0.7, tooth: 0, n: 5 },   // ivy
+  { base: [42, 72, 34], lite: [86, 112, 60], wide: 0.7, tooth: 0, n: 5 },   // ivy
 ];
 /** One leaf, base at the bottom centre, tip at the top, filling the square. */
 function paintLeaf(S, sp, r, tone = 1) {
@@ -30,10 +30,12 @@ function paintLeaf(S, sp, r, tone = 1) {
 }
 /** Draws leaf image `im` with its stem at x,y pointing along ang (0 = up). */
 function stamp(g, im, x, y, ang, len, wid, dark = 0) { g.save(); g.translate(x, y); g.rotate(ang); g.filter = 'none'; g.drawImage(im, -wid / 2, -len, wid, len); if (dark) { /* handled by picking a darker source */ } g.restore(); }
-/** A clump of small leaves for the far cards: several uneven lobes, holes between them, darker inside. */
-function paintCloud(S, tones, r, n = 620) {
-  const c = canvas(S), g = c.getContext('2d'), lobes = []; for (let i = 0; i < 11; i++) { const a = i * 2.4 + r.range(-0.3, 0.3), d = i < 3 ? r.range(0.02, 0.12) : r.range(0.2, 0.36); lobes.push([0.5 + Math.cos(a) * d, 0.5 + Math.sin(a) * d * 0.8, i < 3 ? 0.17 : r.range(0.06, 0.12)]); }
-  for (let i = 0; i < n; i++) { const k = i / n, b = r.pick(lobes), a = r() * 6.28, d = Math.sqrt(r()) * b[2] * 1.15, x = b[0] + Math.cos(a) * d, y = b[1] + Math.sin(a) * d, l = r.range(0.05, 0.078), out = Math.hypot(x - 0.5, y - 0.5); if (out > 0.46) continue; stamp(g, tones[k < 0.42 ? 0 : k < 0.78 ? 1 : 2], x * S, y * S, Math.atan2(x - 0.5, 0.5 - y) + r.range(-1.1, 1.1), l * S, l * S * 0.55); } return c;
+/** A clump of leaves for the far cards: twigs that reach out unevenly, with the same large leaves as the level before it, sky between them, dark inside and light on top. */
+function paintCloud(S, tones, r) {
+  const c = canvas(S), g = c.getContext('2d'), out = []; g.imageSmoothingQuality = 'high';
+  for (let i = 0; i < 34; i++) { const a = i * 2.39996 + r.range(-0.25, 0.25), inner = i < 12, L = inner ? r.range(0.16, 0.26) : r.range(0.30, 0.43), x0 = 0.5 + Math.cos(a) * 0.05, y0 = 0.52 + Math.sin(a) * 0.05, bend = r.range(-0.5, 0.5), n = inner ? 4 : 7;
+    for (let k = 0; k < n; k++) { const t = inner ? 0.35 + 0.65 * (k / (n - 1)) : 0.42 + 0.58 * (k / (n - 1)), aa = a + bend * t, x = x0 + Math.cos(aa) * L * t, y = y0 + Math.sin(aa) * L * t * 0.92, tip = k === n - 1, l = r.range(0.085, 0.125) * (tip ? 1.05 : 1), up = (0.5 - y) * 1.1 + t * 0.45 + r.range(-0.3, 0.3); out.push([x, y, aa + Math.PI / 2 + (tip ? 0 : (k % 2 ? 1 : -1) * r.range(0.6, 1.1)), l, up]); } }
+  out.sort((p, q) => p[4] - q[4]); const T = tones.length; g.strokeStyle = 'rgb(52,42,30)'; out.forEach(([x, y, a, l], i) => { const k = clamp((i / out.length) * T + r.range(-0.6, 0.6), 0, T - 1) | 0; stamp(g, tones[k], x * S, y * S, a, l * S, l * S * 0.56); }); return c;
 }
 function paintPinnate(S, r, { pairs, base, lite, prof, w0, droop, stem, fill = 1 }) { // palm and fern fronds: rachis up the middle, base at the bottom
   const c = canvas(S), g = c.getContext('2d'); g.translate(S / 2, S); g.scale(S, -S);
@@ -60,7 +62,7 @@ function paintBlade(S, r) { const c = canvas(S), g = c.getContext('2d'); // left
 /** All foliage in one sRGB texture array. Colour is bled into transparent texels so mips never fringe dark. */
 export async function foliageTexture(S, yieldFn) {
   const r = rng(77), data = new Uint8Array(S * S * 4 * LAYERS.COUNT); const layers = [];
-  const clouds = []; for (const sp of SPECIES.slice(0, 3)) { const tones = [0.5, 0.86, 1.12].map((t) => { const c = canvas(S >> 2), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(paintLeaf(S >> 1, sp, r, t), 0, 0, S >> 2, S >> 2); return c; }); layers.push(paintLeaf(S, sp, r)); clouds.push(paintCloud(S, tones, r)); await yieldFn(); }
+  const clouds = []; for (const sp of SPECIES.slice(0, 3)) { const tones = [0.42, 0.66, 0.95, 1.22].map((t) => { const c = canvas(S >> 2), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(paintLeaf(S >> 1, sp, r, t), 0, 0, S >> 2, S >> 2); return c; }); layers.push(paintLeaf(S, sp, r)); clouds.push(paintCloud(S, tones, r)); await yieldFn(); }
   layers.push(...clouds, paintLeaf(S, SPECIES[3], r));
   layers[LAYERS.PALM] = paintPinnate(S, r, { pairs: 54, base: [88, 118, 44], lite: [158, 164, 76], w0: 0.0098, droop: 0.4, stem: [150, 146, 78], prof: (t) => Math.pow(Math.sin(Math.PI * clamp(0.1 + 0.88 * t)), 0.55) });
   layers[LAYERS.FERN] = paintPinnate(S, r, { pairs: 30, base: [72, 122, 40], lite: [138, 172, 72], w0: 0.028, droop: 0.1, stem: [96, 92, 44], prof: (t) => Math.pow(1 - t, 0.75) * smoothstep(-0.12, 0.2, t) * 1.05 });
@@ -124,7 +126,7 @@ function ivyLeaf(b, o, dir, nrm, len, ph, flex, full) {
   const s = v3().crossVectors(dir, nrm).normalize(), n = v3().crossVectors(s, dir).normalize(); if (n.y < 0) n.negate(); b.at = o.clone(); const P = full ? IVY : [IVY[0], IVY[3], IVY[5], IVY[7]];
   const q = P.map(([x, y]) => b.vert(o.clone().addScaledVector(s, x * len * 0.95).addScaledVector(dir, y * len).addScaledVector(n, 0.012 - Math.abs(x) * 0.05 - y * y * 0.02), n.clone().addScaledVector(s, x * 0.5).normalize(), 0.5 + x * 0.62, clamp(0.12 + y * 0.8), 0.95, ph, Math.max(0.01, y * len), LAYERS.IVY, flex)); for (let i = 1; i < q.length - 1; i++) b.i.push(q[0], q[i], q[i + 1]); b.at = null; }
 function ivy(n, grow, full) { const r = rng(41), b = new LeafBuf(); 
-  for (let i = 0; i < n; i++) { const a = i * 2.4, d = 0.05 + 0.17 * Math.sqrt((i + 0.5) / n); ivyLeaf(b, v3(Math.cos(a) * d, r.range(0.02, 0.05), Math.sin(a) * d * 1.2), v3(Math.cos(a) * 0.8 + r.range(-0.4, 0.4), r.range(-0.05, 0.25), -0.75 + r.range(-0.4, 0.5)).normalize(), v3(r.range(-0.3, 0.3), 1, r.range(-0.25, 0.35)).normalize(), r.range(0.10, 0.16) * grow, r(), 0.12, full); } return b.build(); }
+  for (let i = 0; i < n; i++) { const a = i * 2.4, d = 0.05 + 0.17 * Math.sqrt((i + 0.5) / n); ivyLeaf(b, v3(Math.cos(a) * d, r.range(0.02, 0.05), Math.sin(a) * d * 1.2), v3(Math.cos(a) * 0.8 + r.range(-0.4, 0.4), r.range(-0.05, 0.25), -0.75 + r.range(-0.4, 0.5)).normalize(), v3(r.range(-0.3, 0.3), 1, r.range(-0.25, 0.35)).normalize(), r.range(0.075, 0.13) * grow, r(), 0.12, full); } return b.build(); }
 function cloudLOD2(n) { const r = rng(8), b = new LeafBuf(); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI + r.range(-0.2, 0.2), N = v3(Math.cos(a), i === 0 ? 2.2 : r.range(0.25, 0.9), Math.sin(a)).normalize(), X = v3().crossVectors(UP, N).normalize(), Y = v3().crossVectors(N, X), c = N.clone().multiplyScalar(0.12), ph = (i + 0.5) / n; const q = []; for (const [x, y] of [[-0.45, -1], [0.45, -1], [1, -0.4], [1, 0.45], [0.42, 1], [-0.42, 1], [-1, 0.45], [-1, -0.4]]) { const k = 1.12, p = c.clone().addScaledVector(X, x * k).addScaledVector(Y, y * k), nn = p.clone().normalize().add(v3(0, 0.55, 0)).normalize(); q.push(b.vert(p, nn, 0.5 + x * 0.5, 0.5 + y * 0.5, lerp(0.72, 1, (y + 1) / 2), ph, 0.12, LAYERS.CLOUD, 1)); } for (let k = 1; k < 7; k++) b.i.push(q[0], q[k], q[k + 1]); } return b.build(); }
 
 /** Palm frond, 3.3 m long, growing along +Z from the origin and arching down. */
