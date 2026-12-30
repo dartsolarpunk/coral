@@ -7,7 +7,7 @@
 //  - GUARD HAIRS: single longer hairs drawn as thin ribbons of 24 segments, for close-ups and the outline.
 import * as THREE from 'three';
 import { patch } from '../core/shaderlib.js';
-import { BONES, BONE_INDEX } from './skeleton.js';
+import { BONES, BONE_INDEX, TIPS } from './skeleton.js';
 import { clamp, smoothstep } from '../core/util.js';
 import { createSim, partOf, PART, SEG, REST_H, REST_T } from './fur-sim.js';
 
@@ -27,8 +27,17 @@ function unmirror(geo) {
   const U = geo.attributes.uv, n = U.count, ix = geo.index.array.slice(), hand = new Int8Array(n), twin = new Map(), add = []; for (let i = 0; i < ix.length; i += 3) { const [a, b, c] = [ix[i], ix[i + 1], ix[i + 2]], D = (U.getX(b) - U.getX(a)) * (U.getY(c) - U.getY(a)) - (U.getX(c) - U.getX(a)) * (U.getY(b) - U.getY(a)), h = D < 0 ? -1 : 1; for (let k = 0; k < 3; k++) { const v = ix[i + k]; if (!hand[v]) hand[v] = h; else if (hand[v] !== h) { let t = twin.get(v); if (t === undefined) { t = n + add.length; twin.set(v, t); add.push(v); } ix[i + k] = t; } } }
   const g = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight', 'aBake']) { const q = geo.attributes[k], s = q.itemSize, A = new q.array.constructor((n + add.length) * s); A.set(q.array); add.forEach((v, i) => { for (let e = 0; e < s; e++) A[(n + i) * s + e] = q.array[v * s + e]; }); g.setAttribute(k, new THREE.BufferAttribute(A, s, q.normalized)); } g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingSphere = geo.boundingSphere; g.boundingBox = geo.boundingBox; return g;
 }
+/** Bare skin of the face, read from the coat's own colours: nose leather, lid rims, lips and gums are dark gray or pink where fur is blue. Works for any head. -> {at: [x,y,z,...], nose: [x,y,z]} in the rest pose. */
+function findLeather(geo, map, eyes) {
+  const at = [], nose = [0, 0, 0], P = geo.attributes.position, U = geo.attributes.uv, si = geo.attributes.skinIndex, S = 1024; let n = 0; try {
+    const cv = document.createElement('canvas'); cv.width = cv.height = S; const c2 = cv.getContext('2d', { willReadFrequently: true }); c2.drawImage(map.image, 0, 0, S, S); const D = c2.getImageData(0, 0, S, S).data, seen = new Set(), px = (u) => Math.min(S - 1, Math.max(0, Math.floor((u - Math.floor(u)) * S)));
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (z < 0.6 || partOf(si.getX(i)) !== PART.head) continue; const o = (px(U.getY(i)) * S + px(U.getX(i))) * 4, R = D[o], G = D[o + 1], B = D[o + 2]; if (!(B < 112 && B - G < 36) && !(R > B * 0.8 && R > 60)) continue;
+      const k = `${Math.round(x * 400)},${Math.round(y * 400)},${Math.round(z * 400)}`; if (seen.has(k)) continue; seen.add(k); at.push(x, y, z); if (Math.abs(x) < 0.03 && R < B && !eyes.some((e) => Math.hypot(Math.abs(x) - e[0], y - e[1], z - e[2]) < 0.04)) { nose[0] += x; nose[1] += y; nose[2] = Math.max(nose[2], z); n++; } } // one point per 2.5 mm
+  } catch (e) { console.warn('fur: coat colours not readable', e); }
+  return { at: new Float32Array(at), nose: n > 8 ? [0, nose[1] / n, nose[2]] : [TIPS.nose[0], TIPS.nose[1], TIPS.nose[2] - 0.02] };
+}
 /** Per vertex: hair length and the way it lies. The coat's texture charts run along the hair, so +u is the lie; seams are averaged. */
-function groom(geo, eyes) {
+function groom(geo, eyes, bare) {
   const P = geo.attributes.position, N = geo.attributes.normal, U = geo.attributes.uv, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, ao = geo.attributes.aBake, ix = geo.index.array, n = P.count, len = new Float32Array(n), comb = new Float32Array(n * 3), part = new Uint16Array(n), tan = new Float32Array(n * 4), curv = new Float32Array(n * 3), at = new Map(), rep = new Uint32Array(n), lie = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const k = `${Math.round(P.getX(i) * 5e3)},${Math.round(P.getY(i) * 5e3)},${Math.round(P.getZ(i) * 5e3)}`; if (!at.has(k)) at.set(k, i); rep[i] = at.get(k); }
   let area = 0, uvArea = 0; for (let i = 0; i < ix.length; i += 3) { const a = ix[i], b = ix[i + 1], c = ix[i + 2], x1 = P.getX(b) - P.getX(a), y1 = P.getY(b) - P.getY(a), z1 = P.getZ(b) - P.getZ(a), x2 = P.getX(c) - P.getX(a), y2 = P.getY(c) - P.getY(a), z2 = P.getZ(c) - P.getZ(a), u1 = U.getX(b) - U.getX(a), v1 = U.getY(b) - U.getY(a), u2 = U.getX(c) - U.getX(a), v2 = U.getY(c) - U.getY(a), D = u1 * v2 - u2 * v1; area += Math.hypot(y1 * z2 - z1 * y2, z1 * x2 - x1 * z2, x1 * y2 - y1 * x2); uvArea += Math.abs(D); if (Math.abs(D) < 1e-11) continue; const s = Math.sign(D); for (const q of [a, b, c]) { tan[q * 4] += (x1 * v2 - x2 * v1) * s; tan[q * 4 + 1] += (y1 * v2 - y2 * v1) * s; tan[q * 4 + 2] += (z1 * v2 - z2 * v1) * s; tan[q * 4 + 3] += D; } for (const q of [a, b, c]) { const r = rep[q] * 3; comb[r] += (x1 * v2 - x2 * v1) * s; comb[r + 1] += (y1 * v2 - y2 * v1) * s; comb[r + 2] += (z1 * v2 - z2 * v1) * s; } }
@@ -37,8 +46,9 @@ function groom(geo, eyes) {
     const r = rep[i] * 3, nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i); let x = comb[r], y = comb[r + 1], z = comb[r + 2]; let d = x * nx + y * ny + z * nz; x -= d * nx; y -= d * ny; z -= d * nz; let l = Math.hypot(x, y, z); if (l < 1e-9) { x = ny * nx; y = ny * ny - 1; z = ny * nz; l = Math.hypot(x, y, z) || 1; } lie[i * 3] = x / l; lie[i * 3 + 1] = y / l; lie[i * 3 + 2] = z / l;
     { let x = tan[i * 4], y = tan[i * 4 + 1], z = tan[i * 4 + 2]; const D = tan[i * 4 + 3], m = Math.hypot(x, y, z) / (Math.abs(D) || 1), e = x * nx + y * ny + z * nz; x -= e * nx; y -= e * ny; z -= e * nz; const q = 1 / (Math.hypot(x, y, z) || 1); tan[i * 4] = x * q; tan[i * 4 + 1] = y * q; tan[i * 4 + 2] = z * q; tan[i * 4 + 3] = clamp(m, 0.7, 2.4) * (D < 0 ? -1 : 1); }
     let L = 0, top = 0, tw = -1; for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k), b = si.getComponent(i, k); L += w * LEN[b]; if (w > tw) { tw = w; top = b; } } part[i] = partOf(top); const px = P.getX(i), py = P.getY(i), pz = P.getZ(i);
-    const nose = Math.hypot(px, py - 0.7, (pz - 0.965) * 0.8); L *= 0.24 + 0.76 * smoothstep(0.03, 0.17, nose); L *= smoothstep(0.014, 0.03, nose); // shorter on the muzzle, none on the nose
-    for (const e of eyes) L *= smoothstep(0.013, 0.028, Math.hypot(Math.abs(px) - e[0], py - e[1], pz - e[2]));
+    const nose = Math.hypot(px, py - bare.nose[1], (pz - bare.nose[2]) * 0.8); if (pz > 0.6) { L *= 0.24 + 0.76 * smoothstep(0.03, 0.17, nose); // shorter on the muzzle
+      if (part[i] === PART.head) { let d = 0.02 * 0.02; const A = bare.at; for (let q = 0; q < A.length; q += 3) { const x = A[q] - px, y = A[q + 1] - py, z = A[q + 2] - pz, e = x * x + y * y + z * z; if (e < d) d = e; } L *= smoothstep(0.0016, 0.013, Math.sqrt(d)); } } // none on the nose, lids and lips
+    for (const e of eyes) L *= smoothstep(0.014, 0.024, Math.hypot(Math.abs(px) - e[0], py - e[1], pz - e[2]));
     if (ao) L *= smoothstep(0.12, 0.42, ao.getX(i)) * 0.85 + 0.15 * smoothstep(0.05, 0.12, ao.getX(i)); if (py < 0.03 && ny < -0.45) L = 0; // mouth and pads stay bare
     if (Math.abs(pz) < 0.4 && ny < -0.3 && py > 0.3) L *= 1 + 0.35 * smoothstep(0.3, 0.7, -ny); // belly
     if (pz > 0.3 && pz < 0.62 && py < 0.62 && nz > 0.1) L *= 1.25; // throat and chest
@@ -46,7 +56,7 @@ function groom(geo, eyes) {
     len[i] = L;
   }
   // how much the skin curves in every direction, in the texture frame: tells the shader where a ray leaves the coat again
-  const M = new Float64Array(n * 9); for (let i = 0; i < ix.length; i += 3) for (let k = 0; k < 3; k++) for (const [a, b] of [[ix[i + k], ix[i + (k + 1) % 3]], [ix[i + (k + 1) % 3], ix[i + k]]]) { const x = P.getX(b) - P.getX(a), y = P.getY(b) - P.getY(a), z = P.getZ(b) - P.getZ(a), nx = N.getX(a), ny = N.getY(a), nz = N.getZ(a), l2 = x * x + y * y + z * z; if (l2 < 1e-9) continue; const tx = tan[a * 4], ty = tan[a * 4 + 1], tz = tan[a * 4 + 2], h = Math.sign(tan[a * 4 + 3]), bx = (ny * tz - nz * ty) * h, by = (nz * tx - nx * tz) * h, bz = (nx * ty - ny * tx) * h; let c = x * tx + y * ty + z * tz, d = x * bx + y * by + z * bz; const l = Math.hypot(c, d) || 1; c /= l; d /= l; const kn = clamp(-2 * (x * nx + y * ny + z * nz) / l2, -40, 90), o = a * 9, A = c * c, B = 2 * c * d, C = d * d; M[o] += A * A; M[o + 1] += A * B; M[o + 2] += A * C; M[o + 3] += B * B; M[o + 4] += B * C; M[o + 5] += C * C; M[o + 6] += A * kn; M[o + 7] += B * kn; M[o + 8] += C * kn; }
+  const M = new Float64Array(n * 9); for (let i = 0; i < ix.length; i += 3) for (let k = 0; k < 3; k++) for (const [a, b] of [[ix[i + k], ix[i + (k + 1) % 3]], [ix[i + (k + 1) % 3], ix[i + k]]]) { const x = P.getX(b) - P.getX(a), y = P.getY(b) - P.getY(a), z = P.getZ(b) - P.getZ(a), nx = N.getX(a), ny = N.getY(a), nz = N.getZ(a), l2 = x * x + y * y + z * z; if (l2 < 1e-9) continue; const tx = tan[a * 4], ty = tan[a * 4 + 1], tz = tan[a * 4 + 2], h = Math.sign(tan[a * 4 + 3]), bx = (ny * tz - nz * ty) * h, by = (nz * tx - nx * tz) * h, bz = (nx * ty - ny * tx) * h; let c = x * tx + y * ty + z * tz, d = x * bx + y * by + z * bz; const l = Math.hypot(c, d) || 1; c /= l; d /= l; const kn = clamp(-2 * (x * nx + y * ny + z * nz) / l2, -40, 55), o = a * 9, A = c * c, B = 2 * c * d, C = d * d; M[o] += A * A; M[o + 1] += A * B; M[o + 2] += A * C; M[o + 3] += B * B; M[o + 4] += B * C; M[o + 5] += C * C; M[o + 6] += A * kn; M[o + 7] += B * kn; M[o + 8] += C * kn; }
   for (let i = 0; i < n; i++) { const o = i * 9, a = M[o] + 0.02, b = M[o + 1], c = M[o + 2], d = M[o + 3] + 0.02, e = M[o + 4], f = M[o + 5] + 0.02, x = M[o + 6], y = M[o + 7], z = M[o + 8], D = a * (d * f - e * e) - b * (b * f - c * e) + c * (b * e - c * d) || 1; curv[i * 3] = (x * (d * f - e * e) - b * (y * f - e * z) + c * (y * e - d * z)) / D; curv[i * 3 + 1] = (a * (y * f - e * z) - x * (b * f - c * e) + c * (b * z - y * c)) / D; curv[i * 3 + 2] = (a * (d * z - y * e) - b * (b * z - y * c) + x * (b * e - c * d)) / D; }
   for (let pass = 0; pass < 3; pass++) { const o = curv.slice(), w = new Float32Array(n).fill(1); for (let i = 0; i < ix.length; i += 3) for (let k = 0; k < 3; k++) { const a = ix[i + k], b = ix[i + (k + 1) % 3]; for (let e = 0; e < 3; e++) curv[a * 3 + e] += o[b * 3 + e]; w[a]++; } for (let i = 0; i < n; i++) for (let e = 0; e < 3; e++) curv[i * 3 + e] /= w[i]; }
   return { len, comb: lie, part, tan, curv };
@@ -81,7 +91,7 @@ const VERT_SHELL = /* glsl */`
 const VERT_RIBBON = /* glsl */`
 { float s=aSeg.x/${SEG}.; vLen=aFur.w*uFurLen; furN=normalize(objectNormal); furT=normalize((skinMatrix*vec4(aFur.xyz,0.)).xyz); float stray=fract(aGw.x*91.7); transformed+=hairAt(transformed,int(aSeg.x+.5),vLen)+furN*vLen*gRest.x*stray*stray*1.5; vWet=gBend.w; float an=.88-.7*pow(s,.55); vStrand=normalize(normalMatrix*(furT*cos(an)+furN*sin(an)*(1.-.5*vWet)+gBend.xyz*1.25)); vRib.z=s; }`;
 const FRAG_HEAD = /* glsl */`
-varying float vLen,vWet; varying vec3 vStrand; uniform vec3 uRim; uniform float uRimPow,uGlow,uNight; vec3 hairTint,hairT,hairN; float hairId,hairAo,hairS;
+varying float vLen,vWet; varying vec3 vStrand; uniform vec3 uRim; uniform float uRimPow,uGlow,uNight; vec3 hairTint,hairT,hairN; float hairId,hairAo,hairS,hairK; // hairK: 0 = bare skin, 1 = full coat, so the coat ends without an edge
 #ifdef FUR_RIBBON
 varying vec3 vRib;
 #else
@@ -89,12 +99,12 @@ varying vec4 vTan,vKnotA; varying vec3 vKnotB,vCurv; uniform sampler2D uStrand; 
 #endif`;
 const FRAG_HAIR = /* glsl */`
 #ifdef FUR_RIBBON
-  hairS=vRib.z; hairId=vRib.y; diffuseColor.a=vRib.x*smoothstep(1.,.8,hairS)*smoothstep(.1,.4,hairS)*smoothstep(.62,.25,dot(normalize(vNormal),normalize(vViewPosition)));
+  hairK=1.; hairS=vRib.z; hairId=vRib.y; diffuseColor.a=vRib.x*smoothstep(1.,.8,hairS)*smoothstep(.1,.4,hairS)*smoothstep(.62,.25,dot(normalize(vNormal),normalize(vViewPosition)));
   #include <map_fragment>
   hairAo=1.05;
 #else
-  if(vLen<.0005) discard;
-  { vec3 V=normalize(vViewPosition), Nn=normalize(vNormal), Tt=normalize(vTan.xyz-Nn*dot(vTan.xyz,Nn)), Bb=cross(Nn,Tt)*sign(vTan.w); float c=max(dot(V,Nn),.015), m=1./max(abs(vTan.w),.5), top=max(vKnotB.z,2e-5);
+  if(vLen<.0005) discard; hairK=smoothstep(.0004,.005,vLen);
+  { vec3 V=normalize(vViewPosition), Nn=normalize(vNormal), Tt=normalize(vTan.xyz-Nn*dot(vTan.xyz,Nn)), Bb=cross(Nn,Tt)*sign(vTan.w); float c=max(max(dot(V,Nn),.8*dot(V,normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))))-.2),.015), m=1./max(abs(vTan.w),.5), top=max(vKnotB.z,2e-5);
     vec2 lat=-vec2(dot(V,Tt),dot(V,Bb)); float bow=max(vCurv.x*lat.x*lat.x+2.*vCurv.y*lat.x*lat.y+vCurv.z*lat.y*lat.y,.5), disc=c*c-2.*bow*top, end=disc>0.?2.*top/(c+sqrt(disc)):2.*c/bow; end=min(end,.045);
   #ifdef FUR_FRINGE
     if(disc>0.) discard;
@@ -108,16 +118,16 @@ const FRAG_HAIR = /* glsl */`
       float hair=st.r*1.14-tuft*vWet*.30*s, w=smoothstep(s-soft,s+soft,hair)*(1.-exp(-dt*mix(5200.,700.,s)))*(1.-a); a+=w; aS+=w*s; aT+=w*t; aI+=w*st.g; aO+=w*o; aA+=w*pow(s,.7); }
     if(disc>0.&&end<.0449){ float w=1.-a; aI+=w*.4; aT+=w*end; a=1.; } float r=1./max(a,1e-4);
   #ifdef FUR_FRINGE
-    if(a>=.5||a<.02) discard;
+    if(a>=.2||a<.02) discard;
   #else
-    if(a<.5) discard; a=1.;
+    if(a<.2) discard; a=1.;
   #endif
      hairS=aS*r; hairId=aI*r;
     vec2 root=vMapUv+(lat*aT*r-aO*r*.8)*m; vec4 tex=textureGrad(map,root,dFdx(vMapUv),dFdy(vMapUv)); diffuseColor*=tex;
-    float eye=length(vViewPosition); if(eye<.5&&fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>smoothstep(.14,.5,eye)) discard; diffuseColor.a=a; { vec4 mac=textureLod(uStrand,base*vec2(.23,.19),max(lod-2.,0.)); hairId=clamp(hairId+(mac.g-.45)*.34,0.,1.); }
-    hairAo=mix(1.,mix(.34,1.14,aA*r)*(1.-.10*min(tuft,1.)),smoothstep(0.,.005,vLen)); }
+    float eye=length(vViewPosition); if(eye<.2&&fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>smoothstep(.10,.2,eye)) discard; diffuseColor.a=a; { vec4 mac=textureLod(uStrand,base*vec2(.23,.19),max(lod-2.,0.)); hairId=mix(.5,clamp(hairId+(mac.g-.45)*.34,0.,1.),hairK); }
+    hairAo=mix(1.,mix(.34,1.14,aA*r)*(1.-.10*min(tuft,1.)),hairK); }
 #endif
-  hairTint=diffuseColor.rgb; diffuseColor.rgb*=hairAo*(.60+.80*hairId)*(1.-.42*vWet);`;
+  hairTint=diffuseColor.rgb; diffuseColor.rgb=(diffuseColor.rgb*mix(.9,1.05,hairK)+vec3(.002,.012,.020)*hairK)*hairAo*(.60+.80*hairId)*(1.-.42*vWet);`;
 const FRAG_NORMAL = /* glsl */`#include <normal_fragment_maps>
   hairN=normal; roughnessFactor=mix(roughnessFactor,.20,vWet); hairT=normalize(vStrand+1e-4+normal*(hairId-.5)*.34); normal=normalize(normal+(hairId-.5)*.25*cross(hairT,normal));`;
 const FRAG_LIGHT = /* glsl */`#include <lights_fragment_end>
@@ -136,8 +146,8 @@ const FRAG_AO = /* glsl */`#include <aomap_fragment>
 const SILK_ENV = THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'getIBLRadiance( geometryViewDir, normalize(mix(geometryNormal,geometryViewDir-hairT*dot(geometryViewDir,hairT),.45)), material.roughness )');
 
 export function createFur(ctx, { group, skeleton, bones, geometries: G, map, uniforms: MU }) {
-  const rand = ctx.rng(4242), U = ctx.uniforms, eyes = [[0.05, 0.738, 0.842]], uni = { uGuide: { value: null }, uStrand: { value: strandTexture(rand) }, uStrandTile: { value: new THREE.Vector2(1 / TILE_U, 1 / TILE_V) }, uFurLen: { value: 1 }, uSteps: { value: 6 }, uCapN: { value: 0 }, uPixel: { value: 0.001 }, uHairW: { value: 0.00007 }, uRim: MU.uRim, uRimPow: MU.uRimPow, uGlow: MU.uGlow, uNight: U.uNight };
-  const lods = [], LODS = (l) => (lods[l] ??= unmirror(G['lod' + l])), grooms = [], groomed = (l) => (grooms[l] ??= groom(LODS(l), eyes)), sim = createSim(ctx, { group, skeleton, bones, skin: G.lod1 }), coats = new Map(); let lvl = 'off', cfg = null, live = null, swap = null, amount = 0, on = true, mode = 'auto';
+  const rand = ctx.rng(4242), U = ctx.uniforms, eyes = [BONES[BONE_INDEX.eyeL].slice(2, 5)], uni = { uGuide: { value: null }, uStrand: { value: strandTexture(rand) }, uStrandTile: { value: new THREE.Vector2(1 / TILE_U, 1 / TILE_V) }, uFurLen: { value: 1 }, uSteps: { value: 6 }, uCapN: { value: 0 }, uPixel: { value: 0.001 }, uHairW: { value: 0.00007 }, uRim: MU.uRim, uRimPow: MU.uRimPow, uGlow: MU.uGlow, uNight: U.uNight };
+  const lods = [], LODS = (l) => (lods[l] ??= unmirror(G['lod' + l])), grooms = [], bare = findLeather(G.lod0, map, eyes), groomed = (l) => (grooms[l] ??= groom(LODS(l), eyes, bare)), sim = createSim(ctx, { group, skeleton, bones, skin: G.lod1 }), coats = new Map(); let lvl = 'off', cfg = null, live = null, swap = null, amount = 0, on = true, mode = 'auto';
   // ---- guides: picked farthest first, so the first N are an even spread for any N
   const base = groomed(1), skin1 = LODS(1), Pa = skin1.attributes.position.array, Na = skin1.attributes.normal.array, seeds = [];
   { const cand = []; for (let i = 0; i < base.len.length; i++) if (base.len[i] > 0.003) cand.push(i); const far = new Float32Array(cand.length).fill(1e9); let cur = 0; for (let g = 0; g < LEVELS.high.guides; g++) { const v = cand[cur] * 3; seeds.push(cand[cur]); let best = -1; for (let j = 0; j < cand.length; j++) { const w = cand[j] * 3, x = Pa[w] - Pa[v], y = Pa[w + 1] - Pa[v + 1], z = Pa[w + 2] - Pa[v + 2], d = x * x + y * y + z * z + 0.004 * (1 - (Na[w] * Na[v] + Na[w + 1] * Na[v + 1] + Na[w + 2] * Na[v + 2])); if (d < far[j]) far[j] = d; if (far[j] > best) { best = far[j]; cur = j; } } } }
