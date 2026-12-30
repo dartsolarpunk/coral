@@ -1,5 +1,5 @@
 // Everything green that is not a tree: ferns, broad leaves, bushes, flowers, tussocks, reeds and ground cover.
-// createFlora(ctx, {spots, free, forest}) -> {update(dt), stats, report(), tex, grow}, also ctx.flora. Called by plants.js once the trees stand.
+// createFlora(ctx, {spots: [[x, z, r]], forest(x, z), tex, grass}) -> {update(dt), stats, report(), tex, grow}, also ctx.flora. Called by plants.js once the trees stand.
 //
 // One leaf shape draws them all: a strip that bends along an arc. LEAF RECORD (4 texels of a float texture):
 //   foot x,y,z (world), length | yaw, pitch, curve, roll | half width, fold, layer in leaftex.js, colour (3 bytes) | plant, flutter, phase, light
@@ -8,10 +8,10 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep, rng, noise2 } from '../../core/util.js';
 import { patch, WIND } from '../../core/shaderlib.js';
-import { leafTextures, LEAF } from './leaftex.js';
+import { LEAF } from './leaftex.js';
 import { Grower, GROW } from './species.js';
 
-const LW = 2048, PW = 2048, REC = 16;
+const LW = 2048, PW = 4096, REC = 16;
 const SEG = [8, 4, 2, 1];                       // cuts along a leaf, finest first
 /** Per tier: triangles to aim for, reach of the fine list (m), far limit (m), share of plants, shadow reach. */
 const TIER = { low: { tris: 20000, near: 7, out: 42, share: 0.62, shadow: 0, seg: 0.6 }, medium: { tris: 52000, near: 10, out: 58, share: 1, shadow: 13, seg: 1 }, high: { tris: 95000, near: 15, out: 75, share: 1, shadow: 18, seg: 1.5 } };
@@ -48,12 +48,11 @@ void leafPoint(){
 export const LEAF_FS = /* glsl */`
 uniform mediump sampler2DArray uLeafC,uLeafN; uniform float uLeafS,uCold,uHeat; flat varying vec4 vLcol; varying vec4 vLuv; varying vec3 vLt; varying float vOcc; vec4 lfRel;
 float lign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
-vec4 leafTex(){ if(vOcc>.02&&lign(gl_FragCoord.xy+7.)<vOcc) discard; vec4 c=texture(uLeafC,vLuv.xyz); vec2 q=fwidth(vLuv.xy)*uLeafS; float lod=max(0.,log2(max(max(q.x,q.y),1e-3))); if(c.a*(1.+.10*lod)<.5) discard; return vec4(c.rgb*c.rgb,1.); }
+vec4 leafTex(){ if(vOcc>.02&&lign(gl_FragCoord.xy+7.)<vOcc) discard; vec4 c=texture(uLeafC,vLuv.xyz); vec2 q=fwidth(vLuv.xy)*uLeafS; float lod=max(0.,log2(max(max(q.x,q.y),1e-3))); if(c.a*(1.+.05*lod)<.5) discard; return vec4(c.rgb*c.rgb,1.); }
 `;
 
-export async function createFlora(ctx, { spots = [], forest = () => 0 } = {}) {
+export async function createFlora(ctx, { spots = [], forest = () => 0, tex, grass = null }) {
   const { layout: L, scene, events, uniforms: U, camera, env } = ctx, pause = () => new Promise((r) => setTimeout(r)); let tier = TIER[ctx.quality.tier] || TIER.medium; const t0 = performance.now();
-  const tex = await leafTextures(ctx, pause); const tTex = performance.now() - t0;
 
   // ================================================================ where things grow
   const R = rng(4711), P = L.PLACES, G = new Grower(), plants = [], chunks = []; let nLeaf = 0; const flowers = (ctx.flowers = []);
@@ -73,17 +72,17 @@ export async function createFlora(ctx, { spots = [], forest = () => 0 } = {}) {
   const groups = async (n, weight, spread, mix, opt = {}) => { let got = 0; const tot = Math.round(n * tier.share); for (let i = 0; i < tot * 40 && got < tot; i++) { const x = R.range(-98, 98), z = R.range(-98, 98); if (R() > weight(x, z)) continue; got++; for (const [kind, lo, hi, sp, o] of mix(R)) { const m = Math.round(R.range(lo, hi)); for (let j = 0; j < m; j++) for (let q = 0; q < 3; q++) { const a = R() * 6.28, d = Math.sqrt(R()) * spread * (sp ?? 1); if (plant(kind, x + Math.cos(a) * d, z + Math.sin(a) * d, { ...opt, ...o, s: (o?.s ?? 1) * R.range(0.72, 1.28) })) break; } } if (got % 12 === 11) await pause(); } };
   const area = (p, r) => (x, z) => Math.exp(-((near(x, z, p) / r) ** 2)), jungle = area(P.jungle, 19), grove = area(P.grove, 22), pond = area(P.pond, 18), elder = area(P.elder, 10), loft = area(P.loft || P.elder, 13); const inland = (x, z) => smoothstep(88, 74, Math.hypot(x, z)), edge = (x, z) => { const d = L.pathDistance(x, z); return smoothstep(1.4, 2.4, d) * smoothstep(9, 4, d); }, coast = (x, z) => { const h = L.height(x, z); return smoothstep(1.2, 1.9, h) * smoothstep(3.9, 2.7, h) * (Math.hypot(x, z) > 55 ? 1 : 0); };
   const wood = (x, z) => Math.max(jungle(x, z), 0.8 * grove(x, z), 0.65 * elder(x, z), 0.7 * loft(x, z), 0.55 * forest(x, z));
-  await groups(20, (x, z) => Math.max(jungle(x, z), 0.75 * pond(x, z) * 0.8, 0.45 * grove(x, z)), 2.6, (r) => [['banana', 1, 2, 0.8, { r: 1.0, path: 2.6 }], ['heliconia', 1, 3, 1, { r: 0.7, path: 2.1 }], ['taro', 1, 4, 1.1, { r: 0.6 }], ['lace', 1, 3, 1.2]]);
-  await groups(22, (x, z) => Math.max(0.9 * wood(x, z), 0.35 * edge(x, z)), 2.3, (r) => [[r.pick(['ginger', 'heliconia', 'monstera', 'monstera']), 1, 3, 0.8, { r: 0.75, path: 2.2 }], ['lace', 1, 3], ['sword', 2, 5], ['herb', 3, 7, 1.2, { r: 0.25, path: 1.2 }]]);
-  await groups(26, wood, 2.1, (r) => [['sword', 3, 7, 1, { r: 0.45 }], [r.pick(['nest', 'taro', 'ti']), 0.6, 2, 0.9, { r: 0.5, path: 1.9 }], ['herb', 3, 8, 1.2, { r: 0.22, path: 1.1 }], ['clover', 2, 5, 1.2, { r: 0.3, path: 1.0 }]]);
-  await groups(20, (x, z) => inland(x, z) * Math.max(0.75 * edge(x, z), 0.28 * forest(x, z), 0.05), 1.9, (r) => [['hibiscus', 1, 2.4, 0.8, { r: 0.85, path: 2.2 }], ['sword', 0, 3, 1.1], ['herb', 2, 5, 1.2, { r: 0.22, path: 1.1 }], ['daisy', 1, 4, 1.3, { r: 0.22, path: 1.1 }]]);
-  await groups(26, (x, z) => 0.8 * coast(x, z), 2.8, (r) => [['naupaka', 1, 3, 1, { r: 0.95, path: 2.4, ground: 'grass sand' }], ['tussock', 2, 5, 1.2, { r: 0.4, ground: 'grass sand' }]]);
-  await groups(44, (x, z) => inland(x, z) * (1 - 0.85 * clamp(wood(x, z))) * (noise2(x * 0.05, z * 0.05, 21) > -0.1 ? 0.8 : 0.12), 2.6, (r) => [['tussock', 2, 6, 1, { r: 0.38 }], ['daisy', 2, 6, 1.1, { r: 0.22, path: 1.0 }], ['clover', 1, 4, 1.2, { r: 0.3, path: 1.0 }]]);
+  await groups(30, (x, z) => Math.max(jungle(x, z), 0.75 * pond(x, z) * 0.8, 0.45 * grove(x, z)), 2.6, (r) => [['banana', 1, 2, 0.8, { r: 1.0, path: 2.6 }], ['heliconia', 1, 3, 1, { r: 0.7, path: 2.1 }], ['taro', 1, 4, 1.1, { r: 0.6 }], ['lace', 1, 3, 1.2]]);
+  await groups(40, (x, z) => Math.max(0.9 * wood(x, z), 0.35 * edge(x, z)), 2.3, (r) => [[r.pick(['ginger', 'heliconia', 'monstera', 'monstera']), 1, 3, 0.8, { r: 0.75, path: 2.2 }], ['lace', 1, 3], ['sword', 2, 5], ['herb', 3, 7, 1.2, { r: 0.25, path: 1.2 }]]);
+  await groups(72, wood, 2.4, (r) => [['sword', 3, 7, 1, { r: 0.45 }], [r.pick(['nest', 'taro', 'ti']), 0.6, 2, 0.9, { r: 0.5, path: 1.9 }], ['herb', 3, 8, 1.2, { r: 0.22, path: 1.1 }], ['clover', 2, 5, 1.2, { r: 0.3, path: 1.0 }]]);
+  await groups(38, (x, z) => inland(x, z) * Math.max(0.75 * edge(x, z), 0.28 * forest(x, z), 0.05), 1.9, (r) => [['hibiscus', 1, 2.4, 0.8, { r: 0.85, path: 2.2 }], ['sword', 0, 3, 1.1], ['herb', 2, 5, 1.2, { r: 0.22, path: 1.1 }], ['daisy', 1, 4, 1.3, { r: 0.22, path: 1.1 }]]);
+  await groups(34, (x, z) => 0.8 * coast(x, z), 2.8, (r) => [['naupaka', 1, 3, 1, { r: 0.95, path: 2.4, ground: 'grass sand' }], ['tussock', 2, 5, 1.2, { r: 0.4, ground: 'grass sand' }]]);
+  await groups(80, (x, z) => inland(x, z) * (1 - 0.85 * clamp(wood(x, z))) * (noise2(x * 0.05, z * 0.05, 21) > -0.1 ? 0.8 : 0.12), 2.6, (r) => [['tussock', 2, 6, 1, { r: 0.38 }], ['daisy', 2, 6, 1.1, { r: 0.22, path: 1.0 }], ['clover', 1, 4, 1.2, { r: 0.3, path: 1.0 }]]);
   // reeds and flags in a broken belt round the pond, feet in the water, gaps where she drinks
-  { const q = P.pond, n = Math.round(74 * tier.share); for (let i = 0; i < n * 14 && plants.reeds !== n; i++) { const a = R() * 6.283; if (noise2(Math.cos(a) * 1.9 + 3, Math.sin(a) * 1.9, 5) < -0.12) continue; for (let d = q.r + 2.5; d > q.r - 4; d -= 0.35) { const x = q.x + Math.cos(a) * d, z = q.z + Math.sin(a) * d, y = L.height(x, z); if (y < q.level - R.range(-0.12, 0.30)) { if (plant('reed', x, z, { r: 0.3, path: 2.2, wet: true, s: R.range(0.75, 1.2) })) plants.reeds = (plants.reeds || 0) + 1; break; } } } }
+  { const q = P.pond, n = Math.round(110 * tier.share); for (let i = 0; i < n * 14 && plants.reeds !== n; i++) { const a = R() * 6.283; if (noise2(Math.cos(a) * 1.9 + 3, Math.sin(a) * 1.9, 5) < -0.12) continue; for (let d = q.r + 2.5; d > q.r - 4; d -= 0.35) { const x = q.x + Math.cos(a) * d, z = q.z + Math.sin(a) * d, y = L.height(x, z); if (y < q.level - R.range(-0.12, 0.30)) { if (plant('reed', x, z, { r: 0.3, path: 2.2, wet: true, s: R.range(0.75, 1.2) })) plants.reeds = (plants.reeds || 0) + 1; break; } } } }
   // at the feet of trees, boulders and logs: this is what ties them to the ground
-  for (const [x0, z0, r0, k] of [...spots.map((s) => [s[0], s[1], s[2] * (s[2] > 2 ? 0.95 : 0.55), wood(s[0], s[1])]), ...L.BOULDERS.map((b) => [b.x, b.z, Math.max(b.rx, b.rz) * 0.98, 0.5 + 0.5 * wood(b.x, b.z)])]) { const n = Math.round((r0 > 1.2 ? 5 : 1.6) * (0.3 + k) * tier.share * R.range(0.6, 1.4)); for (let i = 0; i < n; i++) { const a = R() * 6.28, d = r0 + R.range(0.15, 0.6), kind = k > 0.35 ? R.pick(['sword', 'sword', 'herb', 'clover', 'herb', 'lace']) : R.pick(['tussock', 'herb', 'clover', 'daisy']); plant(kind, x0 + Math.cos(a) * d, z0 + Math.sin(a) * d, { r: kind === 'sword' || kind === 'lace' ? 0.35 : 0.2, s: R.range(0.6, 1), path: 1.2 }); } } await pause();
-  if (plants.length > PW) throw new Error('flora: too many plants ' + plants.length); const NP = plants.length, tGrow = performance.now() - t0 - tTex;
+  for (const [x0, z0, r0, k] of [...spots.map((s) => [s[0], s[1], s[2] * (s[2] > 2 ? 0.95 : 0.55), wood(s[0], s[1])]), ...L.BOULDERS.map((b) => [b.x, b.z, Math.max(b.rx, b.rz) * 0.98, 0.5 + 0.5 * wood(b.x, b.z)])]) { const n = Math.round((r0 > 1.2 ? 9 : 2.6) * (0.3 + k) * tier.share * R.range(0.6, 1.4)); for (let i = 0; i < n; i++) { const a = R() * 6.28, d = r0 + R.range(0.15, 0.6), kind = k > 0.35 ? R.pick(['sword', 'sword', 'herb', 'clover', 'herb', 'lace']) : R.pick(['tussock', 'herb', 'clover', 'daisy']); plant(kind, x0 + Math.cos(a) * d, z0 + Math.sin(a) * d, { r: kind === 'sword' || kind === 'lace' ? 0.35 : 0.2, s: R.range(0.6, 1), path: 1.2 }); } } await pause();
+  if (plants.length > PW) throw new Error('flora: too many plants ' + plants.length); const NP = plants.length, tGrow = performance.now() - t0;
 
   // ================================================================ textures and materials
   const fTex = (d, w, h) => { const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; };
@@ -92,7 +91,7 @@ export async function createFlora(ctx, { spots = [], forest = () => 0 } = {}) {
   const bodies = [0, 1, 2, 3].map(() => new THREE.Vector4()), uni = { uTime: U.uTime, uWind: U.uWind, uGust: U.uGust, uPlayer: U.uPlayer, uLeaf: { value: fTex(leaf, LW, lh) }, uPlant: { value: fTex(pl, PW, 2) }, uPush: { value: pushTex }, uBody: { value: bodies }, uDroop: { value: 0 }, uCold: { value: 0 }, uHeat: { value: 0 }, uLeafC: { value: tex.color }, uLeafN: { value: tex.relief }, uLeafS: { value: tex.size } };
   const vs = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${WIND}\n${LEAF_VS}`).replace('void main() {', 'void main() {\nleafPoint();').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=gN;').replace('#include <begin_vertex>', 'vec3 transformed=gP;'); };
   const mat = patch(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.6, metalness: 0 }), 'flora', uni, (s) => { vs(s); s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvLt=(viewMatrix*vec4(vLt,0.)).xyz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${LEAF_FS}`)
-    .replace('#include <map_fragment>', /* glsl */`vec4 lt=leafTex(); lfRel=texture(uLeafN,vLuv.xyz); vec3 lc=lt.rgb*vLcol.rgb; { float g=dot(lc,vec3(.3,.59,.11)); lc=mix(lc,vec3(g*1.05,g*.95,g*.72),uCold*.55); lc=mix(lc,vec3(g*1.35,g*1.12,g*.5),uHeat*.35); } diffuseColor.rgb=lc*vLuv.w;`)
+    .replace('#include <map_fragment>', /* glsl */`vec4 lt=leafTex(); lfRel=texture(uLeafN,vLuv.xyz); vec3 lc=lt.rgb*vLcol.rgb*vec3(1.20,.96,1.); { float g=dot(lc,vec3(.3,.59,.11)); lc=mix(lc,vec3(g*1.05,g*.95,g*.72),uCold*.55); lc=mix(lc,vec3(g*1.35,g*1.12,g*.5),uHeat*.35); } diffuseColor.rgb=lc*vLuv.w;`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.88,.36,lfRel.w);')
     .replace('#include <normal_fragment_begin>', /* glsl */`float faceDirection=gl_FrontFacing?1.:-1.; vec3 normal=normalize(vNormal); { vec3 T=normalize(vLt-normal*dot(vLt,normal)+1e-5), S=cross(T,normal); vec2 r=(lfRel.xy*2.-1.)*(vLcol.w>.5?1.:1.4); normal=normalize(normal*sqrt(max(.1,1.-dot(r,r)))+S*r.x+T*r.y); } if(!gl_FrontFacing&&dot(normal,normalize(vViewPosition))<0.) normal=reflect(normal,normalize(vViewPosition)); vec3 nonPerturbedNormal=normal;`)
     .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor*=.55*vLuv.w;')
@@ -136,9 +135,10 @@ export async function createFlora(ctx, { spots = [], forest = () => 0 } = {}) {
   function others() { const o = ctx.player, y = o.yaw || 0, c = Math.cos(y), s = Math.sin(y), on = o.mode === 'climb' || o.mode === 'ride' ? 0 : 1; bodies[0].set(o.pos.x + s * 0.55, o.pos.y, o.pos.z + c * 0.55, 0.5 * on); bodies[1].set(o.pos.x - s * 0.5, o.pos.y, o.pos.z - c * 0.5, 0.5 * on); let a = null, b = null, da = 400, db = 400; const W = ctx.wild?.animals; if (W) for (const w of W) { if (!w.pos || w.sky) continue; const d = (w.pos.x - camera.position.x) ** 2 + (w.pos.z - camera.position.z) ** 2; if (d < da) { b = a; db = da; a = w; da = d; } else if (d < db) { b = w; db = d; } } a ? bodies[2].set(a.pos.x, a.pos.y, a.pos.z, 0.5) : (bodies[2].w = 0); b ? bodies[3].set(b.pos.x, b.pos.y, b.pos.z, 0.5) : (bodies[3].w = 0); }
 
   if (ctx.terrainMaps?.addShade) ctx.terrainMaps.addShade(plants.filter((p) => p.H > 0.5).map((p) => ({ x: p.x, z: p.z, r: p.R * 1.15, k: 0.22 })));
+  grass?.clearing(plants.filter((p) => p.kind !== 'daisy' && p.kind !== 'tussock' && p.kind !== 'reed'));
   events.on('quality', (q) => { tier = TIER[q.tier] || TIER.medium; K = 1; });
   const count = {}; for (const p of plants) count[p.kind] = (count[p.kind] || 0) + 1;
-  const api = { tex, root, plants, mat, stats: { plants: NP, leaves: nLeaf, count, ms: [Math.round(tTex), Math.round(tGrow), Math.round(performance.now() - t0)] },
+  const api = { tex, root, plants, mat, stats: { plants: NP, leaves: nLeaf, count, ms: [Math.round(tGrow), Math.round(performance.now() - t0)] },
     update(dt) { const T = env.temperature; uni.uCold.value = smoothstep(10, -2, T); uni.uHeat.value = smoothstep(33, 42, T); uni.uDroop.value = 0.35 * uni.uCold.value + 0.18 * uni.uHeat.value + 0.25 * U.uSnow.value + 0.10 * U.uWet.value; others(); springs(dt); select(); },
     report() { return { lists: lists.map((l) => l.n), tris: last, shadow: sh.n * sh.tris, K: +K.toFixed(2) }; } };
   return (ctx.flora = api);

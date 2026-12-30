@@ -8,6 +8,7 @@ import { foliageTexture, barkTextures, foliageKinds, broadTree, elderTree, palmT
 import { giantTree } from './giants.js';
 import { createGrass } from './grass.js';
 import { createFlora } from './flora/flora.js';
+import { leafTextures } from './flora/leaftex.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const TREE_W = 512, CLU_W = 1024; // data texture widths
@@ -182,9 +183,9 @@ export async function createPlants(ctx) {
     fg.instanceCount = n; if (n) { fA.clearUpdateRanges(); fA.addUpdateRange(0, n * 4); fB.clearUpdateRanges(); fB.addUpdateRange(0, n * 4); fA.needsUpdate = fB.needsUpdate = true; } fallMesh.visible = n > 0; }
 
   mark('setup');
-  const grass = await createGrass(ctx, { root, trees: L.CLIMB_TREES }); await pause();
+  const tex = await leafTextures(ctx, pause), grass = await createGrass(ctx, { root, trees: L.CLIMB_TREES, tex, forest }); await pause();
   const feet = []; for (const p of plants) { if (p.kind === 'log') for (const k of [-0.4, 0, 0.4]) feet.push([p.x + Math.cos(p.yaw) * k * p.proto.L, p.z - Math.sin(p.yaw) * k * p.proto.L, 0.35]); else feet.push([p.x, p.z, p.kind === 'elder' ? 2.9 : p.spec ? p.spec.r * 1.9 : 0.22 * p.s]); } // what stands where, for the undergrowth
-  const flora = await createFlora(ctx, { spots: feet, forest }); mark('flora');
+  const flora = await createFlora(ctx, { spots: feet, forest, tex, grass }); mark('flora');
 
   // ================================================================ per frame
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(); const planes = fr.planes; const inside = (x, y, z, r) => { for (let i = 0; i < 5; i++) { const p = planes[i]; if (p.normal.x * x + p.normal.y * y + p.normal.z * z + p.constant < -r) return false; } return true; };
