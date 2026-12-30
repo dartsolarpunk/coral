@@ -89,7 +89,7 @@ void wood(inout vec3 p,mat4 bm){
   int ii=int(aTi+.5)*2;
   #endif
   int ti=ii/2; vec4 T0=treeRow(ti,0), T1=treeRow(ti,1), T3=treeRow(ti,3), T4=treeRow(ti,4), T5=treeRow(ti,5); float s=T5.y;
-  p=(bm*vec4(p,1.)).xyz; vBw=p; vec2 o=p.xz-T1.xz;
+  p=(bm*vec4(p,1.)).xyz; vBw=p; vec2 o=p.xz-T1.xz; if(T1.w>1e6) vBw+=T4.xyz;                                        // loose wood keeps the pattern of the place where it grew
   #ifdef USE_BATCHING
   p.y+=dot(o,T4.xy)*(1.-smoothstep(.35,2.,(p.y-T1.y)/T4.z));
   #endif
