@@ -1,6 +1,7 @@
 // The story's own bits of screen: one action pill, the flight controls, a fuel gauge, the journey list in the settings sheet,
 // and the film frame (bars, fade, titles). It adds to #hud and never edits what game/hud.js builds.
 import { clamp } from '../core/util.js';
+import { codeOf } from '../game/keyplay.js';
 
 const CSS = /* css */`
 #hud .pills{position:absolute;left:50%;bottom:calc(34px + var(--sab));transform:translateX(-50%);display:flex;gap:10px;pointer-events:none;z-index:3}
@@ -32,7 +33,7 @@ export function createStoryHud(ctx) {
   const root = document.getElementById('hud'); el('style', '', CSS, document.head); const buzz = (n) => { try { navigator.vibrate?.(n); } catch { /* none */ } };
   // ---- pills: up to two actions, always the same place
   const pills = el('div', 'pills', null, root), slots = [0, 1].map((i) => { const b = el('button', 'pill', '<span class="ic"></span><span class="tx"></span><small></small>', pills); b.tabIndex = -1; b.querySelector('small').textContent = i ? 'B' : 'V'; const s = { b, key: '', fn: null }; b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); }); b.addEventListener('click', (e) => { e.stopPropagation(); buzz(12); s.fn?.(); }); return s; });
-  addEventListener('keydown', (e) => { if (e.repeat || !ctx.hud?.playing || document.querySelector('#hud .sheet.open')) return; const s = e.code === 'KeyV' || e.code === 'Enter' ? slots[0] : e.code === 'KeyB' ? slots[1] : null; if (s?.fn && s.key) { e.preventDefault(); s.fn(); } });
+  addEventListener('keydown', (e) => { if (!e.repeat && root.style.pointerEvents === 'none') { if (codeOf(e) === 'Enter' && card.classList.contains('on')) card.querySelector('.a').click(); else if (codeOf(e) === 'Escape' && !card.classList.contains('on') && skip.style.display !== 'none') skip.click(); return; } if (e.repeat || ctx.hud?.control === 'touch' || !ctx.hud?.playing || document.querySelector('#hud .sheet.open')) return; const c = codeOf(e), s = c === 'KeyV' || c === 'Enter' ? slots[0] : c === 'KeyB' ? slots[1] : null; if (s?.fn && s.key) { e.preventDefault(); s.fn(); } });
   /** actions: [{key, icon, text, warm, fn}] */
   function offer(list) { slots.forEach((s, i) => { const a = list[i]; if (!a) { if (s.key) { s.key = ''; s.fn = null; s.b.classList.remove('in'); setTimeout(() => { if (!s.key) s.b.classList.remove('on'); }, 260); } return; } s.fn = a.fn; if (s.key === a.key) return; s.key = a.key; s.b.children[0].innerHTML = ICONS[a.icon] || ''; s.b.children[1].textContent = a.text; s.b.classList.toggle('warm', !!a.warm); s.b.classList.add('on'); void s.b.offsetWidth; s.b.classList.add('in'); }); }
   // ---- flight buttons sit where Jump, Run and Roar are
@@ -48,7 +49,7 @@ export function createStoryHud(ctx) {
   // ---- film frame
   const film = el('div', '', '<div class="dark"></div><div class="bar t"></div><div class="bar b"></div><button class="skip">Skip</button><div class="card" role="dialog"><h2></h2><p></p><div><button class="a"></button><button class="b"></button></div></div>', document.body); film.id = 'film'; const dark = film.querySelector('.dark'), card = film.querySelector('.card'), skip = film.querySelector('.skip'); let dT = 0, dV = 0, dS = 2;
   const api = {
-    offer, letGo, fast, slow, off, toggle, wide, film: { on(v, canSkip = true) { film.classList.toggle('on', v); skip.style.display = canSkip ? '' : 'none'; root.style.opacity = v ? 0 : ''; root.style.pointerEvents = v ? 'none' : ''; }, onSkip(f) { skip.onclick = f; }, card(o) { if (!o) { card.classList.remove('on'); return; } card.querySelector('h2').textContent = o.title; card.querySelector('p').textContent = o.text; const [a, b] = card.querySelectorAll('button'); a.textContent = o.a; a.onclick = o.onA; b.textContent = o.b; b.onclick = o.onB; card.classList.add('on'); }, get up() { return card.classList.contains('on'); } },
+    offer, letGo, fast, slow, off, toggle, wide, film: { on(v, canSkip = true) { film.classList.toggle('on', v); skip.style.display = canSkip ? '' : 'none'; root.style.opacity = v ? 0 : ''; root.style.pointerEvents = v ? 'none' : ''; ctx.hud?.freeMouse?.(v); }, onSkip(f) { skip.onclick = f; }, card(o) { if (!o) { card.classList.remove('on'); return; } card.querySelector('h2').textContent = o.title; card.querySelector('p').textContent = o.text; const [a, b] = card.querySelectorAll('button'); a.textContent = o.a; a.onclick = o.onA; b.textContent = o.b; b.onclick = o.onB; card.classList.add('on'); }, get up() { return card.classList.contains('on'); } },
     /** Fade the picture to dark (1) or clear (0) at `speed` per second. */
     fade(v, speed = 2) { dT = v; dS = speed; if (speed > 50) dV = v; }, get dark() { return dV; },
     aboard(v) { root.classList.toggle('aboard', v); if (!v) letGo(); },
