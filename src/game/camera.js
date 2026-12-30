@@ -1,5 +1,5 @@
 // Third-person spring arm with collision, auto-recentre, climbing view, speed FOV, and the slow drift behind the title screen.
-// Reads input.lookX/lookY (rates -1..1, already curved), input.dragX/dragY (radians since last frame, consumed here), input.zoom (consumed).
+// Reads input.lookX/lookY (rates -1..1, already curved), input.dragX/dragY (radians since last frame, consumed here), input.lookHeld (that finger is still down), input.zoom (consumed).
 import * as THREE from 'three';
 import { clamp, lerp, damp, dampAngle, smoothstep, wrapAngle } from '../core/util.js';
 
@@ -23,12 +23,12 @@ export async function createCamera(ctx, controller) {
     update(dt, input = {}) {
       dt = Math.min(dt, 0.066); if (mode === 'title') { title(dt); return; }
       // --- look
-      const lx = input.lookX || 0, ly = input.lookY || 0; const looking = Math.abs(lx) + Math.abs(ly) > 0.02 || input.dragX || input.dragY; idle = looking ? 0 : idle + dt;
+      const lx = input.lookX || 0, ly = input.lookY || 0; const looking = Math.abs(lx) + Math.abs(ly) > 0.02 || input.dragX || input.dragY; idle = looking || (input.lookHeld && !controller.state.under) ? 0 : idle + dt; // a finger resting on the view holds it. Under water Dive and Jump tilt it, so there only a moving finger counts
       ry = damp(ry, -lx * CAM.yawRate, 20, dt); rp = damp(rp, ly * CAM.pitchRate, 20, dt); api.yaw = wrapAngle(api.yaw + ry * dt - (input.dragX || 0)); api.pitch += rp * dt + (input.dragY || 0); input.dragX = input.dragY = 0; if (input.zoom) { api.zoom(input.zoom); input.zoom = 0; }
       if (wantView) { wantView = false; findView(); } if (wantHang) { wantHang = false; if (controller.hanging) findHang(controller.hanging); } const climb = controller.climbing, hang = controller.hanging, S = controller.state, sp = Math.abs(P.speed);
       if (win > 0) { win -= dt; api.yaw = wrapAngle(api.yaw + dt * 0.35); idle = 0; }
       if (viewT > 0) { viewT -= dt; if (looking || climb) viewT = 0; else { const k = hang ? 7 : 4; api.yaw = dampAngle(api.yaw, view, k, dt); api.pitch = damp(api.pitch, viewP, k, dt); idle = 0; } }
-      // --- drift back behind the cat when the thumb is off the look stick
+      // --- drift back behind the cat once nobody looks around any more
       if (climb) { const k = smoothstep(0.7, 1.6, idle) * 2.2; api.yaw = dampAngle(api.yaw, P.yaw + 0.42 * (wrapAngle(api.yaw - P.yaw) >= 0 ? 1 : -1), k, dt); api.pitch = damp(api.pitch, S.climbV < -0.3 ? 0.42 : -0.12, k * 0.8, dt); }
       else if (idle > 0.9 && sp > 1) { const d = wrapAngle(P.yaw - api.yaw), k = smoothstep(0.9, 2.2, idle) * clamp(sp / 7, 0.15, 1.1) * 1.25 * (0.25 + 0.75 * smoothstep(3.0, 1.9, Math.abs(d))); api.yaw = wrapAngle(api.yaw + d * (1 - Math.exp(-k * dt))); if (!S.under) api.pitch = damp(api.pitch, CAM.pitch - S.slopePitch * 0.35, k, dt); }
       // --- under water the view steers: hold it where the thumb left it, lean it down or up with Dive and Jump, then level out

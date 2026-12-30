@@ -1,5 +1,5 @@
 // Keyboard and mouse as a control setup of its own, picked in Settings (touch is the other one). Plugged in or Bluetooth makes no difference to a browser.
-// hud.js makes this and hands over what it needs; everything ends up in the same hud.input the thumb sticks fill. Notes: PLAN-LOG.md, "Keyboard and mouse".
+// hud.js makes this and hands over what it needs; everything ends up in the same hud.input the thumb stick and the buttons fill. Notes: PLAN-LOG.md, "Keyboard and mouse".
 // Looking around, best way first: the browser holds the pointer (computers, Chrome 144+ and Firefox on Android) | it cannot, so moving the mouse looks and
 // resting it at the left or right edge keeps turning (iPad, older browsers) | an iPhone passes a mouse on as touches, so hold its button and move.
 import { clamp } from '../core/util.js';
@@ -35,7 +35,7 @@ export const KEYPLAY_CSS = /* css */`
 `;
 const sv = (b) => `<svg viewBox="0 0 48 40" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${b}</svg>`;
 export const SETUP_ICON = {
-  touch: sv('<rect x="5" y="7" width="38" height="26" rx="5"/><circle cx="14.500" cy="24" r="4"/><circle cx="33.500" cy="24" r="4"/><path d="M33.500 13.500h.1" stroke-width="4"/>'),
+  touch: sv('<rect x="5" y="7" width="38" height="26" rx="5"/><circle cx="14.500" cy="24" r="4"/><path d="M31 21.500h.1M37 21.500h.1M34 26.500h.1M34 16.500h.1" stroke-width="4.200"/>'),
   keys: sv('<rect x="2" y="11" width="29" height="19" rx="4"/><path d="M8 17h.1M13.500 17h.1M19 17h.1M24.500 17h.1M10 24.500h13" stroke-width="3.400"/><rect x="35" y="11" width="11" height="19" rx="5.500"/><path d="M40.500 15.500v3.500"/>'),
 };
 
@@ -99,7 +99,7 @@ export function createKeyPlay(ctx, h) {
     paint() { root.classList.toggle('bykeys', on()); },
     /** The ending, the win screen: hands the pointer back while something on screen waits for a click. */
     free(v) { freed = !!v; if (freed) { api.letGo(); unlock(); } },
-    note: () => (!on() ? 'Thumb sticks and buttons on the screen.' : IPHONE ? 'Connect them in the iPhone\'s own Settings first. A mouse also needs AssistiveTouch there. Hold its button and move to look, click to attack.' : !noLock ? 'Plugged in or Bluetooth. Click the game once and the mouse looks around. Esc or Tab brings you back here.' : 'Plugged in or Bluetooth. Move the mouse to look, and rest it at the left or right edge to keep turning.'),
+    note: () => (!on() ? 'A thumb stick and buttons on the screen. Drag anywhere else to look.' : IPHONE ? 'Connect them in the iPhone\'s own Settings first. A mouse also needs AssistiveTouch there. Hold its button and move to look, click to attack.' : !noLock ? 'Plugged in or Bluetooth. Click the game once and the mouse looks around. Esc or Tab brings you back here.' : 'Plugged in or Bluetooth. Move the mouse to look, and rest it at the left or right edge to keep turning.'),
     /** A finger (or an iPhone's mouse) on the view while the keys are picked: a quick tap attacks. Fingers without any key pressed get told the way back. */
     touched(tap) { touchT = now(); if (!tap) return; if (list.classList.contains('open')) return showList(false); if (live() && !aboard()) input.pawTaps++; if (now() - keyT > 15000 && ++stray >= 3 && now() - toldT > 20000) { stray = 0; toldT = now(); h.say('Keyboard and mouse is picked', 'Tap the gear to go back to touch'); } },
     letGo() { keys.clear(); edge = 0; last = null; dropButtons(); },

@@ -286,7 +286,7 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, hai
 
   // ---- levels
   const show = (name) => { if (live) { live.shell.visible = live.fringe.visible = false; if (live.guard) live.guard.visible = false; live.full.mesh.visible = false; } lvl = name; live = name === 'off' ? null : coat(name); cfg = live?.c || null; if (live) { sim.setStrands(live.st, live.data); uni.uGuide.value = live.tex; roots.use(live.full.points, live.full.n, cfg.near); uni.uHairs.value = cfg.hairs; } };
-  const inv = new THREE.Matrix4(), v3 = new THREE.Vector3(), stats = { ms: 0, level: 'off', guides: 0, segments: SEG, steps: 0, hairs: 0, triangles: 0, ...sim.stats }; let steps = 6, grassT = 0, shakeT = 0, stand = 0, drip = 0, slow = 0;
+  const inv = new THREE.Matrix4(), v3 = new THREE.Vector3(), stats = { ms: 0, level: 'off', guides: 0, segments: SEG, steps: 0, hairs: 0, triangles: 0, ...sim.stats }; let steps = 6, grassT = 0, shakeT = 0, stand = 0, drip = 0;
   /** Water leaves the coat: drops fly off the tips of wet strands when the cat shakes or lands, and drip a while after a swim. */
   function shed(dt) {
     const pt = ctx.weather?.particles, s = sim.strands, wet = sim.stats.wet, P = ctx.player; if (!pt || wet < 0.12 || P.mode === 'swim' || ctx.underwater) { drip = 0; return; } drip += dt * (shakeT > 0 ? 340 * smoothstep(0, 0.2, 1.2 - shakeT) : P.mode === 'air' ? 5 : 16) * wet; let tries = 24;
@@ -311,7 +311,7 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, hai
     get edge() { return live?.full.edge; }, setEnabled(v) { on = !!v; }, get enabled() { return on; },
     /** Call after the animator has posed the bones and the camera has moved. */
     update(dt) {
-      if (mode === 'auto' && lvl === 'low' && swap === null && ctx.quality.adaptive) { const p = ctx.pipeline; slow = p.fps < 22 && p.scale <= ctx.quality.minScale + 0.06 ? slow + dt : Math.max(0, slow - dt); if (slow > 7) { slow = 0; api.setLevel('off'); } } // the last thing to give up on a very slow device
+      // the coat is never given up: without it she is a black cat. A slow device thins it through quality.detail (Dec 30: Auto took it off for good on their iPhone)
       const cam = ctx.camera, dist = cam.position.distanceTo(ctx.player.pos), tan = Math.tan((cam.fov * Math.PI) / 360), reach = dist * tan / 0.554; // distance as seen through the usual lens
       const goal = !on || swap !== null || lvl === 'off' ? 0 : smoothstep(FAR, FAR - 4, reach); amount += clamp(goal - amount, -dt * 5, dt * 4); if (swap !== null && amount <= 0.001) { show(swap); swap = null; } grow();
       const vis = live && amount > 0.02; if (live) { live.shell.visible = vis; live.fringe.visible = false; if (live.guard) live.guard.visible = false; live.full.mesh.visible = vis && api.full !== false; } stats.level = lvl; if (!vis) { sim.wake(); stats.steps = stats.triangles = stats.hairs = 0; return; }
