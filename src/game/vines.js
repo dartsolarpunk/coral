@@ -16,9 +16,9 @@ function plan(L) {
   add(id('nest'), mid(F('nest', -0.5, -2.3), F('home', 1.4, 3.7), 0.36), 25.6, 6.9, 0.7);        // from the nest back down to the front of the house
   add(id('porch'), F('porch', -5.6, 0.6), 23.8, 7.2, 0.74);                                 // out from the porch, toward the big tree
   add('broad25', [-5.7, 17.5], 23.0, 6.4, 0.8);                                            // and on to the Elder Tree
-  add('broad5', [-29.0, 45.4], 14.9, 7.0, 0.86); add('broad2', [-35.4, 31.6], 15.4, 6.7, 0.84); // Whisper Grove
-  add('broad8', [29.8, 54.4], 14.5, 6.8, 0.87);                                              // Fern Hollow
-  add('broad9', [40.2, 6.6], 14.6, 6.8, 0.86);                                               // over the edge of Mirror Pond
+  add('broad5', [-29.0, 45.4], 14.9, 7.0, 0.66); add('broad2', [-35.4, 31.6], 15.4, 6.7, 0.66); // Whisper Grove
+  add('broad8', [29.8, 54.4], 14.5, 6.8, 0.66);                                              // Fern Hollow
+  add('broad9', [40.2, 6.6], 14.6, 6.8, 0.66);                                               // over the edge of Mirror Pond
   return out;
 }
 
