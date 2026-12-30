@@ -63,6 +63,7 @@ Four helpers work at once, each in its own git worktree and branch. Fixed decisi
 - Aboard the plane or in the closing scene (`P.mode === 'ride'`) main.js skips controller, catapult, fight and carry; story.js poses Coral and moves the camera. Events: `takeoff`, `landing {sink, water}`, `planeCrash`, `dry`, `friend {id}`, `journeyDone {id}`, `film {on}`.
 - Saved under `coral-story` only. Shards and settings keep their own keys and are never written from here.
 - `ctx.mapMarks.push({x, z, yaw, on, color})` draws a small plane on the map.
+- `ctx.story.plane.stow = {pos, size}` is an empty hiding place inside the plane, in plane space; details in PLAN-LOG.md.
 - **Chapter two starts in isle.js.** The closing scene and the island it shows are loaded by `import('./ending.js')` when the last flight starts and are taken down afterwards. `height(x, z)`, `shorePoint(angle, metres)`, `BEACH` and `JETTY` are what a playable second island should keep. The ocean grid follows the camera (`follow` in lod.js), so there is sea wherever she flies.
 
 ## Face: eyes, lids, tongue (src/panther/eyes.js, tongue.js, gaze.js, tongue-moves.js, face.js)
