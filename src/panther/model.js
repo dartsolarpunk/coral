@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { buildSkeleton, BONES } from './skeleton.js';
 import { patch } from '../core/shaderlib.js';
 import { createWhiskers } from './whiskers.js';
+import { loadCoat, coatShader } from './coat.js';
 
 function parse(buf) {
   if (ArrayBuffer.isView(buf)) buf = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
@@ -25,10 +26,6 @@ function parse(buf) {
   }
   return out;
 }
-async function coat(buf, renderer) {
-  const bmp = await createImageBitmap(new Blob([buf], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const t = new THREE.Texture(bmp); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; return t;
-}
 /** Tiling short-fur normal map. The atlas charts are laid out with the hair flow along +u, so streaks run along u. */
 function furNormal(rand, S = 256) {
   const h = new Float32Array(S * S);
@@ -43,23 +40,22 @@ function furNormal(rand, S = 256) {
 
 export async function createPantherModel(ctx) {
   ctx.asset ??= async (n) => (await fetch('/assets/' + n)).arrayBuffer();
-  const [bin, webp] = await Promise.all([ctx.asset('panther.bin'), ctx.asset('panther-color.webp')]);
-  const G = parse(bin), map = await coat(webp, ctx.renderer); const { bones, skeleton } = buildSkeleton(), U = ctx.uniforms;
-  const fur = furNormal(ctx.rng ? ctx.rng(77) : Math.random); fur.repeat.set(22, 22);
+  const [bin, look] = await Promise.all([ctx.asset('panther.bin'), loadCoat(ctx)]);
+  const G = parse(bin), map = look.map; const { bones, skeleton } = buildSkeleton(), U = ctx.uniforms;
+  const fur = furNormal(ctx.rng ? ctx.rng(77) : Math.random); 
 
   /** Tunables shared with the shaders. */
   const uni = { uRim: { value: new THREE.Color(0.10, 0.55, 1.0) }, uRimPow: { value: 0.55 }, uGlow: { value: 0.0 }, uFurTex: { value: fur }, uNight: U.uNight, uSunDirP: U.uSunDir };
   // --- coat
-  const material = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, map, normalMap: fur, normalScale: new THREE.Vector2(0.42, 0.42), roughness: 0.54, metalness: 0, sheen: 0.55, sheenRoughness: 0.42, sheenColor: new THREE.Color(0.10, 0.42, 0.85), clearcoat: 0.16, clearcoatRoughness: 0.42, envMapIntensity: 1 });
+  const material = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, map, normalMap: look.relief, normalScale: new THREE.Vector2(1, 1), roughness: 0.54, metalness: 0, sheen: 0.55, sheenRoughness: 0.42, sheenColor: new THREE.Color(0.10, 0.42, 0.85), clearcoat: 0.16, clearcoatRoughness: 0.42, envMapIntensity: 1 });
   patch(material, 'pantherCoat', uni, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBake; varying float vBake;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBake=aBake;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBake; uniform vec3 uRim; uniform float uRimPow,uGlow,uNight; uniform sampler2D uFurTex;')
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        float furH=texture2D(uFurTex,vNormalMapUv).a; roughnessFactor*=1.2-.45*furH; diffuseColor.rgb*=(.74+.34*furH)*mix(.80,1.,smoothstep(.25,.85,vBake));`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         { float ao=vBake; reflectedLight.indirectDiffuse*=ao; reflectedLight.directDiffuse*=mix(1.,ao,.35); float nv=saturate(dot(normal,normalize(vViewPosition))); float so=saturate(pow(nv+ao,exp2(-16.*roughnessFactor-1.))-1.+ao); reflectedLight.indirectSpecular*=so; reflectedLight.directSpecular*=mix(1.,ao,.6); clearcoatSpecularIndirect*=so*ao; clearcoatSpecularDirect*=ao; sheenSpecularIndirect*=ao;
           // blue edge light: keeps the silhouette readable at dusk, fades in full sun
           vec3 wn=inverseTransformDirection(normal,viewMatrix); float fr=pow(1.-nv,3.2)*(.55+.45*wn.y); totalEmissiveRadiance+=uRim*fr*ao*uRimPow*(.22+.85*uNight)+diffuseColor.rgb*(uGlow+.11*uNight); }`);
+    coatShader(s);
   });
   ctx.weatherize?.(material, { snow: 0.25 });
   const tier = () => { const low = ctx.quality?.tier === 'low', on = material.clearcoat > 0; if (low === on) { material.clearcoat = low ? 0 : 0.16; material.sheen = low ? 0 : 0.55; material.needsUpdate = true; } }; tier(); ctx.events?.on?.('quality', tier);
