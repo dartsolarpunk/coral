@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { BONES, BONE_INDEX } from './skeleton.js';
 import { clamp } from '../core/util.js';
 import { createStrandSolver } from './hair-solver.js';
+import { dryRate, sunOn } from './shake-off.js';
 
 export const SEG = 24;
 /** Groomed curve of a hair of length 1: height above the skin and distance along the lie at each segment end. Rises at 50 degrees, ends at 10. */
@@ -91,13 +92,13 @@ export function createSim(ctx, { group, skeleton, bones, skin }) {
     const pl = ctx.player, t = ctx.time.t, water = ctx.water && pl.pos.y < 6 ? ctx.water.heightAt(pl.pos.x, pl.pos.z) : -1e9, floor = ctx.layout.height(pl.pos.x, pl.pos.z), rain = (ctx.env.wet || 0) * 0.75; ctx.env.windAt(pl.pos.x, pl.pos.z, wind);
     air.setStep(dt); wetS.setStep(dt, 1); // the same hair in air and under water
     group.getWorldQuaternion(qi).invert(); const E = m3.setFromMatrix4(m4.makeRotationFromQuaternion(qi)).elements, e0 = E[0], e1 = E[1], e2 = E[2], e3 = E[3], e4 = E[4], e5 = E[5], e6 = E[6], e7 = E[7], e8 = E[8], cf = opt.coupling ?? 1; const N0 = ctx.layout.normal(pl.pos.x, pl.pos.z, 0.5), gx = -N0[0] / N0[1], gz = -N0[2] / N0[1];
-    const rub = opt.grass ? clamp(pl.speed / 4) * 55 : 0, shedK = opt.shaking ? 0.38 : 0.035, stand = opt.stand || 0;
+    const rub = opt.grass ? clamp(pl.speed / 4) * 55 : 0, stand = opt.stand || 0;
     // the air over her, in her own space: waves of it run along her from where it comes, faster the harder it blows
-    const px = pl.vel?.x || 0, pz = pl.vel?.z || 0, Ax = wind.x - px, Az = wind.z - pz, ux = e0 * Ax + e6 * Az, uy = e1 * Ax + e7 * Az, uz = e2 * Ax + e8 * Az, ul = Math.hypot(ux, uy, uz) || 1e-3, dx = ux / ul, dy = uy / ul, dz = uz / ul; flow += dt0 * (0.9 + 0.24 * Math.min(ul, 9)) * 6.2832; stats.air += (Math.min(1, ul / 8) - stats.air) * Math.min(1, dt0 * 4);
+    const px = pl.vel?.x || 0, pz = pl.vel?.z || 0, Ax = wind.x - px, Az = wind.z - pz, ux = e0 * Ax + e6 * Az, uy = e1 * Ax + e7 * Az, uz = e2 * Ax + e8 * Az, ul = Math.hypot(ux, uy, uz) || 1e-3, dx = ux / ul, dy = uy / ul, dz = uz / ul; const dryK = opt.shaking ? 0.62 : dryRate(ul, 0), sunK = opt.shaking ? 0 : sunOn(ctx), sd0 = ctx.env.sunDir; flow += dt0 * (0.9 + 0.24 * Math.min(ul, 9)) * 6.2832; stats.air += (Math.min(1, ul / 8) - stats.air) * Math.min(1, dt0 * 4);
     let touching = 0, bend = 0, hs = 0, wets = 0;
     for (let g = g0; g < n; g += gs) {
       const i = g * 3, r = g * row, len = L[g], seg = len / SEG, nx = wn[i], ny = wn[i + 1], nz = wn[i + 2], cx = wc[i], cy = wc[i + 1], cz = wc[i + 2], sub = water > w[i + 1] && water > floor + 0.05, sd = seed[g];
-      let wt = wet[g]; wt = sub ? Math.min(1, wt + dt * 3) : wt < rain * (0.6 + 0.4 * ny) ? wt + dt * 0.12 : Math.max(0, wt - dt * (shedK + (opt.shaking ? 0 : 0.00015 * (Math.abs(acc[i]) + Math.abs(acc[i + 1]) + Math.abs(acc[i + 2])))) * (0.4 + wt)); wet[g] = wt; wets += wt;
+      let wt = wet[g]; wt = sub ? Math.min(1, wt + dt * 3) : wt < rain * (0.6 + 0.4 * ny) ? wt + dt * 0.12 : Math.max(0, wt - dt * (dryK + 0.03 * sunK * Math.max(0, nx * sd0.x + ny * sd0.y + nz * sd0.z) + (opt.shaking ? 0 : 0.00015 * (Math.abs(acc[i]) + Math.abs(acc[i + 1]) + Math.abs(acc[i + 2])))) * (0.4 + wt)); wet[g] = wt; wets += wt;
       let ax = (sub ? 0.5 * Math.sin(t * 1.7 + w[i] * 5 + sd * 0.1) : wind.x) - v[i], ay = (sub ? 0.4 * Math.cos(t * 1.3 + w[i + 2] * 6) : 0) - v[i + 1], az = (sub ? 0.5 * Math.sin(t * 1.9 + w[i + 2] * 5) : wind.z) - v[i + 2];
       const sp = Math.sqrt(ax * ax + ay * ay + az * az), kd = sub ? 5 : (3.3 + 7 / (1 + sp)) * (1 - 0.7 * wt); let gu = 1, cr = 0, li = 0;
       if (!sub) { const X = S.rp[i], Y = S.rp[i + 1], Z = S.rp[i + 2], along = X * dx + Y * dy + Z * dz, over = X * dz - Z * dx + Y * 1.3, a = along * 19 - flow + 1.6 * Math.sin(over * 11 + flow * 0.31), b = along * 37 - flow * 1.7 + over * 23 + sd * 0.012; const s1 = Math.sin(a), s2 = Math.sin(b); gu = 1 + 0.5 * s1 + 0.25 * s2; cr = 1.25 * Math.sin(a * 0.5 + over * 17 + 1.1) + 0.7 * Math.cos(b); li = Math.max(0, 1.0 * s1 + 0.75 * s2 - 0.2); } // gusts, side eddies that part the hair, and suction that lifts it
