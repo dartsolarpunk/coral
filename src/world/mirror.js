@@ -14,10 +14,10 @@ const L_MIRROR = 3, L_AROUND = 4, L_CAT = 5; // camera layers: seen in the water
  *  cube/cat: pixels per cube side, fresh: frames between two refreshed sides of the static cube, catEvery: frames between two pictures of Coral */
 export const TIER = {
   low:    { k: 0.34, every: 2, small: 0.02, dense: 12e3,  cube: 64,  cat: 64,  fresh: 24, catEvery: 3, burst: 2, grass: false, far: 260 },
-  medium: { k: 0.5,  every: 1, small: 0.011, dense: 3e4, cube: 128, cat: 128, fresh: 12, catEvery: 2, burst: 1, grass: true,  far: 420 },
-  high:   { k: 0.7,  every: 1, small: 0.006, dense: 1e5, cube: 192, cat: 192, fresh: 6,  catEvery: 1, burst: 1, grass: true,  far: 700 },
+  medium: { k: 0.45, every: 2, small: 0.011, dense: 3e4, cube: 128, cat: 128, fresh: 12, catEvery: 2, burst: 1, grass: true,  far: 420 },
+  high:   { k: 0.5,  every: 2, small: 0.009, dense: 5e4, cube: 192, cat: 192, fresh: 8,  catEvery: 2, burst: 1, grass: true,  far: 500 },
+  ultra:  { k: 0.7,  every: 1, small: 0.006, dense: 1e5, cube: 192, cat: 192, fresh: 6,  catEvery: 1, burst: 1, grass: true,  far: 700 }, // High on a computer
 };
-TIER.ultra = TIER.high;
 
 /** Water: colour the ray from surface point p along r meets. a = how much of it is known (0 past the edge of the mirror picture). Needs HAZE. */
 const MIRROR_GLSL = /* glsl */`
@@ -41,7 +41,7 @@ vec3 around(vec3 p,vec3 d){ vec3 o=p-uPrC.xyz; float b=dot(o,d),t=-b+sqrt(max(b*
 `;
 
 export function createMirror(ctx) {
-  const { scene, camera, layout: L, renderer: r, player } = ctx, POND = L.PLACES.pond, v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z); let q = { ...(TIER[ctx.quality.tier] || TIER.medium) };
+  const { scene, camera, layout: L, renderer: r, player } = ctx, POND = L.PLACES.pond, v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z); let q = { ...(TIER[ctx.quality.key] || TIER.medium) };
   const HF = { type: THREE.HalfFloatType, magFilter: THREE.LinearFilter };
   const U = { tMir: { value: null }, tMirZ: { value: null }, uMirVP: { value: new THREE.Matrix4() }, uMirInv: { value: new THREE.Matrix4() }, uMirS: { value: v3(500, 4, 0) } };
   const G = { tPr: { value: null }, tPrA: { value: null }, uPrC: { value: new THREE.Vector4(0, 0, 0, 0) }, uPrG: { value: new THREE.Vector4(0, 1, 0, -1e4) }, uPrCat: { value: new THREE.Vector4(0, 0, 0, 0) } };
@@ -114,5 +114,5 @@ export function createMirror(ctx) {
       let what = pick(); if (what === 'sea') hold = 0.7; else if (!what && !ctx.underwater && (hold -= dt) > 0 && api.last === 'sea') what = 'sea'; if (strain > 1 && what === 'sea') what = ''; const fade = (u, on) => { u.value = on ? Math.min(1, u.value + dt * 4) : 0; }; const due = cur >= 0 && !job && want && freshT + 1 >= q.fresh; /* one extra view a frame: when a side of the cube is due, the water keeps its last picture */ if (what && ((++wait >= q.every + strain + (what === 'sea' && far > 30 ? 1 : 0) && !due && !(job && rt)) || api.last !== what || !rt)) { wait = 0; if (api.last !== what) seaOn.value = pondOn.value = 0; water(what === 'pond' ? POND.level : 0); } api.last = stats.what = what; fade(seaOn, what === 'sea'); fade(pondOn, what === 'pond');
       glass(dt, what && wait === 0); r.setClearColor(oldC, alpha); r.setRenderTarget(old);
     } };
-  ctx.events.on('quality', () => { q = { ...(TIER[ctx.quality.tier] || TIER.medium) }; scanT = 0; }); return (ctx.mirror = api);
+  ctx.events.on('quality', () => { q = { ...(TIER[ctx.quality.key] || TIER.medium) }; scanT = 0; }); return (ctx.mirror = api);
 }
