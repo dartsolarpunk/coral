@@ -87,6 +87,7 @@ export async function createPlants(ctx) {
   const nBark = plants.length;
   // ferns, bushes, flowers, broad leaves, reeds and ground cover: src/world/flora (every plant grown leaf by leaf)
 
+  const hanging = []; for (const p of climb) p.proto.S.groups = p.proto.S.groups.filter((g) => { const c = g.list[0]; if (c.kind !== 'vine') return true; hanging.push([p.x + c.p.x * p.s, p.y + c.p.y * p.s, p.z + c.p.z * p.s, 3.1 * c.s * p.s]); return false; }); // a skeleton only says where a vine hangs, flora grows it
   mark('scatter');
   // ================================================================ pack into textures
   const N = plants.length; let nClu = 0, nGrp = 0; for (const p of plants) { for (const g of p.proto.S.groups) { nClu += g.list.length + (g.far ? 1 : 0); nGrp++; } }
@@ -185,7 +186,7 @@ export async function createPlants(ctx) {
   mark('setup');
   const tex = await leafTextures(ctx, pause), grass = await createGrass(ctx, { root, trees: L.CLIMB_TREES, tex, forest }); await pause();
   const feet = []; for (const p of plants) { if (p.kind === 'log') for (const k of [-0.4, 0, 0.4]) feet.push([p.x + Math.cos(p.yaw) * k * p.proto.L, p.z - Math.sin(p.yaw) * k * p.proto.L, 0.35]); else feet.push([p.x, p.z, p.kind === 'elder' ? 2.9 : p.spec ? p.spec.r * 1.9 : 0.22 * p.s]); } // what stands where, for the undergrowth
-  const flora = await createFlora(ctx, { spots: feet, forest, tex, grass }); mark('flora');
+  const flora = await createFlora(ctx, { spots: feet, forest, tex, grass, hanging }); mark('flora');
 
   // ================================================================ per frame
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(); const planes = fr.planes; const inside = (x, y, z, r) => { for (let i = 0; i < 5; i++) { const p = planes[i]; if (p.normal.x * x + p.normal.y * y + p.normal.z * z + p.constant < -r) return false; } return true; };
