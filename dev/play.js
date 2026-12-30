@@ -2,16 +2,16 @@
 import * as THREE from 'three'; import { bench } from '/src/core/devkit.js'; import * as L from '/src/world/layout.js';
 import { createController } from '/src/game/controller.js'; import { createCamera } from '/src/game/camera.js'; import { createHud } from '/src/game/hud.js'; import { createProps } from '/src/game/props.js';
 const q = new URLSearchParams(location.search), real = q.has('real'), ctx = await bench(real ? { gray: false, light: false } : { grayProps: false }), world = [];
-if (real) for (const [f, n] of [['world/weather', 'createWeather'], ['world/terrain', 'createTerrain'], ['world/rocks', 'createRocks'], ['world/ocean', 'createOcean'], ['world/plants', 'createPlants'], ['life/shards', 'createShards'], ['life/wildlife', 'createWildlife']]) { if (q.get('skip')?.includes(f.split('/')[1])) continue; try { const t = performance.now(), m = await (await import(`/src/${f}.js`))[n](ctx); world.push([f.split('/')[1], m]); console.info(f, Math.round(performance.now() - t), 'ms'); } catch (e) { console.error('module', f, e.stack || e); } } else standins(ctx);
-const mod = (k) => world.find((w) => w[0] === k)?.[1] || null;
+const mod = (k) => world?.find((w) => w[0] === k)?.[1] || null;
+if (real) for (const [f, n, arg] of [['world/weather', 'createWeather'], ['world/terrain', 'createTerrain'], ['world/rocks', 'createRocks'], ['world/ocean', 'createOcean'], ['world/underwater', 'createUnderwater', () => mod('ocean')], ['world/reef', 'createReef'], ['world/plants', 'createPlants'], ['world/fort', 'createFort', () => ({ trees: mod('plants').trees })], ['life/shards', 'createShards'], ['life/wildlife', 'createWildlife']]) { if (q.get('skip')?.includes(f.split('/')[1])) continue; try { const t = performance.now(), m = await (await import(`/src/${f}.js`))[n](ctx, arg?.()); world.push([f.split('/')[1], m]); console.info(f, Math.round(performance.now() - t), 'ms'); } catch (e) { console.error('module', f, e.stack || e); } } else standins(ctx);
 let animator = null, model = null; if (!q.has('stub')) try { const m = await import('/src/panther/model.js'); model = await m.createPantherModel(ctx); ctx.scene.add(model.group); ctx.player.group = model.group; const b = await import('/src/panther/animator.js'); animator = await b.createAnimator(ctx, { bones: model.bones, group: model.group }); } catch (e) { console.info('stand-in panther:', String(e.message || e).slice(0, 120)); }
 if (!model) ctx.player.group = dummyPanther(ctx);
 const controller = await createController(ctx, animator), camera = await createCamera(ctx, controller), props = await createProps(ctx), hud = await createHud(ctx, { controller, camera, weather: mod('weather'), shards: mod('shards'), animator });
 hud.progress(1, 'Ready'); hud.ready(); if (q.has('bot')) hud.start(true);
-ctx.events.on('gate', (e) => (window.gateOpen = e.open)); const loops = {}; for (const k of ['jump', 'land', 'climbStart', 'climbEnd', 'splash', 'treeShake', 'impact', 'gate', 'perch', 'skid', 'roar']) ctx.events.on(k, () => (loops[k] = (loops[k] || 0) + 1)); window.counts = loops; window.world = world;
+ctx.events.on('gate', (e) => (window.gateOpen = e.open)); const loops = {}; for (const k of ['jump', 'land', 'climbStart', 'climbEnd', 'splash', 'treeShake', 'impact', 'gate', 'perch', 'skid', 'roar']) ctx.events.on(k, () => (loops[k] = (loops[k] || 0) + 1)); window.counts = loops; window.world = world; ctx.fort ??= mod('fort');
 if (real) { controller.teleport(L.SPAWN.x, L.SPAWN.z, null, L.SPAWN.yaw); mod('weather')?.set?.('Clear', 0); }
 ctx.addUpdate((dt) => { for (const w of world) w[1].update?.(dt); hud.update(dt); if (!window.botInput) controller.update(dt, hud.input); else controller.update(dt, window.botInput); model?.update?.(dt); animator?.update(dt, controller.state); ctx.player.group.userData.tick?.(dt, controller.state); props.update(dt); camera.update(dt, window.botInput || hud.input); });
-Object.assign(window, { ctx, controller, camera, props, hud, THREE, L });
+Object.assign(window, { ctx, controller, camera, props, hud, model, THREE, L });
 
 /** Swaying trees with the full climbing contract, plus boulders. */
 function standins(ctx) {

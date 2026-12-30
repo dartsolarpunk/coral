@@ -35,7 +35,7 @@ export async function createVines(ctx, { trees = [] } = {}) {
     const t = byId.get(o.tree); if (!t) return null; const A = V(o.x, o.y, o.z), base = t.curve(o.from, V()), v = { ...o, vi, t, A, rest: A.clone(), base, base0: base.clone(), bend: V(), n: N, step: o.len / N, p: [], l: [], cool: 0, ride: null, near: true };
     for (let i = 0; i <= N; i++) { const q = A.clone(); q.y -= i * v.step; q.x += 0.05 * Math.sin(i * 1.3 + vi); v.p.push(q); v.l.push(q.clone()); }
     const d = A.clone().sub(base), len = d.length(), k = []; const c1 = base.clone().addScaledVector(d, 0.35), c2 = base.clone().addScaledVector(d, 0.72); c1.y -= 0.02 * len; c2.y += 0.05 * len; c1.x += 0.25 * Math.sin(vi * 2); c2.z += 0.22 * Math.cos(vi * 3); const c = new THREE.CatmullRomCurve3([base, c1, c2, A.clone(), A.clone().addScaledVector(d, 0.12).add(V(0, 0.25, 0))]); for (let i = 0; i <= NL; i++) k.push(c.getPoint(i / NL)); v.limb = k; v.r0 = clamp(len * 0.035, 0.1, 0.2); v.w = k.map((q) => clamp(q.distanceTo(base) / len));
-    v.cap = ph.addStatic({ type: 'capsule', a: c1.clone(), b: A.clone(), r: v.r0 * 0.75, r2: 0.07 }, { tag: 'limb', walkable: true, rigid: false, cam: false }); return v;
+    v.cap = ph.addStatic({ type: 'capsule', a: c1.clone(), b: A.clone(), r: v.r0 * 0.75, r2: 0.07 }, { tag: 'perch', vine: true, walkable: true, rigid: false, cam: false }); return v;
   }).filter(Boolean);
   const VPV = (N + 1) * (SV + 1), VPL = (NL + 1) * (SL + 1), per = VPV + VPL, nv = vines.length * per, g = new THREE.BufferGeometry(), pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), col = new Float32Array(nv * 3), idx = [];
   for (let q = 0; q < vines.length; q++) { const o = q * per; const grid = (b, n, s) => { for (let i = 0; i < n; i++) for (let j = 0; j < s; j++) { const a = b + i * (s + 1) + j; idx.push(a, a + 1, a + s + 2, a, a + s + 2, a + s + 1); } }; grid(o, N, SV); grid(o + VPV, NL, SL); for (let i = 0; i < per; i++) { const liana = i < VPV, k = liana ? 0.95 : 0.8; col.set(liana ? [0.98 * k, 1.0 * k, 0.62 * k] : [k, k * 0.95, k * 0.88], (o + i) * 3); } }
@@ -67,7 +67,7 @@ export async function createVines(ctx, { trees = [] } = {}) {
     const ctl = ctx.controller, vel = ctl.vel; const R = { v, len, g: point.clone(), vel: vel.clone(), bite: point.clone(), yaw: ctl.yaw, up: UP.clone(), t: 0, buzz: 1, hint: 'leap', wide: 1 }; Bup.subVectors(v.A, R.g).normalize(); R.g.copy(v.A).addScaledVector(Bup, -len);
     const sp = R.vel.length(), ra = R.vel.dot(Bup); R.vel.addScaledVector(Bup, -ra); const t = R.vel.length(); if (t > 0.3) R.vel.multiplyScalar(Math.min(12, t + 0.45 * Math.max(0, sp - t)) / t); // most of a downward leap turns into swing
     R.step = (h, input, me) => ride(R, h, me); R.pose = (s) => { s.vy = clamp(R.vel.y * 0.5, -2.2, 2.2); s.speed = 0; s.turn = 0; s.lookPitch = 0; s.airTime = 0.3; }; R.cancel = () => { drop(R); };
-    v.ride = R; api.riding = R; ctl.mount(R, { mode: 'air', dur: 0.17, arc: 0 }); ctx.pose?.grip(0.03); ev.emit('vine', { pos: point.clone(), grab: true }); ev.emit('treeShake', { tree: v.t, dir: V(R.vel.x, 0, R.vel.z).normalize(), strength: 0.3 });
+    v.ride = R; api.riding = R; R.skip = new Set(); for (let i = 1; i <= N + 1; i++) { tmp.copy(v.A).y -= i * v.step; for (const s of ph.near(tmp.x, tmp.z)) if (s.tag === 'limb' && ph.sdf(s, tmp) < 0.5) R.skip.add(s.ref); } /* a branch that grows right through the vine must not wall her in */ ctl.mount(R, { mode: 'air', dur: 0.17, arc: 0 }); ctx.pose?.grip(0.03); ev.emit('vine', { pos: point.clone(), grab: true }); ev.emit('treeShake', { tree: v.t, dir: V(R.vel.x, 0, R.vel.z).normalize(), strength: 0.3 });
   }
   function drop(R) { R.v.ride = null; R.v.cool = 0.9; if (api.riding === R) api.riding = null; ctx.pose?.grip(0); for (let i = 1; i <= N; i++) { const f = clamp(i * R.v.step / R.len); R.v.l[i].copy(R.v.p[i]).addScaledVector(R.vel, -f / 60); } }
   function ride(R, h, me) {
@@ -87,7 +87,7 @@ export async function createVines(ctx, { trees = [] } = {}) {
     // paws reach a floor: she lets go and stands
     if (R.t > 0.35) { const gd = ph.groundAt(me.pos.x, me.pos.z, me.pos.y + 0.35, 0.2, G0); if (gd.y > me.pos.y + 0.02 && gd.n.y > 0.7) { const vel = R.vel.clone(); vel.y = Math.min(0, vel.y); drop(R); me.pos.y = gd.y + 0.02; ctx.controller.dismount({ mode: 'air', yaw: R.yaw, vel, dur: 0.25 }); } }
   }
-  const G0 = { y: 0, n: V(), s: null }, solid = (s) => s.tag !== 'limb' && !s.dyn;
+  const G0 = { y: 0, n: V(), s: null }, solid = (s) => !s.vine && !s.dyn && !api.riding?.skip.has(s.ref);
 
   const api = { vines, riding: null, group,
     update(dt) {
