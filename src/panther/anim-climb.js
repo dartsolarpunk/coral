@@ -23,7 +23,7 @@ export function createRockGrip({ legs, group, Gi, vel, beginSwing, touch, arc, f
         if (go) l.p += f * dt * (1 + cl(4 * wrap1(frac(ph - off) - l.p), -0.5, 0.9));
         if (l.stance) {
           l.L.copy(l.W).applyMatrix4(Gi); q1.setFromUnitVectors(Y, l.N); l.Lq.copy(gi).multiply(q1).multiply(q2.copy(l.Lo2 ||= Q4())); const dx = l.L.x - nx, dz = l.L.z - nz;
-          if ((go && l.p >= D && l.p < 0.94) || ((Math.abs(dz) > 0.36 || Math.abs(dx) > 0.26 || Math.abs(l.L.y - l.g.padY) > 0.36) && l.age > 0.06)) { h.x0 = l.L.x; h.y0 = l.L.y; h.z0 = l.L.z; h.at = -1; beginSwing(l, go ? 0 : 5); l.lift = mix(0.09, 0.13, steep); } else if (l.p >= 1) l.p -= 1;
+          if ((go && l.p >= D && l.p < 0.94) || ((Math.abs(dz) > 0.36 || Math.abs(dx) > 0.26 || Math.abs(l.L.y - l.g.padY) > 0.36 || (l.stuck && l.age > 0.12)) && l.age > 0.06)) { h.x0 = l.L.x; h.y0 = l.L.y; h.z0 = l.L.z; h.at = -1; beginSwing(l, go ? 0 : 5); l.lift = mix(0.09, 0.13, steep); } else if (l.p >= 1) l.p -= 1;
         }
         if (!l.stance) {
           const rem = Math.max((1 - l.p) / f, 1e-3); if (l.age === 0) { h.x0 = l.L.x; h.y0 = l.L.y; h.z0 = l.L.z; h.at = -1; }
