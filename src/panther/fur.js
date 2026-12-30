@@ -119,7 +119,7 @@ uniform vec2 uStrandTile; uniform int uSteps;
 #endif`;
 const FRAG_HAIR = /* glsl */`
 #ifdef FUR_RIBBON
-  hairK=1.; hairS=vRib.z; hairId=vRib.y; diffuseColor.a=vRib.x*smoothstep(1.,.72,hairS)*smoothstep(.04,.30,hairS)*mix(1.,.62,smoothstep(.2,.7,vRib.w)); // soft at both ends, denser along the outline
+  hairK=1.; hairS=vRib.z; hairId=vRib.y; diffuseColor.a=vRib.x*(1.-smoothstep(.72,1.,hairS))*smoothstep(.04,.30,hairS)*mix(1.,.62,smoothstep(.2,.7,vRib.w)); // soft at both ends, denser along the outline
   { vec3 c=strandBlue(texture2D(map,vMapUv).rgb,.12+.86*hairId); diffuseColor.rgb*=mix(mix(c,uSkin,.8*uUnder),c+vec3(.008,.018,.022)*hairS,smoothstep(.05,.5,hairS)); }
   hairAo=mix(.62,1.12,sqrt(hairS));
 #else
@@ -136,7 +136,7 @@ const FRAG_HAIR = /* glsl */`
     int n=uSteps; float dt=end/float(n), a=0., aS=0., aT=0., aI=0., aA=0., aC=0.; vec2 aO=vec2(0.);
     for(int i=0;i<${SEG};i++){ if(i>=n||a>.97) break; float t=(float(i)+.5)*dt, z=top-c*t+.5*bow*t*t, q=clamp(z/top,0.,1.), s=q*(.55+.45*q); vec2 o=s*(c1+s*(c2+s*c3)); vec4 st=textureLod(uStrand,base+(lat*t-o)*tile+cl*pull*s*s,lod);
       float hair=st.r*1.14-tuft*vWet*.42*s, w=smoothstep(s-soft,s+soft,hair)*(1.-exp(-dt*mix(5200.,700.,s)))*(1.-a); a+=w; aS+=w*s; aT+=w*t; aI+=w*st.g; aO+=w*o; aA+=w*pow(s,.7); aC+=w*smoothstep(.04,.58,s); }
-    float thin=smoothstep(.38,.12,c)*(1.-smoothstep(.1,.6,a)); // a glancing look that met no hair yet still sees tips, not the root
+    float thin=(1.-smoothstep(.12,.38,c))*(1.-smoothstep(.1,.6,a)); // a glancing look that met no hair yet still sees tips, not the root
     if(disc>0.&&end<.0449){ float w=1.-a; aI+=w*.4; aT+=w*end; a=1.; } float r=1./max(a,1e-4);
   #ifdef FUR_FRINGE
     if(a>=.1||a<.02||c>=.06) discard;
