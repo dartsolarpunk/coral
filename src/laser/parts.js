@@ -41,11 +41,12 @@ export function createParts(ctx, burns, { onCrash } = {}) {
 
   // ================================================================ felling
   /** p stands, `burn` has cut it. falls = set of parts of the burn block that lost their hold. -> the parts that came down */
+  const nTris = (m) => m.idx.length / 3, falling = (net, on) => net.nodes.some((n, i) => n.li === 0 && !on[i]);
   function* fell(p, ref, burn, falls) { // every yield is a frame: dividing 8000 triangles in one go would be felt
     const net = woodOf(p, ref), cut = burn.surface(falls); if (!cut) return null; const nid = (n, k) => (k ? (n.b ? n.b - p.l0 : 255) : n.a ? n.a - p.l0 : 255); p.i ??= plants.indexOf(p); cut.o = cut.o.map((x, i) => x - burn.sway0.getComponent(i)); // back to the unbent tree
     const on = reach(net, 0, (A, B) => pass(cut, A.v, B.v) >= 0); if (on.every((x) => x)) return null; yield;
     if (!p.solid) { p.solid = [restMesh(p, p.H * 1 > 14 && ctx.quality.tier === 'low' ? 1 : 0), restMesh(p, 2)]; yield; } const spring = face(p.s, (q) => { const n = nearest(net.nodes, q); return [nid(n, 0), nid(n, 1), n.wa, n.wb, p.i]; }), R0 = burn.half / 1.3, rough = clamp(R0 * 0.012, 0.001, 0.006);
-    const halves = []; for (const k of [0, 1]) { halves.push(split(p.solid[k], cut, { capAt: spring, rough: k ? 0 : rough, rings: k ? 2 : 6, seed: p.i })); if (!halves[0]) return null; if (!k) yield; } const [off, stay] = halves[0]; if (off.idx.length < 12) return null; yield;
+    const halves = []; for (const k of [0, 1]) { halves.push(split(p.solid[k], cut, { capAt: spring, rough: k ? 0 : rough, rings: k ? 2 : 6, seed: p.i })); if (!halves[0]) return null; if (!k) yield; } const [off, stay] = halves[0]; if (off.idx.length < 12 || stay.idx.length < 12) return null; if (nTris(off) > nTris(stay) * 6 && !falling(net, on)) return null; yield; // a branch cannot be most of the tree
     for (const m of [off, stay]) for (const k of ['aIds', 'aTi']) m.at[k].step = true; p.solid = [stay, halves[1]?.[1] || stay]; for (const k of ['aIds', 'aTi']) p.solid[1].at[k].step = true;
     if (!p.cut) { p.cut = true; I.batch.setVisibleAt(p.i * 2, false); I.batch.setVisibleAt(p.i * 2 + 1, false); tre[(TREE_W * 5 + p.i) * 4 + 2] = 1; p.fade = 1; p.meshes = null; } p.meshes?.forEach((o) => { ctx.touch?.remove?.(o); scene.remove(o); o.geometry.dispose(); }); ctx.touch.items = ctx.touch.items.filter((q) => !(q.mesh === I.batch && q.i >> 1 === p.i)); p.meshes = p.solid.map((m, k) => { const o = put(geo(m)); o.visible = !k; o.frustumCulled = true; o.geometry.boundingSphere.radius += 1; o.name = 'cut tree'; return o; }); ctx.touch.addMesh(p.meshes[0], 'tree'); p.br += p.H * 0.6;
     // the loose skeleton
