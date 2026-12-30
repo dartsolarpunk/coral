@@ -159,7 +159,7 @@ vec3 ripples(vec2 p,float cd){ vec3 r=vec3(0.); float wl=length(uWindG); vec2 w=
 const GROUND_MAP = /* glsl */`
 vec2 P=vWp.xz; float cd=distance(vWp,cameraPosition); vec2 uvN=(P+128.25)/256.; vec4 hN=texture2D(tHNear,uvN),L=texture2D(tLight,uvN),S=texture2D(tSplat,uvN); bool inN=max(abs(P.x),abs(P.y))<126.; if(!inN){ hN.zw=normalize(vNg).xz; L=vec4(1.,0.,.5,0.); S=vec4(1.,0.,0.,0.); }
 vec3 N=vec3(hN.z,0.,hN.w); N.y=sqrt(max(.01,1.-dot(N.xz,N.xz))); vec4 m1=texture2D(tMacro,P*.011),m2=texture2D(tMacro,P*.093+.37);
-vec2 dX=dFdx(P),dY=dFdy(P); vec3 dX3=dFdx(vWp),dY3=dFdy(vWp); gFp=sqrt(min(dot(dX3,dX3),dot(dY3,dY3))); float vk=m2.g*7.+m1.g*4.,vi=floor(vk); vec2 o1=fract(sin(vi*vec2(12.7,7.3))*43.7),o2=fract(sin((vi+1.)*vec2(12.7,7.3))*43.7),vo; gVb=smoothstep(.43,.57,fract(vk)); if(gVb<.5){ vo=o1; gVo=o2-o1; } else { vo=o2; gVo=o1-o2; gVb=1.-gVb; }
+vec2 dX=dFdx(P),dY=dFdy(P); vec3 dX3=dFdx(vWp),dY3=dFdy(vWp); gFp=sqrt(min(dot(dX3,dX3),dot(dY3,dY3))); float vk=m2.g*7.+m1.g*4.,vi=floor(vk); vec2 o1=fract(sin(vi*vec2(12.7,7.3))*43.7),o2=fract(sin((vi+1.)*vec2(12.7,7.3))*43.7),vo; gVb=smoothstep(.5-VARY,.5+VARY,fract(vk)); if(gVb<.5){ vo=o1; gVo=o2-o1; } else { vo=o2; gVo=o1-o2; gVb=1.-gVb; }
 float y=vWp.y; float wR=smoothstep(.80,.68,N.y+(m2.r-.5)*.16); float reef=y<-.35?smoothstep(.56,.66,m1.b+.35*(m2.b-.5))*smoothstep(-1.,-2.2,y):0.;
 float k=1.-wR,wP=k*max(S.a,reef); k-=wP; float wD=k*S.b; k-=wD; float wS=k*(inN?smoothstep(.22,.78,S.r+(m2.b-.5)*.75+(m1.g-.5)*.5)*smoothstep(0.,.2,S.r):1.); k-=wS; float wL=k*clamp(S.g*1.25+(m2.b-.5)*1.3*smoothstep(0.,.3,S.g),0.,1.),wG=k-wL;
 float sAmp=.35+1.1*smoothstep(.35,.65,m1.g+.4*(m2.a-.5)),sh=1.; vec3 V=(cameraPosition-vWp)/cd,Vs=V/max(dot(V,N),.2),Q=vWp;
@@ -235,7 +235,7 @@ const GROUND_WATER = /* glsl */`
 if(gW>0.){ float cd=distance(vWp,cameraPosition),wm=smoothstep(0.,.0018+cd*.0005,gW),ice=uPud.z,bch=gSand; if(uSnowT>.02) wm*=1.-ice*smoothstep(.30,.62,uSnowT*.75+vnoise(vWp.xz*2.1)*.5-.2);
   vec3 wn=normalize(vec3(-gRip.x,1.,-gRip.y)); float up=max(uSunR.y,0.),lit=mix(1.,clamp(dot(gN,uSunR),0.,1.)/max(dot(wn,uSunR),.12),.7*step(.03,uSunR.y));
   vec3 bed=diffuseColor.rgb*mix(1.,min(lit,1.6),wm)*(1.+clamp(gRip.z,-.5,1.4)*.55*min(1.,gW*90.)*(1.-ice)); // ripples focus the light on the bed
-  vec3 mud=mix(vec3(.060,.043,.027),vec3(.17,.19,.16),bch); bed=mix(mud,bed,exp(-gW*mix(vec3(26.,33.,46.),vec3(9.,5.,6.),bch)));
+  vec3 mud=mix(vec3(.115,.086,.058),vec3(.17,.19,.16),bch); bed=mix(mud,bed,exp(-gW*mix(vec3(26.,33.,46.),vec3(9.,5.,6.),bch)));
   if(ice>.01){ float v=abs(vnoise(vWp.xz*3.3+1.7*vnoise(vWp.xz*1.3))-.5),v2=abs(vnoise(vWp.xz*8.1+2.*vnoise(vWp.xz*4.))-.5); bed=mix(bed,vec3(.42,.52,.58),ice*(.22+.5*vnoise(vWp.xz*5.)*vnoise(vWp.xz*17.)+.24*smoothstep(.016,.0,v)+.16*smoothstep(.022,0.,v2))); }
   diffuseColor.rgb=mix(diffuseColor.rgb,bed,wm); wxSnow*=1.-wm; normal=normalize(mix(normal,(viewMatrix*vec4(wn,0.)).xyz,wm)); roughnessFactor=mix(roughnessFactor,mix(.045+cd*.0015,.13,ice),wm); gWm=wm; gGl*=1.-wm; gMir=max(gMir*(1.-wm),wm*(1.-.45*ice)); }
 gMir*=1.-wxSnow;`;
@@ -257,7 +257,7 @@ export async function createTerrain(ctx) {
   ctx.terrainMaps.minMax = (x, z, s, o) => { if (x < -FH || z < -FH || x + s > FH || z + s > FH) { if (x + s <= -FH || z + s <= -FH || x >= FH || z >= FH) { o.min = o.max = -14.5; return true; } o.min = -20; o.max = 40; return true; } return bounds(x, z, s, o); };
   const r0 = () => 26 + 8 * ctx.quality.terrain; const lod = new QuadLod({ half: FH, root: 128, cell: 0.5, r0: r0(), bounds });
 
-  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 }); mat.defines = { ...mat.defines, ...LOD_DEFINES }; mat.defines.PRM = PRINT_M.toFixed(1); mat.defines.PRH = PRINT_H.toFixed(3); mat.defines.THN = tex.res.toFixed(1); if (!low) mat.defines.VARY = 1; const prints = pawPrints(ctx, mapU, sea), pud = puddles(ctx, maps); mat.defines.PRN = prints.res.toFixed(1); let tier = '';
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 }); mat.defines = { ...mat.defines, ...LOD_DEFINES }; mat.defines.PRM = PRINT_M.toFixed(1); mat.defines.PRH = PRINT_H.toFixed(3); mat.defines.THN = tex.res.toFixed(1); mat.defines.VARY = low ? '.03' : '.07'; const prints = pawPrints(ctx, mapU, sea), pud = puddles(ctx, maps); mat.defines.PRN = prints.res.toFixed(1); let tier = '';
   /** detail steps by tier: relief march, relief shadow, micro taps */
   const detail = () => { const t = ctx.quality.tier; if (t === tier) return; tier = t; const d = DETAIL[t] || DETAIL.medium; mat.defines.POM = d.pom; mat.defines.PSH = d.shadow; mat.defines.MICRO = d.micro; mat.defines.WAVES = d.waves; mat.needsUpdate = true; }; detail();
   const U = { ...mapU, ...sea.uniforms, uLod: lod.uLod, tAlb: { value: tex.albedo }, tNrm: { value: tex.normal }, tHgt: { value: tex.height }, tMic: { value: tex.micro }, ...pud.u, uTimeG: ctx.uniforms.uTime, uWindG: ctx.uniforms.uWind, tLight: { value: light.rt.texture }, tSplat: { value: maps.tSplat }, tMacro: { value: tNoise }, uShadowR: { value: ctx.quality.shadowRange }, uSunR: ctx.uniforms.uSunDir, uSunC: ctx.uniforms.uSunColor, uSnowT: ctx.uniforms.uSnow, tPrint: { value: prints.texture } };

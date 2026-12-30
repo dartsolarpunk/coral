@@ -73,20 +73,20 @@ void main(){ vec2 uv=vUv; float h=0.; vec3 m=vec3(0.); vec3 g=h3(ivec2(gl_FragCo
   }
   gl_FragColor=vec4(h,m); }`;
 const COLOR = LIB + /* glsl */`
-uniform sampler2D tH; uniform float uTexel,uSlope;
+uniform sampler2D tH; uniform float uTexel,uSlope,uBlur;
 vec3 ramp(float t,vec3 a,vec3 b,vec3 c){ return t<.5?mix(a,b,t*2.):mix(b,c,t*2.-1.); }
 uniform int uOut;
 void main(){ vec2 uv=vUv; vec4 q=texture2D(tH,uv); float h=q.x; vec3 m=q.yzw; vec3 g=h3(ivec2(gl_FragCoord.xy),7);
   float hx=texture2D(tH,uv+vec2(uTexel,0.)).x-texture2D(tH,uv-vec2(uTexel,0.)).x,hy=texture2D(tH,uv+vec2(0.,uTexel)).x-texture2D(tH,uv-vec2(0.,uTexel)).x;
-  float blur=0.,b2=0.; for(int i=0;i<8;i++){ float a=float(i)*.7854; vec2 d=vec2(cos(a),sin(a)); blur+=texture2D(tH,uv+d*uTexel*5.).x; b2+=texture2D(tH,uv+d*uTexel*16.).x; } float cav=clamp(1.-(max(0.,blur/8.-h)*2.6+max(0.,b2/8.-h)*1.6),0.,1.);
+  float blur=0.,b2=0.; for(int i=0;i<8;i++){ float a=float(i)*.7854; vec2 d=vec2(cos(a),sin(a)); blur+=texture2D(tH,uv+d*uBlur*5.).x; b2+=texture2D(tH,uv+d*uBlur*16.).x; } float cav=clamp(1.-(max(0.,blur/8.-h)*2.6+max(0.,b2/8.-h)*1.6),0.,1.);
   if(uOut==1){ vec2 n=-vec2(hx,hy)*uSlope; vec3 N=normalize(vec3(n,1.)); float r=.9;
     if(uL==0) r=m.x>.5?.55:.93; else if(uL==1) r=m.y<0.?.96:.72; else if(uL==2) r=m.y<0.?.95:.74; else if(uL==3) r=m.x>.5?.75:.93; else if(uL==4) r=.86-.12*m.z; else if(uL==5) r=m.z<0.?.95:.62+.15*m.x; else if(uL==6) r=.80+.1*m.z; else r=.95;
     gl_FragColor=vec4(N.xy*.5+.5,(r*r*r*r+dot(N.xy,N.xy))/${MOMENT.toFixed(2)},cav); return; }
   if(uOut==2){ gl_FragColor=vec4(clamp(h,0.,1.)); return; }
   vec3 c; float lo=fb(uv,3.,4,120),mi=fb(uv,14.,4,130);
   if(uL==0){ c=ramp(clamp(.5+lo*.55+mi*.4,0.,1.),vec3(.55,.435,.285),vec3(.655,.54,.375),vec3(.735,.63,.465)); float s=g.x; c*=.90+.20*g.y; if(s>.972) c*=vec3(.60,.54,.49); else if(s>.94) c=mix(c,vec3(.86,.80,.70),.45); c*=.86+.26*m.z; if(m.x>.5) c=ramp(m.y,vec3(.74,.62,.50),vec3(.80,.77,.70),vec3(.42,.33,.28))*(.75+.25*m.z); }
-  else if(uL==1){ if(m.y<0.) c=mix(vec3(.055,.036,.02),vec3(.12,.08,.045),clamp(.5+mi,0.,1.))*(.7+.6*g.x); else { float id=m.x; c=ramp(id,vec3(.095,.140,.020),vec3(.170,.225,.036),vec3(.285,.320,.072)); if(id>.86) c=vec3(.30,.235,.095); else if(id<.12) c=vec3(.15,.12,.05); c*=.55+.75*m.y; c*=1.-.35*smoothstep(.25,0.,m.z)*0.-.28*m.z; c*=.85+.5*(lo+.3); } c*=.72+.5*h; }
-  else if(uL==2){ if(m.y<-.5) c=mix(vec3(.04,.026,.015),vec3(.09,.058,.032),clamp(.5+mi,0.,1.))*(.7+.6*g.x); else if(m.x>=2.) c=vec3(.13,.095,.065)*(.6+.7*(1.-m.z))*(.8+.4*g.x); else { float id=m.x; c=ramp(id,vec3(.085,.046,.022),vec3(.20,.105,.040),vec3(.33,.20,.082)); if(id>.86) c=vec3(.40,.29,.12); if(id<.09) c=vec3(.10,.13,.03); float rib=smoothstep(.09,.02,m.z); c*=1.+.35*rib; c*=.78+.4*fb(uv,30.,3,140)+.12; c*=1.-.25*smoothstep(.7,1.,m.z); } c*=.5+.75*h; }
+  else if(uL==1){ if(m.y<0.) c=mix(vec3(.085,.058,.034),vec3(.16,.11,.065),clamp(.5+mi,0.,1.))*(.7+.6*g.x); else { float id=m.x; c=ramp(id,vec3(.095,.140,.020),vec3(.170,.225,.036),vec3(.285,.320,.072)); if(id>.86) c=vec3(.30,.235,.095); else if(id<.12) c=vec3(.15,.12,.05); c*=.55+.75*m.y; c*=1.-.35*smoothstep(.25,0.,m.z)*0.-.28*m.z; c*=.85+.5*(lo+.3); } c*=.72+.5*h; }
+  else if(uL==2){ if(m.y<-.5) c=mix(vec3(.075,.050,.030),vec3(.14,.092,.054),clamp(.5+mi,0.,1.))*(.7+.6*g.x); else if(m.x>=2.) c=vec3(.13,.095,.065)*(.6+.7*(1.-m.z))*(.8+.4*g.x); else { float id=m.x; c=ramp(id,vec3(.085,.046,.022),vec3(.20,.105,.040),vec3(.33,.20,.082)); if(id>.86) c=vec3(.40,.29,.12); if(id<.09) c=vec3(.10,.13,.03); float rib=smoothstep(.09,.02,m.z); c*=1.+.35*rib; c*=.78+.4*fb(uv,30.,3,140)+.12; c*=1.-.25*smoothstep(.7,1.,m.z); } c*=.5+.75*h; }
   else if(uL==3){ c=ramp(clamp(.5+lo*.7+mi*.5,0.,1.),vec3(.15,.092,.052),vec3(.235,.152,.088),vec3(.33,.235,.145))*(.82+.36*g.x); c*=1.-.45*m.y*step(m.x,.5); if(m.x>.5) c=ramp(m.y,vec3(.135,.10,.074),vec3(.205,.16,.12),vec3(.30,.245,.19))*(.42+.62*m.z)*(.9+.2*g.x); }
   else if(uL==4){ c=ramp(m.x,vec3(.20,.165,.13),vec3(.285,.235,.18),vec3(.36,.285,.19)); c=mix(c,vec3(.23,.222,.21),.35+.35*lo); c*=.80+.55*(m.z-.35); float st=fb(vec2(uv.x,uv.y*.0+.3),16.,4,150)+.6*fb(uv,6.,4,155); c*=1.-.42*smoothstep(.12,.5,st); float ox=smoothstep(.18,.5,fb(uv,5.,5,160)); c=mix(c,vec3(.36,.19,.075),ox*.42); c*=1.-.5*m.y; c*=.93+.14*g.x; float li=smoothstep(.30,.42,fb(uv,11.,5,170)); c=mix(c,vec3(.46,.45,.36),li*.35); c*=.62+.62*h; }
   else if(uL==5){ if(m.z<0.) c=vec3(.42,.335,.225)*(.6+.6*g.x); else { float id=m.x; c=ramp(fract(id*7.3),vec3(.13,.12,.115),vec3(.25,.215,.175),vec3(.38,.33,.265)); if(fract(id*13.7)>.92) c=vec3(.25,.155,.11); if(fract(id*5.1)>.95) c=vec3(.52,.49,.44); c*=.8+.5*(fb(uv,40.,3,180)+.4); c*=.35+.65*m.z; } }
@@ -130,15 +130,19 @@ export async function groundTextures(ctx) {
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
   const hrt = new THREE.WebGLRenderTarget(N, N, { type: THREE.HalfFloatType, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false });
   const mk = (fs, u) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms: u, depthTest: false, depthWrite: false, toneMapped: false });
-  const mH = mk(HEIGHT, { uL: { value: 0 } }), mC = mk(COLOR, { uL: { value: 0 }, tH: { value: hrt.texture }, uTexel: { value: 1 / N }, uSlope: { value: 1 }, uOut: { value: 0 } });
+  const mH = mk(HEIGHT, { uL: { value: 0 } }), mC = mk(COLOR, { uL: { value: 0 }, tH: { value: hrt.texture }, uTexel: { value: 1 / N }, uBlur: { value: 1 / N }, uSlope: { value: 1 }, uOut: { value: 0 } });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mH); quad.frustumCulled = false; scene.add(quad);
   const arr = (M = N, layers = n, format = THREE.RGBAFormat) => { const t = new THREE.WebGLArrayRenderTarget(M, M, layers, { format, depthBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: false }); t.texture.anisotropy = Math.min(/high|ultra/.test(ctx.quality.tier) ? 8 : 4, r.capabilities.getMaxAnisotropy()); return t; };
   const A = arr(), B = arr(), H = arr(N, n, THREE.RedFormat), MN = ctx.quality.tier === 'low' ? 512 : 1024, nm = MTILE.length, M = arr(MN, nm); H.texture.anisotropy = 1; if (MN < 1024) M.texture.anisotropy = 1; const ac = r.autoClear; r.autoClear = false; const yieldNow = () => new Promise((f) => setTimeout(f));
+  // layers with thin blades, leaves and twigs are drawn at twice the size and averaged down: no stair-step edges close up
+  const FINE = new Set([LAYER.grass, LAYER.litter, LAYER.moss]), hrt2 = new THREE.WebGLRenderTarget(N * 2, N * 2, { type: THREE.HalfFloatType, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false }), crt = new THREE.WebGLRenderTarget(N * 2, N * 2, { depthBuffer: false });
+  const mD = mk('varying vec2 vUv; uniform sampler2D t; void main(){ gl_FragColor=texture2D(t,vUv); }', { t: { value: crt.texture } }), C = mC.uniforms;
   for (let i = 0; i < n; i++) {
-    quad.material = mH; mH.uniforms.uL.value = mC.uniforms.uL.value = i; r.setRenderTarget(hrt); r.render(scene, cam);
-    quad.material = mC; mC.uniforms.uSlope.value = (DEPTH[i] / TILE[i]) * N * 0.5; if (i === n - 1) A.texture.generateMipmaps = B.texture.generateMipmaps = H.texture.generateMipmaps = true;
-    mC.uniforms.uOut.value = 0; r.setRenderTarget(A, i); r.render(scene, cam); mC.uniforms.uOut.value = 1; r.setRenderTarget(B, i); r.render(scene, cam); mC.uniforms.uOut.value = 2; r.setRenderTarget(H, i); r.render(scene, cam); r.setRenderTarget(null); await yieldNow();
+    const fine = FINE.has(i), S = fine ? N * 2 : N, h = fine ? hrt2 : hrt; quad.material = mH; mH.uniforms.uL.value = C.uL.value = i; r.setRenderTarget(h); r.render(scene, cam);
+    C.tH.value = h.texture; C.uTexel.value = 1 / S; C.uSlope.value = (DEPTH[i] / TILE[i]) * S * 0.5; if (i === n - 1) A.texture.generateMipmaps = B.texture.generateMipmaps = H.texture.generateMipmaps = true;
+    [A, B, H].forEach((t, k) => { C.uOut.value = k; quad.material = mC; if (fine) { r.setRenderTarget(crt); r.render(scene, cam); quad.material = mD; } r.setRenderTarget(t, i); r.render(scene, cam); }); r.setRenderTarget(null); await yieldNow();
   }
+  hrt2.dispose(); crt.dispose(); mD.dispose();
   const mrt = new THREE.WebGLRenderTarget(MN, MN, { type: THREE.HalfFloatType, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, depthBuffer: false }), mM = mk(MICRO_H, { uL: { value: 0 } }), mO = mk(MICRO_OUT, { uL: { value: 0 }, tH: { value: mrt.texture }, uTexel: { value: 1 / MN }, uSlope: { value: 1 } });
   for (let i = 0; i < nm; i++) { r.autoClear = false; quad.material = mM; mM.uniforms.uL.value = i; r.setRenderTarget(mrt); r.render(scene, cam); quad.material = mO; mO.uniforms.uSlope.value = (MDEPTH[i] / MTILE[i]) * MN * 0.5; if (i === nm - 1) M.texture.generateMipmaps = true; r.setRenderTarget(M, i); r.render(scene, cam); r.setRenderTarget(null); r.autoClear = ac; await yieldNow(); }
   r.autoClear = ac; hrt.dispose(); mrt.dispose(); for (const m of [mH, mC, mM, mO]) m.dispose(); quad.geometry.dispose();
