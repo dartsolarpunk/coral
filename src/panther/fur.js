@@ -1,11 +1,12 @@
 // The panther's coat: short, dense, silky fur with physics.
 //  - GUIDES: a few hundred strands of 24 segments, simulated in fur-sim.js.
 //  - CHILDREN: every drawn hair follows its three nearest guides and is pushed out of whatever touches the coat. The coat's outer surface is drawn
-//    once; for each pixel the shader walks from the hair tips down to the skin in up to 18 steps, finds the hairs in the way and
+//    once; for each pixel the shader walks from the hair tips down to the skin in up to 12 steps, finds the hairs in the way and
 //    lights the result once. The skin is drawn after it, so the depth test hides nearly all of it. A real hair is about 0.06 mm wide, far under a pixel, so hairs are blended by how much of a pixel they cover. At the
 //    outline the walk leaves the coat again without meeting skin, which gives the soft see-through fringe.
 //  - COLOUR: the hair carries it. Each strand takes the blue of the spot it grows from (coral-hair-1024.webp), a shade of its own, dark at the root
 //    and paler at the tip. Under it lies one solid dark skin (coat.js, SKIN), which shows where the coat parts, thins out or hangs together wet.
+//  - FULL COAT (fur-coat.js): thousands of parent hairs over the whole body, each with a family of thin children, cover all of that; the walked surface is only their undercoat.
 //  - STRANDS: real hair curves on top of that, ribbons of 24 segments. Each has its own length, lean, curl and lock, follows its three nearest guides, and
 //    is drawn where it shows: all of them up close, the long ones along the outline from further away, never less than a pixel wide.
 import * as THREE from 'three';
