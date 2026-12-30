@@ -54,7 +54,7 @@ export function glassMaterial(ctx, planeTex, { shard = false } = {}) {
         return c; }
       #ifdef AROUND
         ${MI ? MI.glassGlsl : ''} float gA=0.; // how much of the cube of the surroundings this piece uses (world/mirror.js)
-        vec3 envAt(vec3 p,vec3 d){ return gA>.99?around(p,d):gA>0.?mix(env(d),around(p,d),gA):env(d); }
+        vec3 envAt(vec3 p,vec3 d){ vec3 a=gA>0.?around(p,d)*${shard ? '1.35' : '1.'}:vec3(0.); return gA>.99?a:mix(env(d),a,gA); }
       #else
         const float gA=0.; vec3 envAt(vec3 p,vec3 d){ return env(d); }
       #endif
