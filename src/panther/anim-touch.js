@@ -21,7 +21,7 @@ export function createContact(ctx, { group, tail, legs }) {
   const groundY = (x, z) => (ctx.terrainMaps?.heightAt ? ctx.terrainMaps.heightAt(x, z) : ph.groundY ? ph.groundY(x, z) : ctx.layout?.height?.(x, z) ?? 0);
   const held = [0, 0, 0, 0, 0];
   /** Feel for the wood from a little above where it was last, so a branch overhead is not taken for the trunk; from far out when that finds nothing. */
-  const reach = (at, u, was) => T().feel(at, u, was + 0.45, 0.3, n) ?? T().feel(at, u, 1.35, 0.3, n) ?? T().feel(at, u, 2.3, 0.3, n);
+  const reach = (at, u, was) => T().feel(at, u, was + 0.45, 0.3, n) ?? T().feel(at, u, 1.35, 0.3, n) ?? (was > 0.9 ? T().feel(at, u, 2.3, 0.3, n) : null); // wide old roots, once she is far out already
   /** Colliders without a drawn surface here (and any she woke up deep inside), then the ground. */
   function rough(list, p, r, slack, out, o, K, m, wet) {
     for (const s of list) { const b = s.bb, R = r + slack; if (b && (p.x < b.min.x - R || p.x > b.max.x + R || p.y < b.min.y - R || p.y > b.max.y + R || p.z < b.min.z - R || p.z > b.max.z + R)) continue; const e = ph.sdf(s, p); if (e - r > slack || (s._deep < 0 && (m || e > s._deep))) continue; ph.sdfNormal(s, p, n); m = put(out, o, m, K, n.x, n.y, n.z, n.dot(p) - e, e - r); }
