@@ -306,7 +306,12 @@ Whoever adds or changes a button on the play screen goes by this.
 - Bark under a fork: a limb's own bark coordinates smear where the surface faces along that limb, so there the other limb of the pair draws (`headon` in bake-trees.py).
 - Forks: controller.js `clearBody` adds up all pushes before it moves her (opposite ones cancel). Before, she answered them one by one and shook: 2.6% of climbing frames reversed direction twice in a row, now 0.2% (47 trees, 3 sides, 14 s each, 60 steps a second, in node). Probe: `controller._climb()`.
 - main.js picks the leaves again when the view jumps by more than 20 degrees or 3 m in one frame.
-- Gaps: far crowns are cards; limbs of far trees do not sway one by one; in random leaping she can still brush a few cm through a crossing branch while she hangs (4 moments in 16 minutes); not run on a real phone or tablet.
+- Gaps: far crowns are cards; limbs of far trees do not sway one by one; not run on a real phone or tablet.
+
+## Leaps between trees and room while hanging (src/game/grip.js)
+- A long leap from more than 1.2 m up is judged: `aim(1)` also accepts wood nearer than the natural 12 m/s leap, prefers full-length and nearer wood and not the tree she stands on (`stoodOn`), `measure()` sets the launch speed so the feet arrive, `again` looks for new wood when the target is lost in the air. Leaps from open ground are unchanged.
+- Node rig, limb to limb, up to 10 m apart and 2.2 m higher: Whisper Grove 89 of 105 before, 105 of 105 now; all climbing trees 102 of 108 before, 106 now. The walkthrough check now asks only for limbs within a leap's height, at three timings, and wants 85%.
+- Hanging: `hangSpot` takes the wood where the body has room, other branches push from the first moment, `clearShown` keeps the drawn body on one side of the wood while one pose glides into the next. 32 runs of 4 minutes of random leaps: 10 moments inside a branch before, 0 now. Shaking 0.20% to 0.12% of frames.
 
 ## Laser headset: what it is and what others can rely on (src/laser/)
 - The headset lies in the plane's stow box (`ctx.story.plane.stow`), is taken with Grab or by sitting down in the plane, straps itself on, and is remembered (`coral-headset` in localStorage: found, worn). Switch "Wear the laser headset" in Settings once found. Button Laser / key T through `hud.addButton`; a thumb on the button also turns the view.
