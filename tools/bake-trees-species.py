@@ -153,6 +153,8 @@ def broadE(): return broad('broadE', 71, 23, .86, 9.4, .5, [(11.6, 2.6, .12, 7.4
 def oak(): return broad('oak', 131, 9.6, .60, 2.6, .5, [(3.3, .5, .10, 6.4, .34, .75), (2.7, 2.7, .16, 6.2, .36, .7), (3.6, 4.6, .14, 6.3, .33, .8), (4.3, 1.6, .5, 5.2, .26, .4), (4.9, 3.6, .55, 4.8, .23, .4), (5.8, 5.7, .65, 3.9, .18, .3)], 0, (104, 1.95),   .3, open=.14, wob=.028, lods=(9000, 2800, 940, 560))
 # a pale mast that carries its crown in flat tiers above the rest
 def mast(): return broad('mast', 142, 17, .40, 10.4, .35, [(11.3, .3, .12, 4.4, .15, .5), (10.7, 2.4, .10, 4.6, .155, .5), (12.2, 4.4, .12, 4.3, .14, .5), (13.1, 1.3, .12, 3.7, .12, .5), (14.0, 3.4, .16, 3.1, .10, .5), (14.9, 5.3, .3, 2.3, .08, .4)], 0, (112, 1.12), .06, voxel=.018, open=.07, lods=(7000, 2300, 760, 380), top=.69, spray=1.12)
+# the same mast with three long boughs halfway up, for Whisper Grove: she can leap from tree to tree there. One side (azimuth 4.4) stays bare for a swinging vine.
+def mastB(): return broad('mastB', 148, 17, .42, 7.2, .35, [(7.4, .0, .12, 6.8, .24, .45), (8.2, 1.7, .14, 6.0, .22, .5), (9.2, 3.1, .12, 5.4, .20, .5), (11.6, .6, .12, 4.4, .14, .5), (12.4, 2.6, .12, 4.0, .13, .5), (13.4, 5.2, .16, 3.3, .11, .5), (14.6, 1.4, .3, 2.5, .08, .4)], 0, (100, 1.1), -.08, voxel=.018, open=.07, lods=(7600, 2500, 820, 400), top=.66, spray=1.12)
 # pushed over by the sea wind, reaching back up
 def lean(): return broad('lean', 153, 7.6, .32, 3.3, .40, [(4.2, .5, .20, 4.0, .17, .8), (3.7, 5.7, .16, 4.2, .18, .7), (4.6, 2.1, .4, 3.0, .15, .7), (5.0, 4.2, .5, 2.6, .12, .6), (5.6, .0, .55, 2.6, .11, .4)], 0, (125, 2.0), .35, tilt=.46, tiltaz=0., lods=(6000, 2000, 680, 360))
 # two trunks from one foot
@@ -178,7 +180,7 @@ def log(name, seed, Ln, R):
     T.R, T.Len = R, Ln; T.axis = [0]; T.topH = 0; return T
 def logA(): return log('logA', 5, 4.6, .30)
 def logB(): return log('logB', 9, 3.8, .26)
-SPECIES = [elder, broadA, broadB, broadC, broadD, broadE, oak, mast, lean, twin, snag, giantA, giantB, giantC, giantD, youngA, youngB, palmA, palmB, logA, logB]
+SPECIES = [elder, broadA, broadB, broadC, broadD, broadE, oak, mast, mastB, lean, twin, snag, giantA, giantB, giantC, giantD, youngA, youngB, palmA, palmB, logA, logB]
 
 def rocks(T):
     """The mossy rocks at the Elder's foot, one mesh per LOD in the same format (layer 3)."""
@@ -265,7 +267,7 @@ def bake(f):
     if not POST: T.mesh(); D = dict(lods=T.lods); D.update(rocks=rocks(T)) if hasattr(T, 'rockspec') else None
     ys = sk = None
     if T.topH: ys, sk = surface_table(T, 72, 120) if T.name == 'elder' else surface_table(T, *((56, 72) if T.H > 22 else (40, 44)))
-    fl = fillets(T, ys, sk) if T.topH and (T.name[:5] in ('elder', 'broad', 'giant') or T.name in ('oak', 'mast', 'lean', 'twin')) else []; P = []; Ls = []
+    fl = fillets(T, ys, sk) if T.topH and (T.name[:5] in ('elder', 'broad', 'giant') or T.name in ('oak', 'mast', 'mastB', 'lean', 'twin')) else []; P = []; Ls = []
     for l in T.limbs: # curves for physics: everything thicker than 2.5 cm radius, cut exactly there
         k = int(np.searchsorted(-l.r, -.025)); Ls.append(dict(o=l.order, p=l.parent, k=int(l.kind == 'root'), a=[l.i1, l.i2], n=0, at=len(P)))
         if l.r[0] < .027 or k < 1: continue
