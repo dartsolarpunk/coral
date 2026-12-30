@@ -73,7 +73,7 @@
 - Resting: stand still on the bed for a second and she lies down, after a few more she sleeps (`state.sleep` in the animator closes her eyes and lowers her head).
 ## Vines to swing on (src/game/vines.js)
 - `plan(L)` lists them: tree id, point the vine hangs from, length. Three join the nest, the porch and the Elder Tree (by way of tree `broad25`), two hang in Whisper Grove, one in Fern Hollow, one at Mirror Pond. A limb grows from the trunk to that point by itself.
-- In the air with an empty mouth, passing within 1.3 m is a catch; a leap that nearly fits bends toward it. Then she is a weight on a rope (`SWING` holds every number): stick pumps, Jump lets go, a floor under her paws lets go too. Event `vine {pos, grab}`, `ctx.vines.riding`, `ctx.carry.held` blocks a catch.
+- In the air with an empty mouth a vine in reach turns the Pick up button into Grab (game/jaws.js); it is no longer caught by itself. A leap that nearly fits still bends toward it. Then she is a weight on a rope (`SWING` holds every number): stick pumps, Jump lets go with a kick, the button again just opens her jaws, a floor under her paws lets go too. Event `vine {pos, grab}`, `ctx.vines.riding`, `ctx.carry.held` blocks a catch.
 - Uses `controller.mount / dismount`. `ride.wide` makes the camera stand back.
 ## Treasures for the loft (src/life/treasures.js, layout.TREASURES)
 - Eight things the castaways lost: compass, glass float, ship's bell, wooden bird, tin cup, spyglass, shell, toy boat. Each is a `ctx.carry` item with tag `treasure`. Set down anywhere on the fort's decks, it glides to its own `ctx.fort.slots[i]`; all eight home = `ctx.fort.lit`, the lantern by the door burns.
@@ -208,6 +208,16 @@ Whoever adds or changes a button on the play screen goes by this.
 - Loudness: constants LEVEL and TITLE in soundtrack.js, set by measurement with dev/mix.mjs, not by ear. Songs sit about 3 dB under quiet surf at the default 60 %.
 - Settings are saved under `music` in the settings key: `{on, volume, shuffle, off: [track ids]}`.
 - Checks: `node tools/music-check.mjs` (playlist and player), dev/music.html (the panel alone, in any browser). Cover: a frame of the game itself (west beach, 18.4 h) with the title set over it.
+
+## Grab in the air, blue outlines, stacking (src/game/jaws.js, glow.js, carry.js, src/world/stones.js)
+- `ctx.jaws` = {knobs, near, riding, wanting, tap(), update(dt, input), glow}. While she is in the air with an empty mouth and a vine or knob is in reach, `near` is set, the Pick up button reads Grab, grows and pulses. A press up to 0.8 s early counts, holding it (`input.grab`, key C) counts too, and the leap bends toward the thing. Numbers in `JAWS`.
+- 226 knobs: worn stones on boulders and sea stacks, broken stubs on trunks (placed on the drawn bark through `ctx.touch`) and one under each big limb. They follow the sway, only those within 55 m are drawn. Hanging: Jump leaps on (stick for the side), stick toward the wood pulls up, the button again lets go. Event `jaws {kind, pos, grab}`.
+- Teeth before claws: while `ctx.jaws.wanting`, grip.js and the air climbing in controller.js do not catch by themselves. Beside a vine the claws wait up to 1.1 s for the button.
+- `ctx.pose.hold(fn)` keeps her muzzle on a point.
+- glow.js draws the outline: a hull of the thing itself pushed out by a fixed number of pixels, on layer FX. It takes `ctx.carry.near`, `ctx.carry.base` and `ctx.jaws.glow`, five at most. Any new carry item gets it for free; an item drawn by an InstancedMesh gives `item.skin() -> {mesh, id}`.
+- Stacking: with something in her mouth and a resting thing in front, `ctx.carry.base` is set and the button reads Stack. The upper body sleeps on the lower one (`body._on`) and wakes when that one moves; a claw knocks it over. Event `stack`.
+- Stones: 10 of the 36 are small boulders (14 to 20 kg). `P.load` 0..1 slows her while she carries one. The catapult takes them.
+- Checked in software drawing with real input: 60 of 63 leaps to vines, 303 of 342 to knobs at three timings (nearly all misses are presses after she had landed or climbed), stacks of three, outline on stones, rabbit, fowl, treasures, coconuts and fuel, small boulder flung from two saplings. Not run on a phone or tablet.
 
 ## Coral's sculpted head and coat (tools/bake-panther.py, tools/sculpt, src/panther/coat.js)
 - **What changed**: new `panther.bin` body (89k / 29k / 9k triangles, 52k of the first in her head, same layout, new UVs) and `coral-coat-*` + `coral-relief-*` baked for it. They only fit each other from the same bake: to change her, edit the .py files and bake again (tools/sculpt/README.md, about 4 minutes), never pick one side's .bin or map in a merge.
