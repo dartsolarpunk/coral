@@ -12,9 +12,9 @@ Touch is the first setup on a phone or tablet. **Settings > Controls** switches 
 
 | | Touch | Keyboard and mouse |
 |---|---|---|
-| Move | left thumbstick, push past the rim to sprint | W A S D, hold Shift to sprint |
+| Move | thumbstick, push past the rim to sprint | W A S D, hold Shift to sprint |
 | Run, Walk, Sneak | the Run button goes round | Z |
-| Look | right thumbstick, or drag anywhere else | mouse, or the arrow keys |
+| Look | drag anywhere outside the stick's corner | mouse, or the arrow keys |
 | Zoom | pinch | mouse wheel |
 | Jump, leap far | Jump, twice to leap far | Space, twice to leap far |
 | Climb | hold the stick against a tree or boulder | hold W against it |
@@ -22,7 +22,7 @@ Touch is the first setup on a phone or tablet. **Settings > Controls** switches 
 | Attack, Ambush in Sneak | Attack | F or left button |
 | Bite | Bite | G or right button |
 | Pick up, set down, grab, launch | Pick up | C or wheel button |
-| Laser, once she wears it | hold Laser | hold T or the right button |
+| Laser, once she wears it | hold Laser, slide to aim | hold T or the right button |
 | Roar | Roar | R |
 | Fly, get off | the button on screen | V, and B for a second one |
 | In the plane | stick, Faster, Slower | W A S D, Shift, Space |
