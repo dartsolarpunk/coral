@@ -393,3 +393,13 @@ Whoever adds or changes a button on the play screen goes by this.
 - Decide what a strip does (`hidden`) from values that are the same for all its corners, or half of it is drawn.
 - Cost of the coat, drawn in software at 762x476, Medium, old and new: close 142 and 125 ms, side 52 and 63, playing distance 15 and 18, on frames of 140 to 190. Not measured on a phone or tablet.
 - Checked: 83 play tests, 360 shaders strict-valid on Low, Medium and High.
+
+## Rain and snow stop at what is overhead (src/world/rainmap.js, particles.js, fort.js)
+- Asked for: rain must collide with the fort's roof and walls, the boardwalk, the trees, all the foliage and the ground, and never come through. It used to fall through the hut.
+- **How**: a small depth picture of everything solid within 30 m, taken along the way the rain falls, so slanted rain blows under an eave and in at a door. The vertex shaders of drops, splashes and snowflakes read it: a drop is gone once it is past the first thing it meets. No drop is traced on its own, so more rain costs the same.
+- **What is in it**: the physics shapes (roof, walls, decks, bridges, trunks, boughs of 32 cm and up, boulders), the awning cloth, tree crowns with gaps (a quarter of each stops the rain) and the leaves of nearby plants, drawn from the sun shadow's own list. Left out: rope rails you can see through, grass, the panther herself.
+- **Splashes** land where the drops stop: on decks, roofs and rocks as well as the ground. None on leaves or on steep sides.
+- The hut's inside stays dry and free of snow (`DRY` in fort.js); the porch and deck still get wet and white.
+- Size: 512, 768 or 1024 (`rainMap` in levels.js), redrawn every third frame, only while it rains or snows.
+- Cost, drawn in software: a redraw takes 8 ms on Medium and 12 ms on High, spread over three frames, on frames of 313 and 455 ms: under 1%. Not measured on a phone or tablet.
+- Checked: 4000 random points in each place on Low, Medium and High. Inside the hut 99 to 100% are dry in Rain and 96 to 100% in Storm, when some blows in at the windward door and windows; its back half is always dry. Under the deck 90 to 98%, under the awning 92 to 98%. On the open deck 65 to 80%, mostly the tree's own leaves; on the open beach none. No refused draw on any setting.
