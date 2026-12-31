@@ -69,7 +69,8 @@ export function createFlight(ctx, plane, tank) {
   const eye = V(), look = V(), up = V(0, 1, 0), m = new THREE.Matrix4(), qF = new THREE.Quaternion(), ray = { t: 0, point: V(), s: null }; let cy = 0, cp = 0.14, oy = 0, op = 0, idle = 9, dist = 9, mix = 1, first = true, fov = 60; const p0 = V(), q0 = new THREE.Quaternion();
   function camera(dt, I = {}) {
     const cam = ctx.camera, port = cam.aspect < 1, lx = I.lookX || 0, ly = I.lookY || 0, looking = Math.abs(lx) + Math.abs(ly) > 0.02 || I.dragX || I.dragY; idle = looking || I.lookHeld ? 0 : idle + dt; oy = wrapAngle(oy - lx * 2.6 * dt - (I.dragX || 0)); op = clamp(op + ly * 1.6 * dt + (I.dragY || 0), -0.75, 1.0); I.dragX = I.dragY = 0; if (idle > 1.1) { const k = smoothstep(1.1, 2.4, idle) * 2.4; oy *= Math.exp(-k * dt); op *= Math.exp(-k * dt); }
-    if (first) { cy = S.yaw; cp = 0.2; first = false; } cy = dampAngle(cy, S.yaw - S.bank * 0.10, S.mode === 'crash' ? 0.5 : S.flying ? 3.1 : 2.2, dt); cp = damp(cp, S.flying ? 0.17 - S.pitch * 0.72 : 0.20, 2.6, dt);
+    if (ctx.cam?.fp?.on) { ctx.cam.fp.cockpit(dt, oy, clamp(op + 0.06, -0.9, 0.9), g); ctx.cam.update(dt, I); return; }
+    if (cam.near !== 0.1) { cam.near = 0.1; cam.updateProjectionMatrix(); } if (first) { cy = S.yaw; cp = 0.2; first = false; } cy = dampAngle(cy, S.yaw - S.bank * 0.10, S.mode === 'crash' ? 0.5 : S.flying ? 3.1 : 2.2, dt); cp = damp(cp, S.flying ? 0.17 - S.pitch * 0.72 : 0.20, 2.6, dt);
     const base = (port ? 10.6 : 8.2) * (S.flying ? 1 : 0.92) + S.speed * 0.045, yaw = cy + oy, pit = clamp(cp + op, -0.7, 1.35); dist = damp(dist, base, 2, dt); look.copy(pos).addScaledVector(fwd, S.flying ? 1.6 : 0.6); look.y += 1.55; b.set(-Math.sin(yaw) * Math.cos(pit), Math.sin(pit), -Math.cos(yaw) * Math.cos(pit)); let d = dist; if (ph.raycast(look, b, dist, 0.35, (s) => !s.dyn && !mine(s) && !(s.type === 'capsule' && s.r < 0.3), ray)) d = Math.max(2.4, ray.t); eye.copy(look).addScaledVector(b, d); const floor = Math.max(ph.groundY(eye.x, eye.z), ph.waterAt(eye.x, eye.z)) + 0.7; if (eye.y < floor) eye.y = floor;
     m.lookAt(eye, look, up); qF.setFromRotationMatrix(m); qF.multiply(q.setFromAxisAngle(a.set(0, 0, 1), S.bank * -0.26 * (1 - Math.min(1, Math.abs(oy))))); S.shake = damp(S.shake || 0, ctx.env.storm * 0.35 * (S.flying ? 1 : 0), 3, dt); if (S.shake > 0.01) { const t = ctx.time.t * 33; qF.multiply(q.setFromEuler(e.set(Math.sin(t) * 0.014 * S.shake, Math.sin(t * 1.3 + 1) * 0.014 * S.shake, Math.sin(t * 0.8) * 0.012 * S.shake))); }
     if (mix < 1) { mix = Math.min(1, mix + dt / 1.3); const k = mix * mix * (3 - 2 * mix); cam.position.lerpVectors(p0, eye, k); cam.quaternion.slerpQuaternions(q0, qF, k); } else { cam.position.copy(eye); cam.quaternion.copy(qF); }
@@ -84,6 +85,7 @@ export function createFlight(ctx, plane, tank) {
 
   const api = {
     state: S, pos, home, solid, camera, smoke, spray, pose, crash,
+    /** From the picture as it is to the view from behind. */ glide() { p0.copy(ctx.camera.position); q0.copy(ctx.camera.quaternion); mix = 0; first = true; },
     board() { g.visible = true; S.home = false; S.mode = 'taxi'; S.engine = tank.level > 0; solid(false); first = true; oy = op = 0; idle = 9; mix = 0; p0.copy(ctx.camera.position); q0.copy(ctx.camera.quaternion); dist = 8; if (S.engine) { sound('hit_wood1', pos, { gain: 0.35, rate: 0.6, ref: 10 }); smoke(5); } },
     leave() { S.mode = 'parked'; S.engine = false; S.throttle = 0; S.speed = 0; vel.set(0, 0, 0); solid(true); },
     /** I: {up, side, fast, slow}. Called every frame, aboard or not. */

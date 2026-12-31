@@ -25,7 +25,7 @@ export function createGaze(ctx, { bones, group, eyes }) {
   }
   const live = (ref) => (typeof ref.pos === 'function' ? ref.pos() : ref.pos) || ref.object?.position;
   function choose(st, sp, look) {
-    const cam = ctx.camera?.position, c = cam ? seen(cam) : null, front = c && c.dist < 7 && Math.abs(c.yaw) < 1.0 && Math.abs(c.pitch) < 0.75; tgt = null;
+    const cam = ctx.cam?.fp?.on ? null : ctx.camera?.position, c = cam ? seen(cam) : null, front = c && c.dist < 7 && Math.abs(c.yaw) < 1.0 && Math.abs(c.pitch) < 0.75; tgt = null;
     if (look) { kind = 'look'; wish.copy(look); hold = 0.4 + rnd() * 0.5; return; }
     if (front && kind !== 'you' && rnd() < (c.dist < GAZE.near ? GAZE.lookAtYou : 0.25) * (sp > 1 ? 0.5 : 1)) { kind = 'you'; hold = 0.9 + rnd() * 2.4; if (sp < 0.2 && T > nextSlow && rnd() < 0.4) { slow = 0; nextSlow = T + 14 + rnd() * 20; } return; }
     scan(); if (list.length && rnd() < 0.72) { let s = 0; for (const l of list) s += l.w; let k = rnd() * s; const l = list.find((x) => (k -= x.w) <= 0) || list[0]; if (l.ref !== info.last || rnd() < 0.3) { kind = 'thing'; tgt = info.last = l.ref; hold = 0.7 + rnd() * 2.2; return; } }

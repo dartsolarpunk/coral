@@ -211,7 +211,7 @@ Whoever adds or changes a button on the play screen goes by this.
 
 ## Keyboard and mouse (src/game/keyplay.js)
 - Two setups, one at a time: `ctx.hud.control` = 'touch' | 'keys'. Saved as `control` in the settings key once picked; until then a phone or tablet starts on touch and a computer without a touch screen on keys (`firstSetup()`). In touch the keys rest (a first press says where the setting is) and a mouse works the sticks like a finger. In keys the sticks and buttons are hidden (`#hud.bykeys`, `nohands`), the gear stays.
-- **A new action needs a key.** `addButton({key})` is enough: the key works, and it shows as a prompt with its key at the bottom right. Add a line to `LIST` in keyplay.js and to the table in README.md. Taken: W A S D Q E X F G C Z R T V B H, arrows (look), Space, Shift, Enter, Tab, Escape. `LIST` feeds Settings and the H overlay.
+- **A new action needs a key.** `addButton({key})` is enough: the key works, and it shows as a prompt with its key at the bottom right. Add a line to `LIST` in keyplay.js and to the table in README.md. Taken: W A S D Q E X F G C Z R T V B H N, arrows (look), Space, Shift, Enter, Tab, Escape. `LIST` feeds Settings and the H overlay.
 - Words that name a touch button need a keys version: `ctx.hud.control === 'keys' ? .. : ..`, or a third entry in HINTS. `.touch-only` and `.keys-only` hide a piece of the HUD in the other setup.
 - Mouse look, best way first: pointer held on `.zone.free` (computers, Chrome 144+ and Firefox on Android) | not possible: moving looks, resting at the left or right edge keeps turning (iPad, older browsers), found out by trying | iPhone: AssistiveTouch hands a mouse to WebKit as touches (WebKit bug 296923), so a held button drags the view and a click attacks. Esc frees a held pointer without a key event, so losing it opens Settings.
 - A screen of yours that waits for a click calls `ctx.hud.freeMouse(true)`, and `false` when it is over (film, win screen).
@@ -399,3 +399,14 @@ Whoever adds or changes a button on the play screen goes by this.
 - Loose round stones, planks, steel scraps and the pieces of the plane break on in the same way. A beam held on a plank saws right across it, along its real width (`k.long`, `k.box` in laser.js `guide`).
 - How many pieces may lie about: row `rubble` in core/levels.js. The oldest go first. She can still carry pieces up to 30 cm.
 - The rat's ears are drawn out into a root that sits in his head, and the pink inside shows.
+
+## First person (src/game/firstperson.js, hooks in camera.js, main.js, pipeline.js, story/flight.js)
+- The eye next to the gear (under it on an upright phone), key N, right stick click. Every start is behind her. `ctx.cam.fp`: `want` (picked), `on` (now), `set(v)`, `toggle()`; event `view {first}`. While she is knocked down, wins or plays in the film the view goes behind her by itself and comes back.
+- Per frame: `fp.before(dt, input, aboard)` before anything moves (look, stick), `fp.head(dt)` after animator and pose, then `camera.update` puts the lens there. Whatever turns her head has to run before `fp.head`.
+- The lens sits on her brow (`EYES`), follows the head joint with the nodding of the gait taken out (5 to 8 cm left of it at a run, no roll ever) and her head bone is then set to the lens, so her muzzle stays at the lower edge of the picture and jaw, whiskers, headset and what she carries go along. `fp.before` puts the joint back first: the animator counts on that.
+- Stick: up runs along the view, sideways turns it, pulled back turns her round and she runs on. On a trunk, a vine or a branch the stick is untouched. Standing, her body follows past 0.75 rad, and at once on a paw, a bite or a pick up.
+- A move of the front paws pulls the lens back and dips it so the claws show (`pose.striking`), a bite takes it along half way (`pose.reaching`). New attack moves should set these two, or they will play out of sight.
+- `fp.veil()` (pipeline.js) swaps in geometries without her skull for the picture itself only: shadow and mirrors keep all of her. It shares every buffer and costs nothing in third person. A new mesh on her head that sits behind z 0.848 needs a line there.
+- Plane: a cockpit view, fixed to the plane. The near plane is 0.035 m in first person and 0.1 otherwise.
+- Checked in node on Mesa: beach, jungle, pond, climbing, leaps, swimming, diving, vine, bed, laser, carrying, plane, Low, Medium and High, 393 x 852 up to 1180 x 820; costs about what the view from behind costs. Not on a phone yet.
+
