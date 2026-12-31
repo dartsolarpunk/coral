@@ -15,6 +15,7 @@ const LIST = [
   [kb('W', 'A', 'S', 'D'), 'Move. Hold W to climb'],
   IPHONE ? [kb('Hold and move'), 'Look, with the mouse button down'] : [kb('Mouse'), 'Look'], [kb('←', '→', '↑', '↓'), 'Look, without a mouse'],
   ...(IPHONE ? [] : [[kb('Wheel'), 'Camera closer or farther']]),
+  [kb('N'), 'Through her eyes, and back'],
   [kb('Shift'), 'Hold to sprint'], [kb('Z'), 'Run, Walk or Sneak'], [kb('Space'), 'Jump. Twice to leap far. Up, under water'], [kb('X'), 'Hold to dive'],
   [or('F', IPHONE ? 'Click' : 'Left click'), 'Attack. Ambush while sneaking'], [IPHONE ? kb('G') : or('G', 'Right click'), 'Bite'],
   [IPHONE ? kb('C') : or('C', 'Wheel click'), 'Pick up, set down, grab, launch'], [IPHONE ? kb('T') : or('T', 'Right click'), 'Laser: hold, once she wears it'], [kb('R'), 'Roar'],
@@ -77,6 +78,7 @@ export function createKeyPlay(ctx, h) {
     if (!on()) { if (live() && PLAY.test(c) && !typing(e) && now() - toldT > 20000) { toldT = now(); h.say('Keyboard found', 'Pick Keyboard and mouse in Settings to play with it'); } return; }
     keyT = now(); stray = 0; if (c === 'Enter' && !e.repeat && !typing(e)) { if (!s.playing && s.ready) { e.preventDefault(); return h.start(); } if (s.wonOpen) { e.preventDefault(); return h.keepExploring(); } }
     if (!live() || typing(e)) return; if (c === 'Tab') { e.preventDefault(); return h.openSheet(); } if (c === 'KeyH') { e.preventDefault(); if (!e.repeat) showList(!list.classList.contains('open')); return; }
+    if (c === 'KeyN') { e.preventDefault(); if (!e.repeat) h.view?.(); return; }
     for (const x of extras.values()) if (x.key === c && x.shown) { e.preventDefault(); h.wake(); if (!e.repeat) h.press(x); return; }
     if (!PLAY.test(c)) return; e.preventDefault(); if (e.repeat) return; keys.add(c); h.wake(); if (aboard() && /Key[FGC]/.test(c)) return; if (c === 'Space') h.jump(aboard()); if (c === 'KeyR') h.roar(); if (c === 'KeyZ') h.nextGait(); if (c === 'KeyF') input.pawTaps++; if (c === 'KeyG') input.biteTaps++; if (c === 'KeyC') input.grabTaps++;
   });
