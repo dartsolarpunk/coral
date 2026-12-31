@@ -23,6 +23,7 @@ Touch is the first setup on a phone or tablet. **Settings > Controls** switches 
 | Bite | Bite | G or right button |
 | Pick up, set down, grab, launch | Pick up | C or wheel button |
 | Laser, once she wears it | hold Laser, slide to aim | hold T or the right button |
+| Through her eyes, and back | the eye next to the gear | N, or right stick click on a gamepad |
 | Roar | Roar | R |
 | Fly, get off | the button on screen | V, and B for a second one |
 | In the plane | stick, Faster, Slower | W A S D, Shift, Space |
