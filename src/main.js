@@ -100,9 +100,9 @@ async function boot() {
   const update = (dt) => {
     tick(ctx, dt); const input = window.botInput || hud.input, P = ctx.player;
     seen.copy(ctx.camera.quaternion); seenAt.copy(ctx.camera.position); plants.update(dt); saplings.update(dt); hud.update(dt); const aboard = story.update(dt, input); // aboard: Coral sits in the plane, or the closing scene runs
-    sneak.before(dt, input, !!aboard); const limp = !aboard && mayhem.down; /* knocked over: nobody steers */ if (!aboard && !limp) { catapult.before(dt, input); controller.update(dt, input); sneak.update(dt); }
+    camera.fp.before(dt, input, !!aboard); sneak.before(dt, input, !!aboard); const limp = !aboard && mayhem.down; /* knocked over: nobody steers */ if (!aboard && !limp) { catapult.before(dt, input); controller.update(dt, input); sneak.update(dt); }
     shakeOff.update(dt, !!aboard || limp);
-    if (aboard) story.pose(dt, animator); else if (limp) mayhem.pose(dt); else animator.update(dt, controller.state); if (!limp) pose.update(dt); mayhem.rise(dt); if (!aboard && !limp) { fight.update(dt, input); carry.update(dt, input); catapult.update(dt, input); } stones.update(dt); critters.update(dt); P.mouthPos = animator.info.mouthPos;
+    if (aboard) story.pose(dt, animator); else if (limp) mayhem.pose(dt); else animator.update(dt, controller.state); if (!limp) pose.update(dt); mayhem.rise(dt); camera.fp.head(dt); if (!aboard && !limp) { fight.update(dt, input); carry.update(dt, input); catapult.update(dt, input); } stones.update(dt); critters.update(dt); P.mouthPos = animator.info.mouthPos;
     props.update(dt); fort.update(dt); vines.update(dt); if (!aboard && !limp) jaws.update(dt, input); treasures.update(dt); glow.update(dt, !aboard); if (!story.camera(dt, input)) camera.update(dt, input); mayhem.camera(dt); if (seen.angleTo(ctx.camera.quaternion) > 0.35 || seenAt.distanceToSquared(ctx.camera.position) > 9) { plants.parts.select(0); plants.list(); } /* the view jumped: pick the leaves again, or trees stand bare for a frame */ face.update(dt, controller.state);
     // the skin under a grown coat needs no detail unless the face fills the screen
     model.setLOD(camera.mode === 'play' && camera.arm > (fur?.grown > 0.95 ? 1.9 : 9) ? 1 : 0); model.update(dt); fur?.update(dt); laser.update(dt, input, aboard || limp); mayhem.update(dt);
