@@ -23,7 +23,7 @@ function parse(buf) {
     if (m.uv !== undefined) g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(buf, base + m.uv, n * 2), 2, true));
     if (m.ao !== undefined) g.setAttribute('aBake', new THREE.BufferAttribute(new Uint8Array(buf, base + m.ao, n), 1, true));
     if (m.col !== undefined) { const c = new Uint8Array(buf, base + m.col, n * 3), C = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) C[i] = Math.pow(c[i] / 255, 2.2); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); }
-    g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, base + m.idx, m.ni), 1));
+    g.setIndex(new THREE.BufferAttribute(new (m.wide ? Uint32Array : Uint16Array)(buf, base + m.idx, m.ni), 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.45, -0.15), 1.9); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1.2, -0.8, -1.8), new THREE.Vector3(1.2, 1.7, 1.6)); out[m.name] = g;
   }
   return out;
@@ -58,7 +58,7 @@ export async function createPantherModel(ctx) {
   // --- coat
   const material = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, map, normalMap: look.relief, normalScale: new THREE.Vector2(1, 1), roughness: 0.54, metalness: 0, sheen: 0.55, sheenRoughness: 0.42, sheenColor: new THREE.Color(0.10, 0.42, 0.85), clearcoat: 0.16, clearcoatRoughness: 0.42, envMapIntensity: 1 });
   patch(material, 'pantherCoat', uni, (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBake; varying float vBake;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBake=aBake;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBake; varying float vBake; uniform float uUnder;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBake=aBake; transformed-=objectNormal*.0009*uUnder; // under grown fur the skin sits a hair lower, so its finer mesh never pokes through\n');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBake; uniform vec3 uRim; uniform float uRimPow,uGlow,uNight,uUnder; uniform vec3 uSkin; uniform sampler2D uFurTex;')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         { float ao=vBake; reflectedLight.indirectDiffuse*=ao; reflectedLight.directDiffuse*=mix(1.,ao,.35); float nv=saturate(dot(normal,normalize(vViewPosition))); float so=saturate(pow(nv+ao,exp2(-16.*roughnessFactor-1.))-1.+ao); reflectedLight.indirectSpecular*=so; reflectedLight.directSpecular*=mix(1.,ao,.6); clearcoatSpecularIndirect*=so*ao; clearcoatSpecularDirect*=ao; sheenSpecularIndirect*=ao;
@@ -79,10 +79,13 @@ export async function createPantherModel(ctx) {
   // cheap shadow: a caster that always uses LOD1. Its draw range is opened only inside the shadow pass, so it costs nothing in the main pass.
   const sg = new THREE.BufferGeometry(); for (const k of ['position', 'skinIndex', 'skinWeight']) sg.setAttribute(k, G.lod1.attributes[k]); sg.setIndex(G.lod1.index); sg.boundingSphere = G.lod1.boundingSphere; sg.setDrawRange(0, 0);
   const sh = mk('shadow', sg, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), true); sh.receiveShadow = false; sh.onBeforeShadow = () => sg.setDrawRange(0, Infinity); sh.onAfterShadow = () => sg.setDrawRange(0, 0);
-  let lod = -1; const LODS = [G.lod0, G.lod1, G.lod2];
-  const setLOD = (i) => { i = Math.max(0, Math.min(2, i | 0)); if (i === lod) return; lod = i; meshes.body.geometry = LODS[i]; meshes.parts.visible = i < 2; }; setLOD(0);
-  return { group, bones, skeleton, meshes, material, eyes, tongue, whiskers, uniforms: uni, geometries: G, hair: look.hair, setLOD, get lod() { return lod; },
+  // High and Ultra swap in a body more than twice as fine for close views; it has a file of its own, fetched only there, and the plain one stands in until it arrives
+  let lod = -1, fine = null, asked = false; const LODS = [G.lod0, G.lod1, G.lod2], FINE = new Set(['high', 'ultra']);
+  const refine = () => { if (!asked && FINE.has(ctx.quality?.tier)) { asked = true; ctx.asset('panther-fine.bin').then((b) => { fine = parse(b).fine; const l = lod; lod = -1; api.setLOD(l); }).catch((e) => { asked = false; console.warn('fine body not loaded', e); }); } else if (lod === 0) { lod = -1; api.setLOD(0); } };
+  const setLOD = (i) => { i = Math.max(0, Math.min(2, i | 0)); if (i === lod) return; lod = i; meshes.body.geometry = i === 0 && fine && FINE.has(ctx.quality?.tier) ? fine : LODS[i]; meshes.parts.visible = i < 2; }; setLOD(0);
+  const api = { group, bones, skeleton, meshes, material, eyes, tongue, whiskers, uniforms: uni, geometries: G, hair: look.hair, setLOD, get lod() { return lod; },
     /** Lid angles that fully close the eye: bones.lidUpL/R.rotation.x = LID_CLOSE.up * k, lidLoL/R.rotation.x = LID_CLOSE.lo * k. */
     LID_CLOSE: { up: LID.closeUp, lo: LID.closeLo },
     update(dt) { if (ctx.camera) whiskers.update(dt); } };
+  refine(); ctx.events?.on?.('quality', refine); return api;
 }

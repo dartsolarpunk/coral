@@ -163,7 +163,7 @@ export function createAnimator(ctx, { bones, group }) {
     o[ROLL] = -Math.atan(sp * om / 9.81) * 0.42 * sat(sp / 2);
     const amp = 0.62 + 0.26 * run; o[FLEX] = G * (amp * fl - 0.08 + 0.1 * Math.cos(2 * PI2 * (phi - gm))) + 0.05 * W + 0.1 * cr + cl(-accZ * 0.012, -0.05, 0.12);
     o[BEND] = cl(om * 0.24, -0.62, 0.62) * (1 - 0.35 * G) + 0.02 * Tr; o[TWIST] = (lf * -0.03 - lh * 0.045) * W; o[PELV] = 0;
-    o[UP] = mix(0.5, mix(mix(0.02, 0.36, wT), 0.2, wG), a) - 0.4 * cr; if (sn > 0) o[UP] = mix(o[UP], -0.3, sn); o[HP] = mix(0.06, mix(mix(0.1, 0.08, wT), 0.06, wG), a) ; o[HY] = cl(om * 0.16, -0.5, 0.5); o[HR] = cl(-om * 0.05, -0.2, 0.2);
+    o[UP] = mix(0.68, mix(mix(0.12, 0.42, wT), 0.22, wG), a) - 0.4 * cr; if (sn > 0) o[UP] = mix(o[UP], -0.3, sn); o[HP] = mix(0.06, mix(mix(0.1, 0.08, wT), 0.06, wG), a) ; o[HY] = cl(om * 0.16, -0.5, 0.5); o[HR] = cl(-om * 0.05, -0.2, 0.2);
     if (sn > 0) { o[HP] = mix(o[HP], 0.02, sn); }
     o[JAW] = 0; o[EARS] = 0.25 * G + 0.15 * cr; o[BROW] = 0.3 * cr; o[LIP] = 0; o[TONGUE] = 0;
     o[TLIFT] = Tr * 0.45 + G * 1; o[TSIDE] = cl(-om * 0.3, -0.8, 0.8) * a; o[TCURL] = 0;

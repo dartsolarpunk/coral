@@ -384,3 +384,12 @@ Whoever adds or changes a button on the play screen goes by this.
 - Write comments in GLSL strings on a line of their own: these strings are one long line, and `//` swallows the rest of it.
 - Cost, drawn in software at 960x540, best of 5, before and after in turn, Medium: sand 944 and 959 ms, lawn 1018 and 1071, boulder 809 and 888, wood 1079 and 1166, loft 931 and 998, stone gate 756 and 856. About 6% on a whole frame. High before trimming its steps: sand 1296 and 1319, lawn 1430 and 1496, boulder 1385 and 1510. Not measured on a phone or tablet: Settings > Speed check does that.
 - Checked: Low, Medium, High and Ultra switched back and forth with the browser's sampler rules on, 528 shaders strict-valid, rain, dusk and night, walkthrough moves and rocks.
+
+## Coral, second sculpt and a closed coat (tools/bake-panther.py, src/panther/fur.js, fur-coat.js)
+- Asked for: her whole body like the studio's blue panther picture, a female build, and a coat with no skin showing, combed smooth. Sources in docs/CREDITS.md.
+- **Body**: same skeleton, eye, brow and toe bones moved a few millimetres. Boxy muzzle, whisker pads, soft brows, cupped pointed ears, gums, thicker fangs, round toes with short claws; slim neck, legs and tail; head held higher when she stands. High fetches a finer mesh for close views, about 6% of a frame there in software.
+- **Coat, layer 1** (underfur) is the walked surface: always closed, in the blue of its spot, never faded near the lens. **Layer 2**: strips 1 mm wide cut into 3 hairs, combed flat (`GROOM`: length, `lay`, density by region), bending along the body.
+- **Why it had looked patchy**: the underfur was dithered away within 20 cm of the lens and dark skin showed; strips had dark roots and were 3 mm wide; and the traced light read single hairs from the depth buffer and shaded them black. Fur is now flagged like leaves (shaderlib.js, `FUR_NEAR`), its depth is that of a smooth coat, and rt.js measures slopes over 4 mm.
+- Decide what a strip does (`hidden`) from values that are the same for all its corners, or half of it is drawn.
+- Cost of the coat, drawn in software at 762x476, Medium, old and new: close 142 and 125 ms, side 52 and 63, playing distance 15 and 18, on frames of 140 to 190. Not measured on a phone or tablet.
+- Checked: 83 play tests, 360 shaders strict-valid on Low, Medium and High.

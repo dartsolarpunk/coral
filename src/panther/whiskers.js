@@ -20,7 +20,7 @@ export function createWhiskers(ctx, { group, bones, geometry }) {
   const uPx = { value: 0.001 }, mat = new THREE.MeshStandardMaterial({ color: 0xe8f4ff, roughness: 0.35, transparent: true, depthWrite: false, side: THREE.DoubleSide, emissive: 0x9fd8ff, emissiveIntensity: 0.05 });
   keepAlpha(mat); patch(mat, 'whisker', { uPx }, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aSide; uniform float uPx; varying vec2 vW;').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(cross(normal,vec3(normal.z,0.,-normal.x)+1e-4)); if(objectNormal.y<0.) objectNormal=-objectNormal;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\n{ vec3 t=mat3(modelViewMatrix)*normal; float w=mix(.00034,.00006,aSide.y), pw=max(w,-mvPosition.z*uPx*.62); mvPosition.xy+=normalize(vec2(-t.y,t.x)+1e-5)*aSide.x*pw; gl_Position=projectionMatrix*mvPosition; vW=vec2(w/pw,aSide.x); }');
+      .replace('#include <project_vertex>', '#include <project_vertex>\n{ vec3 t=mat3(modelViewMatrix)*normal; float w=mix(.00042,.00008,aSide.y), pw=max(w,-mvPosition.z*uPx*.62); mvPosition.xy+=normalize(vec2(-t.y,t.x)+1e-5)*aSide.x*pw; gl_Position=projectionMatrix*mvPosition; vW=vec2(w/pw,aSide.x); }');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('#include <map_fragment>', 'diffuseColor.a*=vW.x*(1.-.7*vW.y*vW.y); if(diffuseColor.a<.01) discard;');
   });
   const mesh = new THREE.Mesh(g, mat); mesh.name = 'panther-whiskers'; mesh.frustumCulled = false; mesh.renderOrder = 2; group.add(mesh);
@@ -28,7 +28,7 @@ export function createWhiskers(ctx, { group, bones, geometry }) {
   for (let k = 0; k <= SEG; k++) KK[k] = (6.2832 * (46 - 40 * Math.sqrt(k / SEG))) ** 2;
   return { mesh, count: n, segments: SEG, wake() { fresh = true; }, get points() { return q; }, near,
     update(dt) {
-      const cam = ctx.camera, H = ctx.pipeline ? ctx.pipeline.H * ctx.pipeline.scale : 720, tan = Math.tan((cam.fov * Math.PI) / 360); uPx.value = (2 * tan) / H; group.updateMatrixWorld(true); const hp = r0.setFromMatrixPosition(bones.head.matrixWorld); const vis = cam.position.distanceTo(hp) * tan < 3.2; mesh.visible = vis; if (!vis) { fresh = true; return; }
+      const cam = ctx.camera, H = ctx.pipeline ? ctx.pipeline.H * ctx.pipeline.scale : 720, tan = Math.tan((cam.fov * Math.PI) / 360) * (cam.view?.enabled ? cam.view.height / cam.view.fullHeight : 1); uPx.value = (2 * tan) / H; group.updateMatrixWorld(true); const hp = r0.setFromMatrixPosition(bones.head.matrixWorld); const vis = cam.position.distanceTo(hp) * tan < 3.2; mesh.visible = vis; if (!vis) { fresh = true; return; }
       dt = clamp(dt, 1 / 240, 1 / 24); const ph = ctx.physics, inv1 = 1 / dt, t = ctx.time.t; ctx.env.windAt(hp.x, hp.z, wind); near.length = 0; if (ph?.near) for (const s of ph.near(hp.x, hp.z)) if (s.enabled && s.bb.distanceToPoint(hp) < 0.4 && ph.sdf(s, hp) < 0.36) near.push(s);
       const floor = ph ? ph.groundY(hp.x, hp.z) : -1e9, low = hp.y - floor < 0.4, wl = ctx.water && hp.y < 5 ? ctx.water.heightAt(hp.x, hp.z) : -1e9;
       inv.copy(group.matrixWorld).invert(); const e = inv.elements;

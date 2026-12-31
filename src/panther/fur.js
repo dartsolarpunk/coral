@@ -23,12 +23,14 @@ import { createSim, partOf, PART, SEG, REST_H, REST_T } from './fur-sim.js';
 const LEVELS = { low: TIERS.low.fur, medium: TIERS.medium.fur, high: TIERS.high.fur }, COMPUTER = TIERS.ultra.fur;
 const FAR = 15, TILE_U = 0.06, TILE_V = 0.021; // metres; size of the strand map on the skin, along and across the hair
 
-/** Hair length in metres by bone, that of a big cat: longer than a house cat's, longest on neck, chest, belly and tail. */
-function boneLength(n) {
-  if (/^tail/.test(n)) return +n.slice(4) > 8 ? 0.024 : 0.019; if (/^(head|brow|lip|lid|eye)/.test(n)) return 0.0100; if (/^jaw|^tongue/.test(n)) return 0.0105; if (/^ear/.test(n)) return 0.0060;
-  if (/^neck/.test(n)) return 0.0210; if (/^(chest|spine|hips)/.test(n)) return 0.0185; if (/^(scapula|humerus|femur)/.test(n)) return 0.0165; if (/^(radius|tibia)/.test(n)) return 0.0120; if (/^(carpus|tarsus)/.test(n)) return 0.0085; if (/^[fh]\d|^dew|Toe/.test(n)) return 0.0060; return 0.016;
-}
-const LEN = BONES.map((b) => boneLength(b[0]));
+/** The groom, one row per region of the body, as a hair artist sets it up: which bones, length in metres, `lay` = how far a hair stands off (0 = combed flat, 1 = as the solver holds it), `dense` = how close the hairs stand. */
+export const GROOM = [
+  { bones: /^tail([9]|1\d)/, len: 0.0205, lay: 0.55, dense: 1.1 }, { bones: /^tail/, len: 0.0165, lay: 0.46, dense: 1.1 },
+  { bones: /^(head|brow|lip|lid|eye)/, len: 0.0086, lay: 0.42, dense: 2.4 }, { bones: /^jaw|^tongue/, len: 0.0092, lay: 0.46, dense: 2.2 }, { bones: /^ear/, len: 0.0050, lay: 0.36, dense: 2.2 },
+  { bones: /^neck/, len: 0.0175, lay: 0.46, dense: 1.1 }, { bones: /^(chest|spine|hips)/, len: 0.0155, lay: 0.40, dense: 1 }, { bones: /^(scapula|humerus|femur)/, len: 0.0140, lay: 0.40, dense: 1 },
+  { bones: /^(radius|tibia)/, len: 0.0102, lay: 0.40, dense: 1.25 }, { bones: /^(carpus|tarsus)/, len: 0.0074, lay: 0.38, dense: 1.6 }, { bones: /^[fh]\d|^dew|Toe/, len: 0.0052, lay: 0.36, dense: 1.9 }, { bones: /./, len: 0.0140, lay: 0.42, dense: 1 },
+];
+const ROW = BONES.map((b) => GROOM.find((g) => g.bones.test(b[0]))), LEN = ROW.map((g) => g.len);
 
 /** The two halves of the body share the texture, mirrored: give each half its own vertices along the middle, so the texture frame never flips inside a triangle. */
 function unmirror(geo) {
@@ -40,6 +42,7 @@ function findLeather(geo, map, eyes) {
   const at = [], nose = [0, 0, 0], P = geo.attributes.position, U = geo.attributes.uv, si = geo.attributes.skinIndex, S = 1024; let n = 0; try {
     const cv = document.createElement('canvas'); cv.width = cv.height = S; const c2 = cv.getContext('2d', { willReadFrequently: true }); c2.drawImage(map.image, 0, 0, S, S); const D = c2.getImageData(0, 0, S, S).data, seen = new Set(), px = (u) => Math.min(S - 1, Math.max(0, Math.floor((u - Math.floor(u)) * S)));
     for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (z < 0.6 || (z < 0.78 && y > 0.775) || partOf(si.getX(i)) !== PART.head) continue; // the hollow of the ear is dark blue, but not bare
+      if (Math.abs(x) > 0.017 && y > (z < 0.9 ? 0.665 : 0.670) && y < (Math.abs(x) > 0.022 ? 0.709 : 0.7035) && z > 0.82) continue; // nor are the dark spots her whiskers grow from
       const o = (px(U.getY(i)) * S + px(U.getX(i))) * 4, R = D[o], G = D[o + 1], B = D[o + 2]; if (!(B < 112 && B - G < 36) && !(R > B * 0.8 && R > 60)) continue;
       const k = `${Math.round(x * 400)},${Math.round(y * 400)},${Math.round(z * 400)}`; if (seen.has(k)) continue; seen.add(k); at.push(x, y, z); if (Math.abs(x) < 0.03 && R < B && !eyes.some((e) => Math.hypot(Math.abs(x) - e[0], y - e[1], z - e[2]) < 0.04)) { nose[0] += x; nose[1] += y; nose[2] = Math.max(nose[2], z); n++; } } // one point per 2.5 mm
   } catch (e) { console.warn('fur: coat colours not readable', e); }
@@ -47,28 +50,29 @@ function findLeather(geo, map, eyes) {
 }
 /** Per vertex: hair length and the way it lies. The coat's texture charts run along the hair, so +u is the lie; seams are averaged. */
 function groom(geo, eyes, bare) {
-  const P = geo.attributes.position, N = geo.attributes.normal, U = geo.attributes.uv, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, ao = geo.attributes.aBake, ix = geo.index.array, n = P.count, len = new Float32Array(n), comb = new Float32Array(n * 3), part = new Uint16Array(n), tan = new Float32Array(n * 4), curv = new Float32Array(n * 3), at = new Map(), rep = new Uint32Array(n), lie = new Float32Array(n * 3);
+  const P = geo.attributes.position, N = geo.attributes.normal, U = geo.attributes.uv, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, ao = geo.attributes.aBake, ix = geo.index.array, n = P.count, len = new Float32Array(n), comb = new Float32Array(n * 3), part = new Uint16Array(n), tan = new Float32Array(n * 4), curv = new Float32Array(n * 3), at = new Map(), rep = new Uint32Array(n), lie = new Float32Array(n * 3), lay = new Float32Array(n), dense = new Float32Array(n);
   for (let i = 0; i < n; i++) { const k = `${Math.round(P.getX(i) * 5e3)},${Math.round(P.getY(i) * 5e3)},${Math.round(P.getZ(i) * 5e3)}`; if (!at.has(k)) at.set(k, i); rep[i] = at.get(k); }
   let area = 0, uvArea = 0; for (let i = 0; i < ix.length; i += 3) { const a = ix[i], b = ix[i + 1], c = ix[i + 2], x1 = P.getX(b) - P.getX(a), y1 = P.getY(b) - P.getY(a), z1 = P.getZ(b) - P.getZ(a), x2 = P.getX(c) - P.getX(a), y2 = P.getY(c) - P.getY(a), z2 = P.getZ(c) - P.getZ(a), u1 = U.getX(b) - U.getX(a), v1 = U.getY(b) - U.getY(a), u2 = U.getX(c) - U.getX(a), v2 = U.getY(c) - U.getY(a), D = u1 * v2 - u2 * v1; area += Math.hypot(y1 * z2 - z1 * y2, z1 * x2 - x1 * z2, x1 * y2 - y1 * x2); uvArea += Math.abs(D); if (Math.abs(D) < 1e-11) continue; const s = Math.sign(D); for (const q of [a, b, c]) { tan[q * 4] += (x1 * v2 - x2 * v1) * s; tan[q * 4 + 1] += (y1 * v2 - y2 * v1) * s; tan[q * 4 + 2] += (z1 * v2 - z2 * v1) * s; tan[q * 4 + 3] += D; } for (const q of [a, b, c]) { const r = rep[q] * 3; comb[r] += (x1 * v2 - x2 * v1) * s; comb[r + 1] += (y1 * v2 - y2 * v1) * s; comb[r + 2] += (z1 * v2 - z2 * v1) * s; } }
   for (let pass = 0; pass < 3; pass++) { const o = comb.slice(); for (let i = 0; i < ix.length; i += 3) for (let k = 0; k < 3; k++) { const a = rep[ix[i + k]] * 3, b = rep[ix[i + (k + 1) % 3]] * 3, l = 0.25 / (Math.hypot(o[b], o[b + 1], o[b + 2]) || 1) * Math.hypot(o[a], o[a + 1], o[a + 2]); comb[a] += o[b] * l; comb[a + 1] += o[b + 1] * l; comb[a + 2] += o[b + 2] * l; } }
   for (let i = 0; i < n; i++) {
     const r = rep[i] * 3, nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i); let x = comb[r], y = comb[r + 1], z = comb[r + 2]; let d = x * nx + y * ny + z * nz; x -= d * nx; y -= d * ny; z -= d * nz; let l = Math.hypot(x, y, z); if (l < 1e-9) { x = ny * nx; y = ny * ny - 1; z = ny * nz; l = Math.hypot(x, y, z) || 1; } lie[i * 3] = x / l; lie[i * 3 + 1] = y / l; lie[i * 3 + 2] = z / l;
     { let x = tan[i * 4], y = tan[i * 4 + 1], z = tan[i * 4 + 2]; const D = tan[i * 4 + 3], m = Math.hypot(x, y, z) / (Math.abs(D) || 1), e = x * nx + y * ny + z * nz; x -= e * nx; y -= e * ny; z -= e * nz; const q = 1 / (Math.hypot(x, y, z) || 1); tan[i * 4] = x * q; tan[i * 4 + 1] = y * q; tan[i * 4 + 2] = z * q; tan[i * 4 + 3] = clamp(m, 0.7, 2.4) * (D < 0 ? -1 : 1); }
-    let L = 0, top = 0, tw = -1; for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k), b = si.getComponent(i, k); L += w * LEN[b]; if (w > tw) { tw = w; top = b; } } part[i] = partOf(top); const px = P.getX(i), py = P.getY(i), pz = P.getZ(i);
-    const nose = Math.hypot(px, py - bare.nose[1], (pz - bare.nose[2]) * 0.8); if (pz > 0.6) { L *= 0.24 + 0.76 * smoothstep(0.03, 0.17, nose); // shorter on the muzzle
-      if (part[i] === PART.head) { let d = 0.02 * 0.02; const A = bare.at; for (let q = 0; q < A.length; q += 3) { const x = A[q] - px, y = A[q + 1] - py, z = A[q + 2] - pz, e = x * x + y * y + z * z; if (e < d) d = e; } L *= smoothstep(0.0016, 0.013, Math.sqrt(d)); } } // none on the nose, lids and lips
-    for (const e of eyes) L *= smoothstep(0.014, 0.024, Math.hypot(Math.abs(px) - e[0], py - e[1], pz - e[2]));
-    if (ao) L *= smoothstep(0.12, 0.42, ao.getX(i)) * 0.85 + 0.15 * smoothstep(0.05, 0.12, ao.getX(i)); if (py < 0.03 && ny < -0.45) L = 0; // mouth and pads stay bare
-    if (Math.abs(pz) < 0.4 && ny < -0.3 && py > 0.3) L *= 1 + 0.35 * smoothstep(0.3, 0.7, -ny); // belly
-    if (pz > 0.3 && pz < 0.62 && py < 0.62 && nz > 0.1) L *= 1.25; // throat and chest
-    if (Math.abs(px) > 0.055 && py < 0.73 && py > 0.6 && pz > 0.68 && pz < 0.8) L *= 1.3; // cheeks
+    let L = 0, top = 0, tw = -1; for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k), b = si.getComponent(i, k); L += w * LEN[b]; lay[i] += w * ROW[b].lay; dense[i] += w * ROW[b].dense; if (w > tw) { tw = w; top = b; } } part[i] = partOf(top); const px = P.getX(i), py = P.getY(i), pz = P.getZ(i);
+    const nose = Math.hypot(px, py - bare.nose[1], (pz - bare.nose[2]) * 0.8); if (pz > 0.6) { L *= 0.30 + 0.70 * smoothstep(0.03, 0.16, nose); // shorter on the muzzle
+      if (part[i] === PART.head) { let d = 0.02 * 0.02; const A = bare.at; for (let q = 0; q < A.length; q += 3) { const x = A[q] - px, y = A[q + 1] - py, z = A[q + 2] - pz, e = x * x + y * y + z * z; if (e < d) d = e; } L *= smoothstep(0.0006, 0.007, Math.sqrt(d)); } } // none on the nose, lids and lips
+    for (const e of eyes) L *= smoothstep(0.0158, 0.0225, Math.hypot(Math.abs(px) - e[0], py - e[1], pz - e[2]));
+    if (ao) { const a = ao.getX(i); L *= pz < 0.6 ? 0.62 + 0.38 * smoothstep(0.08, 0.42, a) : smoothstep(0.12, 0.42, a) * 0.85 + 0.15 * smoothstep(0.05, 0.12, a); } // shorter in folds and between the toes, but never bare there
+    if (py < 0.03 && ny < -0.45) L = 0; // mouth and pads stay bare
+    if (Math.abs(pz) < 0.4 && ny < -0.3 && py > 0.3) { const e = smoothstep(0.3, 0.7, -ny); L *= 1 + 0.35 * e; lay[i] += 0.14 * e; } // belly
+    if (pz > 0.3 && pz < 0.62 && py < 0.62 && nz > 0.1) { L *= 1.25; lay[i] += 0.10; } // throat and chest
+    if (Math.abs(px) > 0.055 && py < 0.73 && py > 0.6 && pz > 0.68 && pz < 0.8) { L *= 1.3; lay[i] += 0.06; } // cheeks
     len[i] = L;
   }
   // how much the skin curves in every direction, in the texture frame: tells the shader where a ray leaves the coat again
   const M = new Float64Array(n * 9); for (let i = 0; i < ix.length; i += 3) for (let k = 0; k < 3; k++) for (const [a, b] of [[ix[i + k], ix[i + (k + 1) % 3]], [ix[i + (k + 1) % 3], ix[i + k]]]) { const x = P.getX(b) - P.getX(a), y = P.getY(b) - P.getY(a), z = P.getZ(b) - P.getZ(a), nx = N.getX(a), ny = N.getY(a), nz = N.getZ(a), l2 = x * x + y * y + z * z; if (l2 < 1e-9) continue; const tx = tan[a * 4], ty = tan[a * 4 + 1], tz = tan[a * 4 + 2], h = Math.sign(tan[a * 4 + 3]), bx = (ny * tz - nz * ty) * h, by = (nz * tx - nx * tz) * h, bz = (nx * ty - ny * tx) * h; let c = x * tx + y * ty + z * tz, d = x * bx + y * by + z * bz; const l = Math.hypot(c, d) || 1; c /= l; d /= l; const kn = clamp(-2 * (x * nx + y * ny + z * nz) / l2, -40, 55), o = a * 9, A = c * c, B = 2 * c * d, C = d * d; M[o] += A * A; M[o + 1] += A * B; M[o + 2] += A * C; M[o + 3] += B * B; M[o + 4] += B * C; M[o + 5] += C * C; M[o + 6] += A * kn; M[o + 7] += B * kn; M[o + 8] += C * kn; }
   for (let i = 0; i < n; i++) { const o = i * 9, a = M[o] + 0.02, b = M[o + 1], c = M[o + 2], d = M[o + 3] + 0.02, e = M[o + 4], f = M[o + 5] + 0.02, x = M[o + 6], y = M[o + 7], z = M[o + 8], D = a * (d * f - e * e) - b * (b * f - c * e) + c * (b * e - c * d) || 1; curv[i * 3] = (x * (d * f - e * e) - b * (y * f - e * z) + c * (y * e - d * z)) / D; curv[i * 3 + 1] = (a * (y * f - e * z) - x * (b * f - c * e) + c * (b * z - y * c)) / D; curv[i * 3 + 2] = (a * (d * z - y * e) - b * (b * z - y * c) + x * (b * e - c * d)) / D; }
   for (let pass = 0; pass < 3; pass++) { const o = curv.slice(), w = new Float32Array(n).fill(1); for (let i = 0; i < ix.length; i += 3) for (let k = 0; k < 3; k++) { const a = ix[i + k], b = ix[i + (k + 1) % 3]; for (let e = 0; e < 3; e++) curv[a * 3 + e] += o[b * 3 + e]; w[a]++; } for (let i = 0; i < n; i++) for (let e = 0; e < 3; e++) curv[i * 3 + e] /= w[i]; }
-  return { len, comb: lie, part, tan, curv };
+  return { len, comb: lie, part, tan, curv, lay, dense };
 }
 /** Strand map, u along the hair: r = how long the hair at this spot is, g = its shade, ba = direction to the middle of its tuft. */
 function strandTexture(rand, S = 512) {
@@ -83,13 +87,15 @@ function strandTexture(rand, S = 512) {
 }
 
 const VERT_HEAD = /* glsl */`
-attribute vec4 aFur,aGi; attribute vec3 aGw; uniform highp sampler2D uGuide; uniform float uFurLen,uStand,uFull; uniform vec4 uPress; uniform vec4 uCapA[FUR_NEAR],uCapB[FUR_NEAR]; uniform int uCapM[FUR_NEAR],uCapN; varying float vLen,vWet,vNap;
-vec3 furN,furT; vec4 gBend; vec2 gRest;
+attribute vec4 aFur,aGi; attribute vec3 aGw; uniform highp sampler2D uGuide; uniform float uFurLen,uShort,uStand,uFull; uniform vec4 uPress; uniform vec4 uCapA[FUR_NEAR],uCapB[FUR_NEAR]; uniform int uCapM[FUR_NEAR],uCapN; varying float vLen,vWet,vNap;
+vec3 furN,furT,gAir; vec4 gBend; vec2 gRest;
+/** Length of a hair now: uFurLen lets the coat grow, uShort < 1 clips it, the long hair more than what is short already, so her face never goes bare. */
+float hairLen(float L){ return L*uFurLen*mix(1.,uShort,smoothstep(.002,.012,L)); }
 /** A strap round her head presses the coat flat: uPress = its plane at rest. Hairs in front of it, which lie back towards it, are held down further. */
 float pressed(vec3 p){ float d=dot(p,uPress.xyz)+uPress.w; return p.y<.5?1.:mix(.3,1.,smoothstep(.006,d>0.?.026:.014,abs(d))); }
 /** Where segment k of the hair that grows at p is now, relative to p. */
 vec3 hairAt(vec3 p0,int k,float L){
-  ivec3 g=ivec3(aGi.xyz+.5); vec4 A=texelFetch(uGuide,ivec2(k,g.x),0)*aGw.x+texelFetch(uGuide,ivec2(k,g.y),0)*aGw.y+texelFetch(uGuide,ivec2(k,g.z),0)*aGw.z; vec2 R=texelFetch(uGuide,ivec2(k,0),0).xy; R.x*=1.-.5*A.w;
+  ivec3 g=ivec3(aGi.xyz+.5); vec4 A=texelFetch(uGuide,ivec2(k,g.x),0)*aGw.x+texelFetch(uGuide,ivec2(k,g.y),0)*aGw.y+texelFetch(uGuide,ivec2(k,g.z),0)*aGw.z; vec2 R=texelFetch(uGuide,ivec2(k,0),0).xy; R.x*=1.-.5*A.w; gAir=A.xyz;
 #ifdef FUR_BLOW
   { float l=length(A.xyz); A.xyz*=FUR_BLOW/(1.+l*(FUR_BLOW-1.)*1.1); } // the full coat shows a breeze more clearly than the few guides feel it
 #endif
@@ -100,16 +106,16 @@ vec3 hairAt(vec3 p0,int k,float L){
   float up=dot(off,furN), lo=.12*gRest.x*L; return off+furN*max(0.,lo-up); // nor into the skin it grows from
 }`;
 const VERT_SHELL = /* glsl */`
-{ vLen=aFur.w*uFurLen*pressed(position); vTan=vec4(normalize((skinMatrix*vec4(aTan.xyz,0.)).xyz),aTan.w); vCurv=aCurv; furN=normalize(objectNormal); furT=normalize((skinMatrix*vec4(aFur.xyz,0.)).xyz); vec3 p0=transformed, U=normalize(vTan.xyz-furN*dot(vTan.xyz,furN)), W=cross(furN,U)*sign(aTan.w);
-  vec3 a=hairAt(p0,8,vLen), b=hairAt(p0,16,vLen), c=hairAt(p0,24,vLen); vKnotA=vec4(dot(a,U),dot(a,W),dot(b,U),dot(b,W)); float top=max(dot(c,furN),dot(b,furN))*(.86-.42*uStand)*(1.-.62*uFull*smoothstep(.008,.017,vLen)); // the base stays lower than the strands, so they stand clear of it
+{ vLen=hairLen(aFur.w)*pressed(position); vTan=vec4(normalize((skinMatrix*vec4(aTan.xyz,0.)).xyz),aTan.w); vCurv=aCurv; furN=normalize(objectNormal); furT=normalize((skinMatrix*vec4(aFur.xyz,0.)).xyz); vec3 p0=transformed, U=normalize(vTan.xyz-furN*dot(vTan.xyz,furN)), W=cross(furN,U)*sign(aTan.w);
+  vec3 a=hairAt(p0,8,vLen), b=hairAt(p0,16,vLen), c=hairAt(p0,24,vLen); vKnotA=vec4(dot(a,U),dot(a,W),dot(b,U),dot(b,W)); float top=max(dot(c,furN),dot(b,furN))*(.86-.42*uStand)*(1.-.80*uFull); // under the full coat it is the underfur: low, so every combed hair grows out of it
   vKnotB=vec3(dot(c,U),dot(c,W),max(top,1e-5)); vWet=gBend.w; vNap=dot(gBend.xyz,cross(furN,furT)-furN*.8);
   transformed+=furN*(top+.0003); vStrand=normalize(normalMatrix*(c-a+(furT+furN*.2)*1e-4)); vTan.xyz=normalize(normalMatrix*vTan.xyz); }`;
 const VERT_RIBBON = /* glsl */`
 { float s=aSeg.x/${SEG}.; furN=normalize(objectNormal); furT=normalize((skinMatrix*vec4(aFur.xyz,0.)).xyz); vRib.w=dot(normalize(normalMatrix*furN),normalize(-(modelViewMatrix*vec4(transformed,1.)).xyz)); hidden=vRib.w<-.35; vWet=0.; vLen=0.; vNap=0.; vStrand=furT; // on the far side of her
-  if(!hidden){ vLen=aFur.w*uFurLen*pressed(position); float id=aLock.w, id2=fract(id*57.3), id3=fract(id*131.7), s2=s*s; vec3 side=cross(furN,furT), lock=(skinMatrix*vec4(aLock.xyz,0.)).xyz;
+  if(!hidden){ vLen=hairLen(aFur.w)*pressed(position); float id=aLock.w, id2=fract(id*57.3), id3=fract(id*131.7), s2=s*s; vec3 side=cross(furN,furT), lock=(skinMatrix*vec4(aLock.xyz,0.)).xyz;
     vec3 off=hairAt(transformed,int(aSeg.x+.5),vLen); vWet=gBend.w; vNap=dot(gBend.xyz,side-furN*.8); float dry=1.-.75*vWet, up=gRest.x*vLen;
     float fly=smoothstep(.72,1.,id2)*uAir; vec3 b=gBend.xyz*vLen;
-    off+=furN*up*(.40+.45*id2+1.1*pow(id2,9.))*dry; // most lie just over the coat, a few stand up
+    off-=furN*dot(off,furN)*.5*(1.-uStand); off+=furN*up*(.16+.22*id2+.5*pow(id2,9.))*dry; // most lie just over the coat, a few stand up
     off+=b*(id3-.35)*.8+furN*vLen*fly*.62*s*dry; // no two give way to the wind alike, and it blows some up
     off+=(side*sin(uTime*(11.+9.*id)+id*40.-s*2.5)+furN*.5*sin(uTime*(8.+7.*id3)+id*70.-s*2.))*vLen*s2*uAir*(.05+.12*fly)*dry; // tips flutter
     off+=(side*(id3-.5)*.7+furT*(id2-.5)*.5)*vLen*uStand*s; // ruffled after a shake
@@ -124,7 +130,7 @@ varying float vLen,vWet,vNap; varying vec3 vStrand; uniform vec3 uRim; uniform f
 #ifdef FUR_RIBBON
 varying vec4 vRib;
 #ifdef FUR_CARD
-varying vec3 vBlue; varying vec2 vEdge; uniform float uHairs; float hairRound;
+varying vec3 vBlue; varying vec2 vEdge; uniform float uHairs; float hairRound,hairTop; // hairTop: 0 = underfur, 1 = guard hair
 #endif
 #else
 varying vec4 vTan,vKnotA; varying vec3 vKnotB,vCurv; uniform sampler2D uStrand;
@@ -136,7 +142,7 @@ uniform vec2 uStrandTile; uniform int uSteps; uniform float uStand;
 const FRAG_HAIR = /* glsl */`
 #ifdef FUR_CARD
   hairK=1.; hairS=vRib.z; ${CARD_CUT}
-  { vec3 c=strandBlue(vBlue,.30+.46*hairId); diffuseColor.rgb*=mix(mix(c,uSkin,.42),c+vec3(.004,.010,.013)*hairS,smoothstep(.0,.25,hairS)); } hairAo=mix(.70,.94,smoothstep(0.,.8,hairS));
+  { vec3 c=strandBlue(vBlue,.26+.46*hairId); diffuseColor.rgb*=c*mix(.84,1.,hairTop)*mix(.86,1.05,smoothstep(0.,.9,hairS))+vec3(.003,.008,.010)*hairS; } hairAo=mix(.86,.96,hairTop*smoothstep(0.,.8,hairS));
 #elif defined(FUR_RIBBON)
   hairK=1.; hairS=vRib.z; hairId=vRib.y; diffuseColor.a=vRib.x*(1.-smoothstep(.72,1.,hairS))*smoothstep(.04,.30,hairS)*mix(1.,mix(.62,1.,uStandF),smoothstep(.2,.7,vRib.w)); // soft at both ends, denser along the outline
   { vec3 c=strandBlue(texture2D(map,vMapUv).rgb,.12+.86*hairId); diffuseColor.rgb*=mix(mix(c,uSkin,.8*uUnder),c+vec3(.008,.018,.022)*hairS,smoothstep(.05,.5,hairS)); }
@@ -164,9 +170,9 @@ const FRAG_HAIR = /* glsl */`
   #endif
      hairS=aS*r; hairId=aI*r;
     vec2 root=vMapUv+(lat*aT*r-aO*r*.8)*m; root.x-=(hairId-.45)*.010*hairK*m; vec3 blue=textureGrad(map,root,dFdx(vMapUv),dFdy(vMapUv)).rgb; // hairs of one lock start further up or down, so regions meet in strands, not along a line
-    float eye=length(vViewPosition); if(eye<.2&&fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>smoothstep(.10,.2,eye)) discard; diffuseColor.a=a; { /* from further off single hairs melt together: the locks carry the pattern then */ vec4 mac=textureLod(uStrand,base*vec2(.23,.19),max(lod-2.,0.)); hairId=mix(.5,clamp(hairId+(mac.g-.45)*mix(.34,.95,smoothstep(1.5,6.,fine)),0.,1.),hairK); }
-    { vec3 under=mix(blue,uSkin,uUnder), hair=mix(blue*(.60+.80*hairId),strandBlue(blue,hairId),uUnder); float grows=mix(hairK,smoothstep(.0004,.0024,vLen*(.55+.9*hairId)),uUnder); if(uUnder>.9&&grows<.35) discard; hairTint=diffuseColor.rgb*(1.-.28*uStand*hairK)*(1.-.12*uFull*hairK)*mix(under,hair,grows*mix(1.,mix(1.,aC*r,smoothstep(.03,.14,c)*(1.-thin)),mix(.9,.45,uFull)*uUnder)); }
-    hairAo=mix(1.,mix(mix(.34,.70,uFull),1.14,mix(aA*r,.8,thin))*(1.-.10*min(tuft,1.)),hairK); }
+    diffuseColor.a=a; { /* from further off single hairs melt together: the locks carry the pattern then */ vec4 mac=textureLod(uStrand,base*vec2(.23,.19),max(lod-2.,0.)); hairId=mix(.5,clamp(hairId+(mac.g-.45)*mix(.34,.95,smoothstep(1.5,6.,fine)),0.,1.),hairK); }
+    { vec3 under=mix(blue,uSkin,uUnder), hair=mix(blue*(.60+.80*hairId),strandBlue(blue,hairId),uUnder); float grows=mix(hairK,smoothstep(.0004,.0024,vLen*(.55+.9*hairId)),uUnder); if(uUnder>.9&&grows<.35) discard; hairTint=diffuseColor.rgb*(1.-.28*uStand*hairK)*(1.-.10*uFull*hairK)*mix(under,hair,grows*mix(1.,mix(1.,aC*r,smoothstep(.03,.14,c)*(1.-thin)),mix(.9,.10,uFull)*uUnder)); }
+    hairAo=mix(1.,mix(mix(.34,.84,uFull),1.14,mix(aA*r,.8,thin))*(1.-.10*min(tuft,1.)),hairK); }
 #endif
 #ifdef FUR_RIBBON
   hairTint=diffuseColor.rgb;
@@ -181,7 +187,7 @@ const FRAG_NORMAL = /* glsl */`#include <normal_fragment_maps>
   #endif
   // lit like the coat it grows from, whichever way the ribbon faces
   #endif
-  #ifdef FUR_RELIEF
+  #if defined(FUR_RELIEF) && !defined(FUR_RIBBON)
   { vec3 T=normalize(vTan.xyz-normal*dot(vTan.xyz,normal)), B=cross(normal,T)*sign(vTan.w); vec2 q=texture2D(uRelief,vMapUv,1.5).xy*2.-1.; normal=normalize(normal+(T*q.x+B*q.y)*.85); } // folds and muscles of a sculpted coat show through the fur
   #endif
   hairN=normal; roughnessFactor=mix(roughnessFactor,.20,vWet); hairT=normalize(vStrand+1e-4+normal*(hairId-.5)*.34); normal=normalize(normal+(hairId-.5)*.25*cross(hairT,normal));`;
@@ -206,7 +212,7 @@ const FRAG_AO = /* glsl */`#include <aomap_fragment>
 const SILK_ENV = THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'getIBLRadiance( geometryViewDir, normalize(mix(geometryNormal,geometryViewDir-hairT*dot(geometryViewDir,hairT),.45)), material.roughness )');
 
 export function createFur(ctx, { group, skeleton, bones, geometries: G, map, hair = map, material: skin, uniforms: MU }) {
-  const rand = ctx.rng(4242), U = ctx.uniforms, eyes = [BONES[BONE_INDEX.eyeL].slice(2, 5)], uni = { /** set by a strap she wears (src/laser/headset.js): plane in the space of the unposed body, w = 9 without one */ uPress: (ctx.uniforms.uPress ||= { value: new THREE.Vector4(0, 0, 0, 9) }), uGuide: { value: null }, uStrand: { value: strandTexture(rand) }, uStrandTile: { value: new THREE.Vector2(1 / TILE_U, 1 / TILE_V) }, uFurLen: { value: 1 }, uSteps: { value: 6 }, uCapN: { value: 0 }, uPixel: { value: 0.001 }, uHairW: { value: 0.00013 }, uHairN: { value: 1 }, uAir: { value: 0 }, uStand: { value: 0 }, uStandF: { value: 0 }, uFull: { value: 0 }, uCardW: { value: 0.17 }, uReach: { value: 1 }, uHairs: { value: 7 }, uHairMap: { value: hair }, uTime: U.uTime, uRelief: { value: null }, uRim: MU.uRim, uRimPow: MU.uRimPow, uGlow: MU.uGlow, uNight: U.uNight, uSkin: { value: SKIN }, uUnder: MU.uUnder ?? { value: 0 } };
+  const rand = ctx.rng(4242), U = ctx.uniforms, eyes = [BONES[BONE_INDEX.eyeL].slice(2, 5)], uni = { /** set by a strap she wears (src/laser/headset.js): plane in the space of the unposed body, w = 9 without one */ uPress: (ctx.uniforms.uPress ||= { value: new THREE.Vector4(0, 0, 0, 9) }), uGuide: { value: null }, uStrand: { value: strandTexture(rand) }, uStrandTile: { value: new THREE.Vector2(1 / TILE_U, 1 / TILE_V) }, uFurLen: { value: 1 }, uShort: { value: 1 }, uSteps: { value: 6 }, uCapN: { value: 0 }, uPixel: { value: 0.001 }, uHairW: { value: 0.00013 }, uHairN: { value: 1 }, uAir: { value: 0 }, uStand: { value: 0 }, uStandF: { value: 0 }, uFull: { value: 0 }, uCardW: { value: 0.17 }, uReach: { value: 1 }, uHairs: { value: 7 }, uHairMap: { value: hair }, uTime: U.uTime, uRelief: { value: null }, uRim: MU.uRim, uRimPow: MU.uRimPow, uGlow: MU.uGlow, uNight: U.uNight, uSkin: { value: SKIN }, uUnder: MU.uUnder ?? { value: 0 } };
   const relief = skin?.normalMap && skin.normalMap !== MU.uFurTex?.value ? (uni.uRelief.value = skin.normalMap) : null; // a baked relief of its own, not just the tiling hair map
   const lods = [], LODS = (l) => (lods[l] ??= unmirror(G['lod' + l])), grooms = [], bare = findLeather(G.lod0, map, eyes), groomed = (l) => (grooms[l] ??= groom(LODS(l), eyes, bare)), sim = createSim(ctx, { group, skeleton, bones, skin: G.lod1 }), coats = new Map(), roots = createRoots(ctx, { skeleton, group, head: VERT_HEAD, uniforms: uni, near: LEVELS.high.near }); let lvl = 'off', cfg = null, live = null, swap = null, amount = 0, on = true, mode = 'auto';
   // ---- guides: picked farthest first, so the first N are an even spread for any N
@@ -218,7 +224,7 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, hai
 
   // ---- material: the engine's standard surface (sun, shadows, sky and weather all come from it) with hair on top
   function material(kind, c) { const card = kind === 'card', ribbon = kind === 'guard' || card, soft = kind === 'guard' || kind === 'fringe';
-    const m = new THREE.MeshStandardMaterial({ map: card ? null : hair, roughness: 0.5, metalness: 0, envMapIntensity: 1, transparent: soft, depthWrite: !soft, side: ribbon ? THREE.DoubleSide : THREE.FrontSide, forceSinglePass: true }); if (soft) keepAlpha(m); m.defines = { ...m.defines, FUR_NEAR: c.near }; if (card) m.defines.FUR_CARD = 1; if (ribbon) m.defines.FUR_RIBBON = 1; else if (relief) m.defines.FUR_RELIEF = 1; if (kind === 'fringe') m.defines.FUR_FRINGE = 1;
+    const m = new THREE.MeshStandardMaterial({ map: card ? null : hair, roughness: 0.5, metalness: 0, envMapIntensity: 1, transparent: soft, depthWrite: !soft, side: ribbon ? THREE.DoubleSide : THREE.FrontSide, forceSinglePass: true }); if (soft) keepAlpha(m); m.defines = { ...m.defines, FUR_NEAR: c.near }; if (card) { m.defines.FUR_CARD = 1; if (relief) m.defines.FUR_RELIEF = 1; } if (ribbon) m.defines.FUR_RIBBON = 1; else if (relief) m.defines.FUR_RELIEF = 1; if (kind === 'fringe') m.defines.FUR_FRINGE = 1;
     const caps = { uCapA: { value: Array.from({ length: c.near }, () => new THREE.Vector4()) }, uCapB: { value: Array.from({ length: c.near }, () => new THREE.Vector4()) }, uCapM: { value: new Array(c.near).fill(0) } }; if (!card) m.userData.caps = caps;
     patch(m, `pantherFur${c.near}${kind}${relief ? 'r' : ''}`, card ? { ...uni, uR0: roots.tex[0], uR1: roots.tex[1], uR2: roots.tex[2] } : { ...uni, ...caps }, (s) => {
       if (card) s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${CARD_HEAD}\nattribute float aBake; varying float vBake;`).replace('#include <beginnormal_vertex>', CARD_ROOT).replace('#include <skinning_vertex>', `vBake=aBake;\n${CARD_BODY}`).replace('#include <project_vertex>', CARD_PROJECT); else {
@@ -234,22 +240,25 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, hai
   const skinned = (geo, m, name, order) => { const o = new THREE.SkinnedMesh(geo, m); o.name = name; o.bind(skeleton, new THREE.Matrix4()); o.frustumCulled = false; o.receiveShadow = true; o.castShadow = false; o.renderOrder = order; o.visible = false; group.add(o); return o; };
 
   const extra = (v) => { const x = Pa[v * 3], y = Pa[v * 3 + 1], z = Pa[v * 3 + 2], ny = Na[v * 3 + 1], p = base.part[v]; let e = 1; if (p === PART.tail) e = 1.3; else if (Math.abs(z) < 0.42 && ny < -0.2 && y > 0.3) e = 1.35; else if (z > 0.3 && z < 0.64 && y < 0.66 && Na[v * 3 + 2] > 0) e = 1.3; else if (p === PART.head && Math.abs(x) > 0.05 && z < 0.8 && y < 0.76) e = 1.3; else if (p === PART.head || y < 0.12) e = 0.85; return e; }; // chest, belly, cheeks and tail are shaggier
+  let charts = null; /** Where on the body each spot of the texture lies, 512 x 512, to tell when a step over the skin leaves its piece of the texture. Both halves of her share it, mirrored. */
+  const chartMap = () => { if (charts) return charts; const S = 512, src = skin1, ix = src.index.array, U = src.attributes.uv, M = (charts = new Float32Array(S * S * 3).fill(9)); for (let t = 0; t < ix.length; t += 3) { const a = ix[t], b = ix[t + 1], c = ix[t + 2], ax = U.getX(a) * S, ay = U.getY(a) * S, bx = U.getX(b) * S - ax, by = U.getY(b) * S - ay, cx = U.getX(c) * S - ax, cy = U.getY(c) * S - ay, D = bx * cy - cx * by; if (Math.abs(D) < 1e-9) continue; const x0 = Math.max(0, Math.floor(ax + Math.min(0, bx, cx))), x1 = Math.min(S - 1, Math.ceil(ax + Math.max(0, bx, cx))), y0 = Math.max(0, Math.floor(ay + Math.min(0, by, cy))), y1 = Math.min(S - 1, Math.ceil(ay + Math.max(0, by, cy))); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const px = x + 0.5 - ax, py = y + 0.5 - ay, u = (px * cy - cx * py) / D, v = (bx * py - px * by) / D; if (u < -0.02 || v < -0.02 || u + v > 1.02) continue; const o = (y * S + x) * 3, w = 1 - u - v; for (let e = 0; e < 3; e++) M[o + e] = Pa[a * 3 + e] * w + Pa[b * 3 + e] * u + Pa[c * 3 + e] * v; } } return M; };
   /** The full coat of one level: its parents as points for pass 1, and the strips of their families, in two finenesses that share everything per parent. */
   function families(c, count, guides) {
-    const rand = ctx.rng(4711), src = skin1, ix = src.index.array, { len, comb, part, tan, curv } = base, U2 = src.attributes.uv, A = src.attributes;
-    const bent = (v) => Math.max(Math.abs(curv[v * 3]), Math.abs(curv[v * 3 + 2])), S = scatter(src, len, (v) => (part[v] === PART.head ? 2.4 : 1) * clamp(0.55 + bent(v) * 0.045, 0.8, 3) * clamp(0.0165 / Math.max(len[v], 0.004), 0.8, 2), count, rand), n = S.n; // closer together where the skin curves and where the hair is short
-    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), bone = new Float32Array(n * 4), wgt = new Float32Array(n * 4), cb = new Float32Array(n * 3), ln = new Float32Array(n), pt = new Uint16Array(n), spot = new Float32Array(n * 4), jac = new Float32Array(n * 4), curl = new Float32Array(n * 4), bake = new Float32Array(n);
+    const rand = ctx.rng(4711), src = skin1, ix = src.index.array, { len, comb, part, tan, curv, lay, dense } = base, U2 = src.attributes.uv, A = src.attributes;
+    const bent = (v) => Math.max(Math.abs(curv[v * 3]), Math.abs(curv[v * 3 + 2])), S = scatter(src, len, (v) => dense[v] * clamp(0.55 + bent(v) * 0.045, 0.8, 3) * clamp(0.0140 / Math.max(len[v], 0.004), 0.8, 1.7), count, rand), n = S.n; // closer together where the skin curves and where the hair is short
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), bone = new Float32Array(n * 4), wgt = new Float32Array(n * 4), cb = new Float32Array(n * 3), ln = new Float32Array(n), pt = new Uint16Array(n), spot = new Float32Array(n * 4), jac = new Float32Array(n * 4), curl = new Float32Array(n * 4), bake = new Float32Array(n), flat = new Float32Array(n); let edge = 0;
     for (let i = 0; i < n; i++) {
       const t = S.tri[i] * 3, a = ix[t], b = ix[t + 1], d = ix[t + 2], u = S.u[i], v = S.v[i], w = 1 - u - v, mix = (q, e) => q[a * 3 + e] * w + q[b * 3 + e] * u + q[d * 3 + e] * v; for (let e = 0; e < 3; e++) { pos[i * 3 + e] = mix(Pa, e); nor[i * 3 + e] = mix(Na, e); cb[i * 3 + e] = mix(comb, e); }
-      for (let e = 0; e < 4; e++) { bone[i * 4 + e] = A.skinIndex.getComponent(a, e); wgt[i * 4 + e] = A.skinWeight.getComponent(a, e); } ln[i] = Math.min(0.04, (len[a] * w + len[b] * u + len[d] * v) * (0.6 + 0.4 * extra(a))); pt[i] = part[a]; bake[i] = A.aBake.getX(a) * w + A.aBake.getX(b) * u + A.aBake.getX(d) * v;
+      for (let e = 0; e < 4; e++) { bone[i * 4 + e] = A.skinIndex.getComponent(a, e); wgt[i * 4 + e] = A.skinWeight.getComponent(a, e); } ln[i] = Math.min(0.04, (len[a] * w + len[b] * u + len[d] * v) * (0.6 + 0.4 * extra(a))); pt[i] = part[a]; flat[i] = lay[a] * w + lay[b] * u + lay[d] * v; bake[i] = A.aBake.getX(a) * w + A.aBake.getX(b) * u + A.aBake.getX(d) * v;
       let nx = nor[i * 3], ny = nor[i * 3 + 1], nz = nor[i * 3 + 2]; const nl = 1 / (Math.hypot(nx, ny, nz) || 1); nx *= nl; ny *= nl; nz *= nl; let tx = cb[i * 3], ty = cb[i * 3 + 1], tz = cb[i * 3 + 2]; const e = tx * nx + ty * ny + tz * nz; tx -= e * nx; ty -= e * ny; tz -= e * nz; const tl = 1 / (Math.hypot(tx, ty, tz) || 1); tx *= tl; ty *= tl; tz *= tl; const bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx;
       // how the colour map runs over this triangle, along the lie and across it
       const E = (q) => { const x = Pa[q * 3] - Pa[a * 3], y = Pa[q * 3 + 1] - Pa[a * 3 + 1], z = Pa[q * 3 + 2] - Pa[a * 3 + 2]; return [x * tx + y * ty + z * tz, x * bx + y * by + z * bz]; }, [p1, q1] = E(b), [p2, q2] = E(d), D = p1 * q2 - p2 * q1, u1 = U2.getX(b) - U2.getX(a), v1 = U2.getY(b) - U2.getY(a), u2 = U2.getX(d) - U2.getX(a), v2 = U2.getY(d) - U2.getY(a), k = Math.abs(D) > 1e-10 ? 1 / D : 0, L = (x) => clamp(x, -3, 3); jac[i * 4] = L((u1 * q2 - u2 * q1) * k); jac[i * 4 + 1] = L((u2 * p1 - u1 * p2) * k); jac[i * 4 + 2] = L((v1 * q2 - v2 * q1) * k); jac[i * 4 + 3] = L((v2 * p1 - v1 * p2) * k);
       spot[i * 4] = U2.getX(a) * w + U2.getX(b) * u + U2.getX(d) * v; spot[i * 4 + 1] = U2.getY(a) * w + U2.getY(b) * u + U2.getY(d) * v; spot[i * 4 + 2] = S.r[i]; spot[i * 4 + 3] = rand(); curl[i * 4] = mix(curv, 0); curl[i * 4 + 1] = mix(curv, 1) * Math.sign(tan[a * 4 + 3]); curl[i * 4 + 2] = mix(curv, 2);
+      { const M = chartMap(), r = S.r[i], u0 = spot[i * 4], v0 = spot[i * 4 + 1]; let safe = 1; for (let k = 0; k < 8; k++) { const ca = Math.cos(k * 0.7854), sa = Math.sin(k * 0.7854); for (let q = 1; q <= 4; q++) { const dx = ca * r * q / 4, dy = sa * r * q / 4, x = Math.floor((u0 + jac[i * 4] * dx + jac[i * 4 + 1] * dy) * 512), y = Math.floor((v0 + jac[i * 4 + 2] * dx + jac[i * 4 + 3] * dy) * 512), o = (y * 512 + x) * 3, far = x < 0 || y < 0 || x > 511 || y > 511 ? 9 : Math.hypot(Math.abs(M[o]) - Math.abs(pos[i * 3] + tx * dx + bx * dy), M[o + 1] - pos[i * 3 + 1] - ty * dx - by * dy, M[o + 2] - pos[i * 3 + 2] - tz * dx - bz * dy); if (far > 0.004 + r * q * 0.12) { safe = Math.min(safe, (q - 1) / 4); break; } } } curl[i * 4 + 3] = safe; if (safe < 1) edge++; } // at the edge of its piece of the texture a family takes its colours from closer by
     }
-    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pg.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); pg.setAttribute('aBone', new THREE.BufferAttribute(bone, 4)); pg.setAttribute('aWeight', new THREE.BufferAttribute(wgt, 4)); strandAttrs(pg, pos, nor, cb, ln, pt, n, guides, false);
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pg.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); pg.setAttribute('aBone', new THREE.BufferAttribute(bone, 4)); pg.setAttribute('aWeight', new THREE.BufferAttribute(wgt, 4)); pg.setAttribute('aLay', new THREE.BufferAttribute(flat, 1)); strandAttrs(pg, pos, nor, cb, ln, pt, n, guides, false);
     const I = (a, k) => new THREE.InstancedBufferAttribute(a, k), own = { aSpot: I(spot, 4), aJac: I(jac, 4), aCurl: I(curl, 4), aBake: I(bake, 1) }, geos = [[c.kids, c.bends], [Math.max(3, Math.round(c.kids * 0.55)), 2]].map(([kids, seg]) => { const g = family(kids, seg, rand); for (const k in own) g.setAttribute(k, own[k]); g.instanceCount = n; return g; });
-    const mesh = new THREE.Mesh(geos[0], material('card', c)); mesh.name = 'panther-strands-coat'; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = -2; mesh.visible = false; group.add(mesh); return { n, points: pg, geos, mesh, area: S.area };
+    const mesh = new THREE.Mesh(geos[0], material('card', c)); mesh.name = 'panther-strands-coat'; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = -2; mesh.visible = false; group.add(mesh); return { n, points: pg, geos, mesh, edge, area: S.area };
   }
   /** Everything one quality level needs. Built once, kept. */
   function coat(name) {
@@ -269,7 +278,7 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, hai
     const { len, comb, part } = base, src = skin1, ix = src.index.array, nt = ix.length / 3, cum = new Float32Array(nt), rand = ctx.rng(777); let A = 0;
     for (let t = 0; t < nt; t++) { const i0 = ix[t * 3], a = i0 * 3, b = ix[t * 3 + 1] * 3, c = ix[t * 3 + 2] * 3, x1 = Pa[b] - Pa[a], y1 = Pa[b + 1] - Pa[a + 1], z1 = Pa[b + 2] - Pa[a + 2], x2 = Pa[c] - Pa[a], y2 = Pa[c + 1] - Pa[a + 1], z2 = Pa[c + 2] - Pa[a + 2], L = len[i0]; A += Math.hypot(y1 * z2 - z1 * y2, z1 * x2 - x1 * z2, x1 * y2 - y1 * x2) * (L < 0.003 ? 0 : (part[i0] === PART.head ? 2.2 : 1) * (1 + 0.5 * Math.abs(Na[a + 1])) * (0.4 + 0.6 * extra(i0))); cum[t] = A; }
     const at = { position: 3, normal: 3, uv: 2, skinIndex: 4, skinWeight: 4, aBake: 1 }, arr = {}; for (const k in at) arr[k] = new Float32Array(count * at[k]); const cb = new Float32Array(count * 3), ln = new Float32Array(count), pt = new Uint16Array(count), lock = new Float32Array(count * 4);
-    for (let i = 0; i < count; i++) { const r = rand() * A; let lo = 0, hi = nt - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < r) lo = m + 1; else hi = m; } let u = rand(), v = rand(); if (u + v > 1) { u = 1 - u; v = 1 - v; } const a = ix[lo * 3], b = ix[lo * 3 + 1], c = ix[lo * 3 + 2], w = 1 - u - v; for (const k in at) { const s = at[k], q = src.attributes[k]; for (let e = 0; e < s; e++) arr[k][i * s + e] = k.startsWith('skin') ? q.getComponent(a, e) : q.getComponent(a, e) * w + q.getComponent(b, e) * u + q.getComponent(c, e) * v; } for (let e = 0; e < 3; e++) cb[i * 3 + e] = comb[a * 3 + e] * w + comb[b * 3 + e] * u + comb[c * 3 + e] * v; ln[i] = Math.min(0.046, (len[a] * w + len[b] * u + len[c] * v) * extra(a) * (1.05 + 0.3 * rand() + 0.6 * rand() ** 4)); pt[i] = part[a]; }
+    for (let i = 0; i < count; i++) { const r = rand() * A; let lo = 0, hi = nt - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < r) lo = m + 1; else hi = m; } let u = rand(), v = rand(); if (u + v > 1) { u = 1 - u; v = 1 - v; } const a = ix[lo * 3], b = ix[lo * 3 + 1], c = ix[lo * 3 + 2], w = 1 - u - v; for (const k in at) { const s = at[k], q = src.attributes[k]; for (let e = 0; e < s; e++) arr[k][i * s + e] = k.startsWith('skin') ? q.getComponent(a, e) : q.getComponent(a, e) * w + q.getComponent(b, e) * u + q.getComponent(c, e) * v; } for (let e = 0; e < 3; e++) cb[i * 3 + e] = comb[a * 3 + e] * w + comb[b * 3 + e] * u + comb[c * 3 + e] * v; ln[i] = Math.min(0.046, (len[a] * w + len[b] * u + len[c] * v) * extra(a) * (1.0 + 0.3 * rand() + 0.35 * rand() ** 4)); pt[i] = part[a]; }
     // locks: every seventh strand leads one; the others bend their tips toward the nearest leader
     const cell = 0.02, grid = new Map(), P3 = arr.position, key = (x, y, z) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`; for (let i = 0; i < count; i += 7) { const k = key(P3[i * 3], P3[i * 3 + 1], P3[i * 3 + 2]); (grid.get(k) || grid.set(k, []).get(k)).push(i); }
     for (let i = 0; i < count; i++) { const o = i * 3, x = P3[o], y = P3[o + 1], z = P3[o + 2]; let bd = cell * cell, bj = -1; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) { const l = grid.get(key(x + a * cell, y + b * cell, z + c * cell)); if (l) for (const j of l) { const d = (P3[j * 3] - x) ** 2 + (P3[j * 3 + 1] - y) ** 2 + (P3[j * 3 + 2] - z) ** 2; if (d < bd && arr.normal[o] * arr.normal[j * 3] + arr.normal[o + 1] * arr.normal[j * 3 + 1] + arr.normal[o + 2] * arr.normal[j * 3 + 2] > 0.6) { bd = d; bj = j; } } }
@@ -287,10 +296,11 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, hai
   }
   ctx.events.on('footstep', (e) => { grassT = /grass|litter|fern/.test(e.surface || '') ? 0.7 : 0; });
   /** The skin turns dark only under hair that already hides it, and back before the hair is gone. */
-  const grow = () => { uni.uFurLen.value = amount; uni.uUnder.value = smoothstep(0.5, 0.85, amount); };
+  const grow = () => { uni.uFurLen.value = amount; uni.uShort.value = api.length; uni.uUnder.value = smoothstep(0.5, 0.85, amount); };
   const levelOf = (tier) => (tier === 'ultra' ? 'high' : tier);
   ctx.events.on('quality', (q) => { if (mode !== 'off') api.setLevel(levelOf(q.tier)); });
   const api = {
+    /** Length of the whole coat, 1 = as groomed. */ length: 1,
     stats, sim, uniforms: uni, segments: SEG, levels: LEVELS, get level() { return swap ?? lvl; }, get mesh() { return live?.shell; }, get material() { return live?.mats[0]; }, get wet() { return sim.stats.wet; }, get grown() { return amount; },
     /** 'off' | 'low' | 'medium' | 'high'. The coat shortens to nothing, swaps and grows back within half a second. now = true: at once. */
     setLevel(name, now) { if (name !== 'off' && !LEVELS[name]) return; if (now) { swap = null; show(name); amount = name === 'off' ? 0 : 1; grow(); return; } if (name !== (swap ?? lvl)) swap = name === lvl ? null : name; },
@@ -300,20 +310,20 @@ export function createFur(ctx, { group, skeleton, bones, geometries: G, map, hai
     shake() { shakeT = 1.2; },
     /** Pass 1 of the full coat, once a frame right after the skeleton has gone to the GPU (core/pipeline.js). */
     prepare(r) { if (live?.full.mesh.visible) roots.render(r, live.mats[0].userData.caps, live.full.mesh.geometry.instanceCount); },
-    setEnabled(v) { on = !!v; }, get enabled() { return on; },
+    get edge() { return live?.full.edge; }, setEnabled(v) { on = !!v; }, get enabled() { return on; },
     /** Call after the animator has posed the bones and the camera has moved. */
     update(dt) {
       // the coat is never given up: without it she is a black cat. A slow device thins it through quality.detail (Dec 30: Auto took it off for good on their iPhone)
-      const cam = ctx.camera, dist = cam.position.distanceTo(ctx.player.pos), tan = Math.tan((cam.fov * Math.PI) / 360), reach = dist * tan / 0.554; // distance as seen through the usual lens
+      const cam = ctx.camera, dist = cam.position.distanceTo(ctx.player.pos), tan = Math.tan((cam.fov * Math.PI) / 360) * (cam.view?.enabled ? cam.view.height / cam.view.fullHeight : 1), reach = dist * tan / 0.554; // distance as seen through the usual lens
       const goal = !on || swap !== null || lvl === 'off' ? 0 : smoothstep(FAR, FAR - 4, reach); amount += clamp(goal - amount, -dt * 5, dt * 4); if (swap !== null && amount <= 0.001) { show(swap); swap = null; } grow();
       const vis = live && amount > 0.02; if (live) { live.shell.visible = vis; live.fringe.visible = false; if (live.guard) live.guard.visible = false; live.full.mesh.visible = vis && api.full !== false; } stats.level = lvl; if (!vis) { sim.wake(); stats.steps = stats.triangles = stats.hairs = 0; return; }
       const t0 = performance.now(); group.updateMatrixWorld(true); skeleton.update(); grassT -= dt; sim.gather(); sim.step(dt, { grass: grassT > 0, shaking: shakeT > 0, coupling: api.coupling, stand: stand > 0.02 ? stand : 0, lite: uni.uUnder.value > 0.9 && steps < 9 }); shakeT -= dt; stand += ((shakeT > 0 ? 1 : 0) - stand) * (1 - Math.exp(-dt * (shakeT > 0 ? 9 : 0.75))); uni.uAir.value = sim.stats.air; uni.uStand.value = uni.uStandF.value = stand; shed(dt); live.tex.needsUpdate = true;
       // the same contacts for the drawn hairs, in the panther's own space
       inv.copy(group.matrixWorld).invert(); const nc = Math.min(sim.contactCount, cfg.near); uni.uCapN.value = nc; for (const m of live.mats) { const u = m.userData.caps; if (!u) continue; for (let i = 0; i < nc; i++) { const c = sim.contacts[i]; v3.copy(c.A).applyMatrix4(inv); u.uCapA.value[i].set(v3.x, v3.y, v3.z, c.r); v3.copy(c.B).applyMatrix4(inv); u.uCapB.value[i].set(v3.x, v3.y, v3.z, c.r2); u.uCapM.value[i] = c.mask; } }
       // steps along each hair: as many as the screen can show
-      const H = ctx.pipeline.H * ctx.pipeline.scale, near = Math.max(0.12, dist - 0.55), px = 0.012 / near * H / (2 * tan); uni.uPixel.value = (2 * tan) / H; steps += (Math.min(cfg.steps, clamp(4 + px * 2.6, 6, SEG)) - steps) * Math.min(1, dt * 6); uni.uSteps.value = Math.round(steps);
+      const H = ctx.pipeline.H * ctx.pipeline.scale, near = Math.max(0.12, dist - 0.55), px = 0.012 / near * H / (2 * tan); uni.uPixel.value = (2 * tan) / H; steps += (Math.min(live.full.mesh.visible ? Math.ceil(cfg.steps * 0.6) : cfg.steps, clamp(3 + px * 1.6, 4, SEG)) - steps) * Math.min(1, dt * 6); uni.uSteps.value = Math.round(steps);
       { const g = live.geos[live.geos.length > 1 && px > (live.shell.geometry === live.geos[1] ? 2.6 : 3) ? 1 : 0]; live.shell.geometry = live.fringe.geometry = g; } { // the full coat: every parent up close, fewer and wider strips further off
-        const F = live.full, share = clamp((0.16 + 0.84 * smoothstep(1.4, 8, px)) * (ctx.quality.detail ?? 1) ** 1.5, 0.1, 1), g = F.geos[px > (F.mesh.geometry === F.geos[0] ? 3.6 : 4.2) ? 0 : 1]; F.mesh.geometry = g; for (const q of F.geos) q.instanceCount = Math.round(F.n * share); uni.uReach.value = 1 / Math.sqrt(share); uni.uCardW.value = 0.155 * Math.sqrt(9 / g.userData.kids); uni.uFull.value = F.mesh.visible ? 1 : 0; stats.parents = g.instanceCount; stats.cards = g.instanceCount * g.userData.kids; stats.children = stats.cards * cfg.hairs; }
+        const F = live.full, share = clamp((0.14 + 0.86 * smoothstep(1.8, 10, px)) * (ctx.quality.detail ?? 1) ** 1.5, 0.1, 1), g = F.geos[px > (F.mesh.geometry === F.geos[0] ? 5.2 : 6) ? 0 : 1]; F.mesh.geometry = g; for (const q of F.geos) q.instanceCount = Math.round(F.n * share); uni.uReach.value = 1 / Math.sqrt(share); uni.uCardW.value = 0.080 * Math.sqrt(9 / g.userData.kids); uni.uFull.value = F.mesh.visible ? 1 : 0; stats.parents = g.instanceCount; stats.cards = g.instanceCount * g.userData.kids; stats.children = stats.cards * cfg.hairs; }
       live.fringe.visible = px > 1.6; if (live.guard) { live.guard.visible = px > 1.2; const f = 0.3 + 0.7 * smoothstep(2.2, 7, px); live.guard.geometry.instanceCount = Math.round(live.count * f); uni.uHairN.value = 4 + 5 * (1 - smoothstep(2, 9, px)); } // far off, one drawn strand stands for a small lock
       stats.ms += (performance.now() - t0 - stats.ms) * 0.05; Object.assign(stats, sim.stats); stats.guides = live.st.n; stats.steps = uni.uSteps.value; stats.hairs = live.guard?.visible ? live.guard.geometry.instanceCount : 0; stats.triangles = live.shell.geometry.index.count / 3 * (live.fringe.visible ? 2 : 1) + stats.hairs * SEG * 2 + (live.full.mesh.visible ? live.full.geos.find((g) => g === live.full.mesh.geometry).index.count / 3 * stats.parents : 0);
     } };
