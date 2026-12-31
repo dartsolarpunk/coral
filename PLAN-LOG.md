@@ -393,3 +393,9 @@ Whoever adds or changes a button on the play screen goes by this.
 - Decide what a strip does (`hidden`) from values that are the same for all its corners, or half of it is drawn.
 - Cost of the coat, drawn in software at 762x476, Medium, old and new: close 142 and 125 ms, side 52 and 63, playing distance 15 and 18, on frames of 140 to 190. Not measured on a phone or tablet.
 - Checked: 83 play tests, 360 shaders strict-valid on Low, Medium and High.
+
+## Rubble that goes on breaking (Dec 31)
+- Every stone piece over 20 cm is a solid thing: she stands on it, bumps into it, and the laser breaks it again (stone.js, a box proxy that moves with it). Smaller ones the beam finds by itself (`stone.small`), and the smallest go to dust. So a boulder comes down to nothing, piece by piece.
+- Loose round stones, planks, steel scraps and the pieces of the plane break on in the same way. A beam held on a plank saws right across it, along its real width (`k.long`, `k.box` in laser.js `guide`).
+- How many pieces may lie about: row `rubble` in core/levels.js. The oldest go first. She can still carry pieces up to 30 cm.
+- The rat's ears are drawn out into a root that sits in his head, and the pink inside shows.
